@@ -57,8 +57,7 @@ exclude:
   suites:
     sid: frequent library transitions break the build; forky covers it
     bookworm: GTK 4.8 and libadwaita 1.2 are too old
-    noble: no gtk4-layer-shell
-    resolute: not validated yet; the first release covers trixie and forky (debfactory specs/009)
+    noble: ghostty 1.4 requires GTK >= 4.18 and libadwaita >= 1.7; noble has 4.14 and 1.5
 license_exceptions:
   - dependency: freetype
     licenses: [GPL-2.0-or-later]
