@@ -114,7 +114,7 @@ func TestAutoMergeGraphQL(t *testing.T) {
 	if err := c.EnableAutoMerge(context.Background(), "PR_kwDO123"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got["query"].(string), "enablePullRequestAutoMerge") || !strings.Contains(got["query"].(string), "MERGE") ||
+	if !strings.Contains(got["query"].(string), "enablePullRequestAutoMerge") || !strings.Contains(got["query"].(string), "mergeMethod: SQUASH") ||
 		got["variables"].(map[string]any)["id"] != "PR_kwDO123" {
 		t.Errorf("mutación = %v", got)
 	}

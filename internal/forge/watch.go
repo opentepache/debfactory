@@ -201,11 +201,13 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any)
 	return nil
 }
 
-// EnableAutoMerge activa el auto-merge nativo (método merge) de un PR: GitHub
-// lo integra cuando pasen los checks obligatorios del ruleset (research D10).
+// EnableAutoMerge activa el auto-merge nativo de un PR: GitHub lo integra
+// cuando pasen los checks obligatorios del ruleset (research D10). Con squash:
+// main exige commits firmados (specs/009, FR-025) y el commit de squash lo
+// firma GitHub; un merge commit traería los commits del PR sin firmar.
 func (c *Client) EnableAutoMerge(ctx context.Context, prNodeID string) error {
 	return c.graphql(ctx, `mutation($id: ID!) {
-  enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: MERGE}) { clientMutationId }
+  enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId }
 }`, map[string]any{"id": prNodeID})
 }
 
