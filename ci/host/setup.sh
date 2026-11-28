@@ -61,8 +61,16 @@ Escribe "ci" para confirmar: ' >&2
         systemctl --user -M dfci@ disable --now docker >/dev/null 2>&1 || true
         loginctl disable-linger dfci >/dev/null 2>&1 || true
         pkill -u dfci >/dev/null 2>&1 || true
-        deluser --system --remove-home dfci >/dev/null
+        # Sin --remove-home: deluser valida cada ruta del home y rechaza
+        # algunas del almacenamiento de Docker rootless ("invalid characters
+        # in input string", adduser 3.152). El home se borra aparte.
+        home=$(getent passwd dfci | cut -d: -f6)
+        deluser --system dfci >/dev/null
         delgroup --only-if-empty dfci >/dev/null 2>&1 || true
+        case "$home" in
+            /var/lib/dfci) rm -rf "$home" ;;
+            *) say "el home de dfci era $home; no se borra (revísalo a mano)" ;;
+        esac
         sed -i '/^dfci:/d' /etc/subuid /etc/subgid
         say "usuario dfci borrado"
     fi
