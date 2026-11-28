@@ -60,7 +60,14 @@ Escribe "ci" para confirmar: ' >&2
     if id dfci >/dev/null 2>&1; then
         systemctl --user -M dfci@ disable --now docker >/dev/null 2>&1 || true
         loginctl disable-linger dfci >/dev/null 2>&1 || true
+        # La sesión de systemd del usuario tarda en cerrarse: userdel falla
+        # ("currently used by process") si queda algún proceso.
+        systemctl stop "user@$(id -u dfci).service" >/dev/null 2>&1 || true
         pkill -u dfci >/dev/null 2>&1 || true
+        i=0
+        while pgrep -u dfci >/dev/null 2>&1 && [ "$i" -lt 15 ]; do sleep 1; i=$((i + 1)); done
+        pkill -KILL -u dfci >/dev/null 2>&1 || true
+        sleep 1
         # Sin --remove-home: deluser valida cada ruta del home y rechaza
         # algunas del almacenamiento de Docker rootless ("invalid characters
         # in input string", adduser 3.152). El home se borra aparte.
