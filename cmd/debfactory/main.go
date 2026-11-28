@@ -621,6 +621,12 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 func defaultWorkdir() string {
+	// En un job de GitHub Actions, RUNNER_TEMP está en disco; XDG_RUNTIME_DIR
+	// es un tmpfs pequeño donde no caben, p. ej., las dependencias de Zig de
+	// ghostty (specs/009).
+	if d := os.Getenv("RUNNER_TEMP"); d != "" {
+		return filepath.Join(d, "debfactory")
+	}
 	if d := os.Getenv("XDG_RUNTIME_DIR"); d != "" {
 		return filepath.Join(d, "debfactory")
 	}
