@@ -163,7 +163,15 @@ func (x *accepter) smoke(ctx context.Context, deb, command string, lifecycle boo
 	if len(ss) == 0 {
 		return
 	}
-	vars, _ := x.m.Vars("amd64")
+	varsArch := "amd64"
+	if x.m.Level2() {
+		varsArch = "" // nivel 2 no tiene arch_map
+	}
+	vars, err := x.m.Vars(varsArch)
+	if err != nil {
+		x.fail(report.Validate, "", "%v", err)
+		return
+	}
 	expect, err := manifest.Render(x.m.Test.Expect, vars)
 	if err != nil {
 		x.fail(report.Validate, "", "test.expect: %v", err)

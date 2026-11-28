@@ -34,7 +34,13 @@ func TestDeb(ctx context.Context, cfg *config.Config, m *manifest.Manifest, suit
 	if !slices.Contains(m.Arches(cfg.Arches), arch) {
 		return nil, fail(report.Validate, fmt.Errorf("el manifiesto excluye la arquitectura %s", arch))
 	}
-	vars, err := m.Vars(arch)
+	// Nivel 2 no tiene arch_map: sus plantillas usan las variables sin
+	// arquitectura (como testLevel2).
+	varsArch := arch
+	if m.Level2() {
+		varsArch = ""
+	}
+	vars, err := m.Vars(varsArch)
 	if err != nil {
 		return nil, fail(report.Validate, err)
 	}
