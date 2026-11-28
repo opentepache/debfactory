@@ -463,6 +463,9 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
   (`/packages/<p>/<versión>/`).
 - Cualquiera puede comprobar un paquete con `debfactory verify <p> <versión>`, sin credenciales.
 - `ci doctor` comprueba que `main` exige commits firmados y que `debfactory` es público.
+  La regla de commits firmados está **desactivada** hasta T052: GitHub bloquea toda PR con algún
+  commit sin firmar, aunque se integre con squash, y los PR de estado del pipeline todavía no se
+  firman. Hasta entonces, `ci doctor` marca ese punto como pendiente.
 
 **Retiro del runner `ci`:**
 
