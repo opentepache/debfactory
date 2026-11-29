@@ -648,6 +648,17 @@ func (x *run) checkCode(ctx context.Context, st *repo.State, skip map[string]boo
 	for _, n := range names {
 		if v, perr := manifestEntry(x.Root, x.Cfg, n); perr == nil {
 			if _, pub := st.Find(n, v); pub && !skip[n+" "+v] {
+				// En modo hospedado, el nivel 2 ya lo reconstruyó y comparó el
+				// job compare de la PR en los runners de GitHub (check
+				// obligatorio para integrar): repetirlo aquí es compilarlo en la
+				// PC, con arm64 emulado, durante horas. El nivel 1 se sigue
+				// comparando aquí (segundos).
+				if x.accept != nil {
+					if m, err := manifest.Validate(x.Root, x.Cfg, n); err == nil && m.Level2() {
+						x.Out.Line("compare: %s %s: nivel 2, ya comparado en la PR (GitHub)", n, v)
+						continue
+					}
+				}
 				list = append(list, PkgVersion{n, v})
 			}
 		}
