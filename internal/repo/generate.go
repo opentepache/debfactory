@@ -89,6 +89,15 @@ func Generate(ctx context.Context, cfg *config.Config, st *State, store Store, d
 		cmd.Stdout, cmd.Stderr = &out, &out
 		if err := cmd.Run(); err != nil {
 			lines := redact.Lines(out.Bytes())
+			// aptly explica por qué rechaza un archivo en líneas "[!] …" que
+			// no dicen "error": sin ellas el fallo no se puede diagnosticar.
+			for _, l := range strings.Split(out.String(), "\n") {
+				if strings.HasPrefix(l, "[!] Unable") {
+					if c := redact.String(l); c != "" {
+						lines = append([]string{c}, lines...)
+					}
+				}
+			}
 			if len(lines) == 0 {
 				lines = []string{err.Error()}
 			}
