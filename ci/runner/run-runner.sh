@@ -11,8 +11,6 @@ set -eu
 level=${1:?uso: run-runner.sh ci|pub}
 . /etc/default/debfactory-runner
 : "${DEBFACTORY_REPOSITORY:?falta en /etc/default/debfactory-runner}"
-: "${DEBFACTORY_RUNNER_ID_CI:?falta en /etc/default/debfactory-runner (setup.sh --runner-tag)}"
-: "${DEBFACTORY_RUNNER_ID_PUB:?falta en /etc/default/debfactory-runner (setup.sh --runner-tag)}"
 : "${RUNTIME_DIRECTORY:?ejecutar desde la unidad}"
 
 uid=$(id -u)
@@ -55,7 +53,10 @@ if [ "$level" = pub ]; then
 fi
 
 # Por ID de contenido, no por etiqueta: un job no puede sustituir la imagen.
-if [ "$level" = pub ]; then image=$DEBFACTORY_RUNNER_ID_PUB; else image=$DEBFACTORY_RUNNER_ID_CI; fi
+# Solo se exige la imagen del nivel que arranca: sin runner ci (fase 009,
+# setup.sh --remove ci) DEBFACTORY_RUNNER_ID_CI queda vacío.
+if [ "$level" = pub ]; then image=${DEBFACTORY_RUNNER_ID_PUB:-}; else image=${DEBFACTORY_RUNNER_ID_CI:-}; fi
+[ -n "$image" ] || { echo "run-runner.sh: falta la imagen del runner $level en /etc/default/debfactory-runner (setup.sh --runner-tag)" >&2; exit 2; }
 # La configuración JIT entra por la entrada estándar, no por un montaje: el
 # dockerd rootless vive en el espacio de montaje de rootlesskit, cuyo /run es
 # una copia (--copy-up=/run) hecha al arrancar el daemon, y no ve el
