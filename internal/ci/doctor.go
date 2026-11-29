@@ -237,8 +237,11 @@ func (r *Runner) GitHubChecks(ctx context.Context, gh *forge.Client, fix bool) [
 				signed = signed || rule.Type == "required_signatures"
 			}
 		}
-		add("main exige commits firmados (Require signed commits)", signed,
-			"agrega required_signatures al ruleset de main (T052)")
+		sigInfo := "activo"
+		if !signed {
+			sigInfo = "agrega required_signatures al ruleset de main (T052)"
+		}
+		add("main exige commits firmados (Require signed commits)", signed, sigInfo)
 	}
 	// La herramienta es pública: cualquiera puede revisar y recompilar lo que
 	// construye los paquetes (specs/009, research D5).
@@ -246,7 +249,11 @@ func (r *Runner) GitHubChecks(ctx context.Context, gh *forge.Client, fix bool) [
 		if info, err := gh.WithRepo(tr).GetRepo(ctx); err != nil {
 			add("herramienta pública ("+tr+")", false, err.Error())
 		} else {
-			add("herramienta pública ("+tr+")", !info.Private, "el repositorio es privado")
+			msg := "público"
+			if info.Private {
+				msg = "el repositorio es privado"
+			}
+			add("herramienta pública ("+tr+")", !info.Private, msg)
 		}
 	}
 	label := r.Cfg.CI.FailureLabel
