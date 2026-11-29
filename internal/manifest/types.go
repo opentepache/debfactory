@@ -27,6 +27,7 @@ type Manifest struct {
 	Source            Source             `yaml:"source"`        // nivel 2
 	BuildOpts         BuildOpts          `yaml:"build"`         // nivel 2
 	Signing           *Signing           `yaml:"signing"`       // llave de upstream fijada (constitución III)
+	Provenance        *ProvenanceOrigin  `yaml:"provenance"`    // origen de las atestaciones de upstream si no es el tag
 	Toolchain         *Toolchain         `yaml:"toolchain"`     // nivel 2: toolchain de upstream
 	Deps              *Deps              `yaml:"deps"`          // nivel 2: dependencias del lenguaje
 	LicenseExceptions []LicenseException `yaml:"license_exceptions"`
@@ -91,6 +92,14 @@ type Signing struct {
 	Minisign *MinisignSig `yaml:"minisign"`
 	GPG      *GPGSig      `yaml:"gpg"`
 	Sigstore *SigstoreSig `yaml:"sigstore"`
+}
+
+// ProvenanceOrigin fija el workflow y el ref que firman las atestaciones SLSA
+// de upstream cuando no salen del tag del release (p. ej. uv publica desde
+// main con workflow_dispatch). Se exige la identidad exacta del firmante.
+type ProvenanceOrigin struct {
+	Workflow string `yaml:"workflow"` // .github/workflows/<archivo>.yml
+	Ref      string `yaml:"ref"`      // refs/heads/<rama> o refs/tags/<tag>
 }
 
 // MinisignSig es una firma minisign: la llave pública y la URL de la firma.

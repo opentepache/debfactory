@@ -27,7 +27,7 @@ func TestProvenanceAquaReal(t *testing.T) {
 	}
 	gh := &fetch.GitHub{Token: os.Getenv("GITHUB_TOKEN")}
 	a := &Attestor{List: gh.Attestations}
-	if p, err := a.Check(ctx, "aquaproj/aqua", "v2.66.1", file, aquaAMD64); err != nil || !p.OK {
+	if p, err := a.Check(ctx, "aquaproj/aqua", TagOrigin("v2.66.1"), file, aquaAMD64); err != nil || !p.OK {
 		t.Fatalf("correcta: %+v, %v", p, err)
 	}
 	// Mismo archivo y atestación, pero exigiendo otro repositorio u otro tag.
@@ -35,7 +35,7 @@ func TestProvenanceAquaReal(t *testing.T) {
 	other := &Attestor{List: func(context.Context, string, string) ([]json.RawMessage, error) { return b, nil }}
 	for _, c := range []struct{ repo, tag string }{{"otro/aqua", "v2.66.1"}, {"aquaproj/aqua", "v2.66.0"}} {
 		var pe *ProvenanceError
-		if _, err := other.Check(ctx, c.repo, c.tag, file, aquaAMD64); !errors.As(err, &pe) {
+		if _, err := other.Check(ctx, c.repo, TagOrigin(c.tag), file, aquaAMD64); !errors.As(err, &pe) {
 			t.Errorf("%s@%s: se esperaba ProvenanceError, %v", c.repo, c.tag, err)
 		}
 	}

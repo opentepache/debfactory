@@ -214,6 +214,27 @@
     "signing": {
       "$ref": "#/$defs/signing"
     },
+    "provenance": {
+      "description": "Origen de las atestaciones SLSA de upstream cuando no las firma el tag del release (p. ej. un workflow_dispatch desde main). Se exige la identidad exacta del firmante: https://github.com/<upstream>/<workflow>@<ref>. Sin este campo se exige refs/tags/<tag> y cualquier workflow de GitHub.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflow",
+        "ref"
+      ],
+      "properties": {
+        "workflow": {
+          "description": "Ruta del workflow en el repositorio upstream.",
+          "type": "string",
+          "pattern": "^\\.github/workflows/[A-Za-z0-9._-]+\\.ya?ml$"
+        },
+        "ref": {
+          "description": "Ref desde el que corre el workflow.",
+          "type": "string",
+          "pattern": "^refs/(heads|tags)/[A-Za-z0-9._/-]+$"
+        }
+      }
+    },
     "toolchain": {
       "description": "Nivel 2: toolchain oficial de upstream (constitución III).",
       "type": "object",

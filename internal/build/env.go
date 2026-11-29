@@ -53,7 +53,7 @@ type Env struct {
 	Dist string
 	// Provenance comprueba la procedencia de upstream de un archivo (por
 	// defecto, atestaciones de GitHub verificadas con cosign; specs/009).
-	Provenance func(ctx context.Context, repo, tag, file, sha256 string) (*supply.Provenance, error)
+	Provenance func(ctx context.Context, repo string, want supply.AttestOrigin, file, sha256 string) (*supply.Provenance, error)
 	// ZigFetcher crea el ZigFetcher (por defecto zig fetch en un contenedor).
 	ZigFetcher ZigFetcherFactory
 }

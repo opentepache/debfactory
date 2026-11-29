@@ -37,6 +37,10 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 	if err != nil {
 		return nil, nil, fail(err)
 	}
+	want := supply.TagOrigin(tag)
+	if o := m.Provenance; o != nil {
+		want = supply.AttestOrigin{Ref: o.Ref, Workflow: o.Workflow}
+	}
 	check := e.Provenance
 	if check == nil {
 		gh := e.GitHub
@@ -55,7 +59,7 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 	sum := &supply.Provenance{}
 	for _, u := range urls {
 		f := files[u]
-		p, err := check(ctx, m.Upstream, tag, f.path, f.sha)
+		p, err := check(ctx, m.Upstream, want, f.path, f.sha)
 		var pe *supply.ProvenanceError
 		if err != nil && building && !errors.As(err, &pe) && locked[u] != ProvenanceVerified {
 			e.Out.Line("%s %s: aviso: no se pudo consultar la procedencia de upstream (%v); el lockfile no la exige", m.Name, m.Version, err)

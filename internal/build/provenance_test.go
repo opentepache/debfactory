@@ -12,14 +12,14 @@ import (
 
 // fakeProvenance simula las atestaciones de upstream: present indica si hay
 // procedencia SLSA y ok si verifica con repositorio y tag.
-func fakeProvenance(present, ok *bool) func(context.Context, string, string, string, string) (*supply.Provenance, error) {
-	return func(_ context.Context, repo, tag, file, _ string) (*supply.Provenance, error) {
+func fakeProvenance(present, ok *bool) func(context.Context, string, supply.AttestOrigin, string, string) (*supply.Provenance, error) {
+	return func(_ context.Context, repo string, want supply.AttestOrigin, file, _ string) (*supply.Provenance, error) {
 		p := &supply.Provenance{Present: *present, OK: *present && *ok}
 		if *present {
 			p.Count = 1
 		}
 		if *present && !*ok {
-			return p, &supply.ProvenanceError{Repo: repo, Tag: tag, File: file}
+			return p, &supply.ProvenanceError{Repo: repo, Origin: want, File: file}
 		}
 		return p, nil
 	}
@@ -68,7 +68,7 @@ func TestProvenanceFlow(t *testing.T) {
 // procedencia, y falla cuando la exige; lock falla siempre.
 func TestProvenanceAPIUnavailable(t *testing.T) {
 	ctx := context.Background()
-	down := func(context.Context, string, string, string, string) (*supply.Provenance, error) {
+	down := func(context.Context, string, supply.AttestOrigin, string, string) (*supply.Provenance, error) {
 		return nil, errors.New("API de GitHub: atestaciones de example/example: HTTP 403")
 	}
 	h := newHarness(t)
