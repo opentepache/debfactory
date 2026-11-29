@@ -239,10 +239,12 @@ jobs:
           PKG: ${{ matrix.package }}
           SUITE: ${{ matrix.suite }}
           ARCH: ${{ matrix.arch }}
+        # download-artifact deja un artefacto único directamente en in/ y
+        # varios en in/<artefacto>/: se busca el .deb en cualquier nivel.
         run: |
-          set -- in/*/*.deb
-          test "$#" -eq 1
-          debfactory test "$PKG" --suite "$SUITE" --arch "$ARCH" --deb "$1" --out "out/test-$PKG-$SUITE-$ARCH"
+          debs=$(find in -name '*.deb')
+          test "$(printf '%s\n' "$debs" | grep -c .)" -eq 1 || { echo "se esperaba un .deb en in/: $debs" >&2; exit 1; }
+          debfactory test "$PKG" --suite "$SUITE" --arch "$ARCH" --deb "$debs" --out "out/test-$PKG-$SUITE-$ARCH"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: out/**/*

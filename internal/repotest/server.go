@@ -3,7 +3,9 @@ package repotest
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"debfactory/internal/config"
@@ -40,6 +42,14 @@ func StartServer(ctx context.Context, cfg *config.Config, dir string, port int) 
 	}
 	if err := container.EnsureNetwork(ctx, Network); err != nil {
 		return nil, err
+	}
+	// Un servidor que quedó de una ejecución interrumpida (Ctrl+C) también
+	// responde como "repo": el DNS de Docker repartiría las peticiones entre
+	// los dos y los clientes verían otro repositorio.
+	if out, err := exec.CommandContext(ctx, "docker", "ps", "-aq", "--filter", "ancestor="+ServerImage).Output(); err == nil {
+		for _, id := range strings.Fields(string(out)) {
+			container.Remove(id)
+		}
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(dir))
 	if err != nil {
