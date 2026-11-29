@@ -66,6 +66,7 @@ func newMainFixtureWith(t *testing.T, extra func(files map[string]string)) *main
 		extra(files)
 	}
 	f := &mainFixture{t: t, g: citest.GitFixture(t, files), gh: citest.NewFakeGitHub(t), failGate: map[string]bool{}}
+	f.gh.GitRemote = f.g.Remote
 	cfg, err := config.Load(f.g.Work)
 	if err != nil {
 		t.Fatal(err)

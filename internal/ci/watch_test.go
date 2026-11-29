@@ -73,6 +73,8 @@ func newWatchFixture(t *testing.T, pkgs ...string) *watchFixture {
 	f := &watchFixture{t: t, g: citest.GitFixture(t, files), gh: citest.NewFakeGitHub(t), up: citest.NewUpstream(t),
 		now: time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC), temp: t.TempDir(), cache: t.TempDir(),
 		rels: map[string][]citest.Release{}}
+	f.gh.GitRemote = f.g.Remote
+	f.gh.CommitAuthor = appSlug + "[bot] <4242+" + appSlug + "[bot]@users.noreply.github.com>"
 	cfg, err := config.Load(f.g.Work)
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +234,9 @@ func TestWatchProposesNewVersion(t *testing.T) {
 	}
 	if author, _ := f.remoteGit("log", "-1", "--format=%an <%ae>", bobPR); author != appSlug+"[bot] <4242+"+appSlug+"[bot]@users.noreply.github.com>" {
 		t.Errorf("autor = %q", author)
+	}
+	if tip, _ := f.remoteGit("rev-parse", bobPR); !f.gh.Signed[tip] {
+		t.Errorf("el commit %s del detector no se creó con createCommitOnBranch (sin firma)", tip)
 	}
 	lk, err := lock.Parse([]byte(f.g.RemoteFile(bobPR, "packages/bob/bob.lock.yaml")), "packages/bob/bob.lock.yaml")
 	if err != nil {

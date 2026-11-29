@@ -22,12 +22,6 @@ import (
 // StateFile es el estado del repositorio en git (fase 002).
 const StateFile = "repo/state.yaml"
 
-// Autor de los commits de la rama de estado.
-const (
-	botName  = "github-actions[bot]"
-	botEmail = "41898282+github-actions[bot]@users.noreply.github.com"
-)
-
 // Pushed es <data>/ci/pushed.json (data-model.md §3).
 type Pushed struct {
 	StateSHA256  string    `json:"state_sha256"`
@@ -357,20 +351,14 @@ func (s *StatePR) Push(ctx context.Context) (*forge.PR, error) {
 	if pk := packagesOf(pending); pk != "" {
 		title += " (" + pk + ")"
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", wt, "-c", "user.name="+botName, "-c", "user.email="+botEmail,
-		"commit", "-q", "-m", title, "-m", "Generado por debfactory ci. Integrar sin editar.")
-	cmd.Env = append(gitEnv(), "GIT_AUTHOR_NAME="+botName, "GIT_AUTHOR_EMAIL="+botEmail,
-		"GIT_COMMITTER_NAME="+botName, "GIT_COMMITTER_EMAIL="+botEmail)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("git commit: %s", firstLine(string(out)))
-	}
-	head, err := wgit("rev-parse", "HEAD")
+	base, err := wgit("rev-parse", "HEAD")
 	if err != nil {
 		return nil, err
 	}
-	lease := "--force-with-lease=refs/heads/" + br + ":" + s.branchSHA
-	if _, err := wgit("push", "-q", lease, r, "HEAD:refs/heads/"+br); err != nil {
-		return nil, err
+	head, err := signedCommit(ctx, s.GH, br, s.branchSHA, base, title, "Generado por debfactory ci. Integrar sin editar.",
+		map[string][]byte{StateFile: copyState, AuditFile: copyAudit})
+	if err != nil {
+		return nil, s.stateErr("%v", err)
 	}
 	s.branchSHA = head
 	pushed.StateSHA256, pushed.AuditSHA256 = fetch.SHA256(copyState), fetch.SHA256(copyAudit)

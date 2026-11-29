@@ -463,9 +463,22 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
   (`/packages/<p>/<versión>/`).
 - Cualquiera puede comprobar un paquete con `debfactory verify <p> <versión>`, sin credenciales.
 - `ci doctor` comprueba que `main` exige commits firmados y que `debfactory` es público.
-  La regla de commits firmados está **desactivada** hasta T052: GitHub bloquea toda PR con algún
-  commit sin firmar, aunque se integre con squash, y los PR de estado del pipeline todavía no se
-  firman. Hasta entonces, `ci doctor` marca ese punto como pendiente.
+- Commits firmados (T052). GitHub bloquea toda PR con algún commit sin firmar, aunque se integre
+  con squash, así que todos los commits de las PR de `packages` van firmados:
+  - **Los del pipeline** (rama de estado y ramas del detector de versiones): los crea GitHub con
+    la API GraphQL `createCommitOnBranch` y los firma él. El commit se arma en una rama auxiliar
+    `debfactory-build/<rama>` que se borra al terminar; si queda una (ejecución interrumpida), la
+    siguiente la borra.
+  - **Los del mantenedor**: con su llave GPG registrada en GitHub y `commit.gpgsign` activado en
+    el clon de `packages`:
+
+    ```sh
+    git -C ~/Develop/packages config user.signingkey CD96B8FF78839633
+    git -C ~/Develop/packages config commit.gpgsign true
+    ```
+
+  - Con eso, se activa "Require signed commits" en el ruleset "package" y `ci doctor` queda en
+    verde.
 
 **Retiro del runner `ci`:**
 
@@ -480,8 +493,9 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
 - T034: copiar `ci/workflows/*.yml` a `packages/.github/workflows/` y probar con una PR.
 - T049:
   - `just tool-install`;
-  - activar "Require signed commits" en el ruleset de `main` de `packages`;
   - actualizar `config/licenses.yaml` y las firmas de buf y aqua;
   - `migrate layout`;
   - agregar ghostty.
 - T050: retirar el runner `ci`, junto con T034.
+- T052: firmar los commits propios en `packages` y activar "Require signed commits" en el
+  ruleset "package".

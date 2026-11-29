@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -33,6 +34,7 @@ func newStateFixture(t *testing.T) *stateFixture {
 	}
 	g := citest.GitFixture(t, map[string]string{"repo/state.yaml": string(data), "README.md": "x\n"})
 	gh := citest.NewFakeGitHub(t)
+	gh.GitRemote = g.Remote
 	client, err := forge.New(gh.URL, citest.Repo, secretToken)
 	if err != nil {
 		t.Fatal(err)
@@ -62,6 +64,13 @@ func (f *stateFixture) publish(serial int) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// remoteRefs lista las ramas del remoto.
+func (f *stateFixture) remoteRefs() string {
+	f.t.Helper()
+	out, _ := exec.Command("git", "--git-dir", f.g.Remote, "for-each-ref", "--format=%(refname)", "refs/heads/").Output()
+	return string(out)
+}
 
 func (f *stateFixture) reconcile() (*Ref, error) {
 	f.t.Helper()
@@ -110,6 +119,14 @@ func TestStatePRLifecycle(t *testing.T) {
 	// pr.yml no corre en un PR del GITHUB_TOKEN: la ejecución marca verify
 	// sobre la punta de la rama para que el ruleset deje integrarlo.
 	tip := f.g.RemoteBranch("debfactory/state")
+	// El commit lo crea GitHub por la API (firmado, T052) y no queda la rama
+	// auxiliar.
+	if !f.gh.Signed[tip] {
+		t.Errorf("el commit %s de la rama de estado no se creó con createCommitOnBranch", tip)
+	}
+	if refs := f.remoteRefs(); strings.Contains(refs, "debfactory-build/") {
+		t.Errorf("quedó la rama auxiliar:\n%s", refs)
+	}
 	if got := f.gh.Statuses[tip]["verify"]; got != "success" {
 		t.Fatalf("verify sobre %s = %q; estados %v", tip, got, f.gh.Statuses)
 	}

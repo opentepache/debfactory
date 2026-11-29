@@ -9,12 +9,15 @@ package forge
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -346,10 +349,60 @@ func (c *Client) GetRef(ctx context.Context, branch string) (*Ref, error) {
 	return &r, err
 }
 
+// CreateRef crea heads/<branch> apuntando a sha.
+func (c *Client) CreateRef(ctx context.Context, branch, sha string) error {
+	_, err := c.do(ctx, http.MethodPost, c.repoPath("/git/refs"),
+		map[string]string{"ref": "refs/heads/" + branch, "sha": sha}, nil)
+	return err
+}
+
+// MoveRef mueve heads/<branch> a sha aunque no sea un avance (force).
+func (c *Client) MoveRef(ctx context.Context, branch, sha string) error {
+	_, err := c.do(ctx, http.MethodPatch, c.repoPath("/git/refs/heads/%s", branch),
+		map[string]any{"sha": sha, "force": true}, nil)
+	return err
+}
+
+// CommitFiles crea en heads/<branch> un commit hijo de parent (que debe ser
+// la punta de la rama) que escribe files, con la mutación GraphQL
+// createCommitOnBranch: GitHub firma el commit (aparece como verificado), lo
+// que exige la regla "Require signed commits" (specs/009, FR-025, T052).
+// Devuelve el sha del commit.
+func (c *Client) CommitFiles(ctx context.Context, branch, parent, headline, body string, files map[string][]byte) (string, error) {
+	var adds []map[string]string
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		adds = append(adds, map[string]string{"path": p, "contents": base64.StdEncoding.EncodeToString(files[p])})
+	}
+	var out struct {
+		CreateCommitOnBranch struct {
+			Commit struct {
+				OID string `json:"oid"`
+			} `json:"commit"`
+		} `json:"createCommitOnBranch"`
+	}
+	err := c.graphqlData(ctx, `mutation($input: CreateCommitOnBranchInput!) {
+  createCommitOnBranch(input: $input) { commit { oid } }
+}`, map[string]any{"input": map[string]any{
+		"branch":          map[string]string{"repositoryNameWithOwner": c.repo, "branchName": branch},
+		"message":         map[string]string{"headline": headline, "body": body},
+		"expectedHeadOid": parent,
+		"fileChanges":     map[string]any{"additions": adds},
+	}}, &out)
+	if err != nil {
+		return "", err
+	}
+	if out.CreateCommitOnBranch.Commit.OID == "" {
+		return "", fmt.Errorf("forge: createCommitOnBranch no devolvió el commit")
+	}
+	return out.CreateCommitOnBranch.Commit.OID, nil
+}
+
 // DeleteRef borra heads/<branch>; no falla si ya no existe.
 func (c *Client) DeleteRef(ctx context.Context, branch string) error {
 	_, err := c.do(ctx, http.MethodDelete, c.repoPath("/git/refs/heads/%s", branch), nil, nil)
-	if IsNotFound(err) {
+	// GitHub responde 422 "Reference does not exist" (no 404) si no existe.
+	if ae, ok := err.(*APIError); IsNotFound(err) || ok && ae.Status == http.StatusUnprocessableEntity &&
+		strings.Contains(ae.Message, "Reference does not exist") {
 		return nil
 	}
 	return err

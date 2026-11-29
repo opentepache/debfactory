@@ -4,6 +4,7 @@ package citest
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -93,6 +94,15 @@ type FakeGitHub struct {
 	AutoMergeDisallowed bool
 	// FailPrefix: las peticiones cuya ruta empieza así responden 500.
 	FailPrefix string
+
+	// GitRemote es el repositorio bare que hace de GitHub para las ramas y
+	// los commits creados por la API (T052). Signed son los commits creados
+	// con createCommitOnBranch, que GitHub firma.
+	GitRemote string
+	Signed    map[string]bool
+	// CommitAuthor es el autor de esos commits ("nombre <correo>"): en
+	// GitHub, la cuenta del token (la App, o github-actions[bot]).
+	CommitAuthor string
 }
 
 var (
@@ -163,6 +173,11 @@ func (f *FakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 			f.RateRemaining--
 		}
 		w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(f.RateRemaining))
+	}
+	if f.GitRemote != "" && (strings.HasPrefix(p, base+"/git/ref") ||
+		(p == "/graphql" && strings.Contains(str("query"), "createCommitOnBranch"))) {
+		f.gitAPI(r.Method, p, in, reply)
+		return
 	}
 	switch {
 	case relBody != nil:
@@ -676,4 +691,122 @@ func (g *Git) MergeBranch(branch string) {
 	c.Git("merge", "-q", "--no-ff", "-m", "merge "+branch, "origin/"+branch)
 	c.Push()
 	c.Git("push", "-q", "origin", "--delete", branch)
+}
+
+// gitAPI atiende las rutas de refs y la mutación createCommitOnBranch sobre
+// GitRemote (llamada con f.mu tomado).
+func (f *FakeGitHub) gitAPI(method, p string, in map[string]any, reply func(int, any)) {
+	git := func(env []string, stdin string, args ...string) (string, error) {
+		cmd := exec.Command("git", append([]string{"--git-dir", f.GitRemote}, args...)...)
+		cmd.Env = append(os.Environ(), env...)
+		cmd.Stdin = strings.NewReader(stdin)
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	head := func(branch string) string {
+		sha, _ := git(nil, "", "rev-parse", "--verify", "-q", "refs/heads/"+branch)
+		return sha
+	}
+	base := "/repos/" + Repo
+	switch {
+	case method == "POST" && p == base+"/git/refs":
+		ref, _ := in["ref"].(string)
+		sha, _ := in["sha"].(string)
+		if head(strings.TrimPrefix(ref, "refs/heads/")) != "" {
+			reply(422, map[string]string{"message": "Reference already exists"})
+			return
+		}
+		if _, err := git(nil, "", "update-ref", ref, sha); err != nil {
+			reply(422, map[string]string{"message": "Object does not exist"})
+			return
+		}
+		reply(201, map[string]any{"ref": ref, "object": map[string]string{"sha": sha}})
+	case strings.HasPrefix(p, base+"/git/ref/heads/") || strings.HasPrefix(p, base+"/git/refs/heads/"):
+		branch := p[strings.Index(p, "/heads/")+len("/heads/"):]
+		cur := head(branch)
+		switch method {
+		case "GET":
+			if cur == "" {
+				reply(404, map[string]string{"message": "Not Found"})
+				return
+			}
+			reply(200, map[string]any{"ref": "refs/heads/" + branch, "object": map[string]string{"sha": cur}})
+		case "PATCH":
+			sha, _ := in["sha"].(string)
+			if cur == "" {
+				reply(422, map[string]string{"message": "Reference does not exist"})
+				return
+			}
+			git(nil, "", "update-ref", "refs/heads/"+branch, sha)
+			reply(200, map[string]any{"ref": "refs/heads/" + branch, "object": map[string]string{"sha": sha}})
+		case "DELETE":
+			if cur == "" {
+				reply(422, map[string]string{"message": "Reference does not exist"})
+				return
+			}
+			git(nil, "", "update-ref", "-d", "refs/heads/"+branch)
+			reply(204, nil)
+		}
+	default: // createCommitOnBranch
+		vars, _ := in["variables"].(map[string]any)
+		input, _ := vars["input"].(map[string]any)
+		br, _ := input["branch"].(map[string]any)
+		branch, _ := br["branchName"].(string)
+		expected, _ := input["expectedHeadOid"].(string)
+		msg, _ := input["message"].(map[string]any)
+		headline, _ := msg["headline"].(string)
+		body, _ := msg["body"].(string)
+		gqlErr := func(m string) { reply(200, map[string]any{"errors": []map[string]string{{"message": m}}}) }
+		if cur := head(branch); cur == "" || cur != expected {
+			gqlErr(fmt.Sprintf("Expected branch to point to %q but it did not", expected))
+			return
+		}
+		idx := filepath.Join(os.TempDir(), fmt.Sprintf("fakegh-index-%d", time.Now().UnixNano()))
+		defer os.Remove(idx)
+		name, email := "github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com"
+		if a := f.CommitAuthor; a != "" {
+			i := strings.Index(a, " <")
+			name, email = a[:i], strings.TrimSuffix(a[i+2:], ">")
+		}
+		env := []string{"GIT_INDEX_FILE=" + idx, "GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + email,
+			"GIT_COMMITTER_NAME=GitHub", "GIT_COMMITTER_EMAIL=noreply@github.com"}
+		if _, err := git(env, "", "read-tree", expected); err != nil {
+			gqlErr(err.Error())
+			return
+		}
+		fc, _ := input["fileChanges"].(map[string]any)
+		adds, _ := fc["additions"].([]any)
+		for _, a := range adds {
+			m, _ := a.(map[string]any)
+			path, _ := m["path"].(string)
+			b64, _ := m["contents"].(string)
+			data, err := base64.StdEncoding.DecodeString(b64)
+			if err != nil {
+				gqlErr("contents no es base64")
+				return
+			}
+			blob, err := git(nil, string(data), "hash-object", "-w", "--stdin")
+			if err != nil {
+				gqlErr(err.Error())
+				return
+			}
+			git(env, "", "update-index", "--add", "--cacheinfo", "100644,"+blob+","+path)
+		}
+		tree, err := git(env, "", "write-tree")
+		if err != nil {
+			gqlErr(err.Error())
+			return
+		}
+		oid, err := git(env, headline+"\n\n"+body+"\n", "commit-tree", tree, "-p", expected)
+		if err != nil {
+			gqlErr(err.Error())
+			return
+		}
+		git(nil, "", "update-ref", "refs/heads/"+branch, oid)
+		if f.Signed == nil {
+			f.Signed = map[string]bool{}
+		}
+		f.Signed[oid] = true
+		reply(200, map[string]any{"data": map[string]any{"createCommitOnBranch": map[string]any{"commit": map[string]string{"oid": oid}}}})
+	}
 }

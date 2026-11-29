@@ -238,7 +238,7 @@ func (r *Runner) GitHubChecks(ctx context.Context, gh *forge.Client, fix bool) [
 			}
 		}
 		add("main exige commits firmados (Require signed commits)", signed,
-			"agrega required_signatures al ruleset de main (T049)")
+			"agrega required_signatures al ruleset de main (T052)")
 	}
 	// La herramienta es pública: cualquiera puede revisar y recompilar lo que
 	// construye los paquetes (specs/009, research D5).

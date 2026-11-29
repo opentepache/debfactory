@@ -947,29 +947,28 @@ func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool
 	return b.String()
 }
 
-// commitAndPush confirma el cambio en el worktree como la App y lo empuja a la
-// rama del detector con --force-with-lease (nunca a main).
+// commitAndPush deja en la rama del detector (nunca en main) un commit con el
+// manifiesto y el lockfile del worktree, creado por GitHub como la App para
+// que vaya firmado (signedCommit, T052).
 func (w *watcher) commitAndPush(ctx context.Context, dir, name, branch, title string) error {
-	if w.botEmail == "" {
-		email := w.botName + "@users.noreply.github.com"
-		if id, err := w.app.UserID(ctx, w.botName); err == nil && id > 0 {
-			email = fmt.Sprintf("%d+%s", id, email)
-		}
-		w.botEmail = email
-	}
-	if _, err := w.git(ctx, dir, "add", manifest.PathIn(w.Root, name), lock.PathIn(w.Root, name)); err != nil {
+	base, err := w.git(ctx, dir, "rev-parse", "HEAD")
+	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "commit", "-q", "-m", title,
-		"-m", "Propuesto por el detector de versiones de debfactory (specs/005-upstream-release-watch).")
-	cmd.Env = append(gitEnv(), "GIT_AUTHOR_NAME="+w.botName, "GIT_AUTHOR_EMAIL="+w.botEmail,
-		"GIT_COMMITTER_NAME="+w.botName, "GIT_COMMITTER_EMAIL="+w.botEmail)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git commit: %s", firstLine(string(out)))
+	files := map[string][]byte{}
+	for _, rel := range []string{manifest.PathIn(w.Root, name), lock.PathIn(w.Root, name)} {
+		data, err := os.ReadFile(filepath.Join(dir, rel))
+		if err != nil {
+			return err
+		}
+		files[filepath.ToSlash(rel)] = data
 	}
-	lease := "--force-with-lease=refs/heads/" + branch + ":" + w.remoteSHA(ctx, branch)
-	_, err := w.git(ctx, dir, "push", "-q", lease, "origin", "HEAD:refs/heads/"+branch)
-	return err
+	if _, err = signedCommit(ctx, w.app, branch, w.remoteSHA(ctx, branch), base, title,
+		"Propuesto por el detector de versiones de debfactory (specs/005-upstream-release-watch).", files); err != nil {
+		return err
+	}
+	// El commit no pasó por este clon: se trae la rama.
+	return w.fetch(ctx)
 }
 
 // commentNewer avisa una sola vez por versión de que hay una más nueva y la

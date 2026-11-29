@@ -183,7 +183,13 @@ func (c *Client) UserID(ctx context.Context, login string) (int64, error) {
 
 // graphql envía una consulta a la API GraphQL (misma base que la REST).
 func (c *Client) graphql(ctx context.Context, query string, vars map[string]any) error {
+	return c.graphqlData(ctx, query, vars, nil)
+}
+
+// graphqlData es graphql y además decodifica "data" en data (si no es nil).
+func (c *Client) graphqlData(ctx context.Context, query string, vars map[string]any, data any) error {
 	var out struct {
+		Data   json.RawMessage `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`
 		} `json:"errors"`
@@ -197,6 +203,11 @@ func (c *Client) graphql(ctx context.Context, query string, vars map[string]any)
 			msgs[i] = e.Message
 		}
 		return fmt.Errorf("forge: graphql: %s", strings.Join(msgs, "; "))
+	}
+	if data != nil && len(out.Data) > 0 {
+		if err := json.Unmarshal(out.Data, data); err != nil {
+			return fmt.Errorf("forge: graphql: %v", err)
+		}
 	}
 	return nil
 }
