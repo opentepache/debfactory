@@ -164,8 +164,8 @@ o menos y los escenarios E2E que existen hoy siguen ejecutándose.
 2. **Given** el E2E del repositorio, **When** se ejecuta, **Then** prueba arm64 en una sola suite y
    amd64 en todas; el E2E del sitio prueba solo amd64.
 3. **Given** el proyecto de `testdata`, **When** corre el E2E, **Then** usa un paquete de nivel 1
-   sintético (binario estático mínimo publicado como `tar.gz` en amd64 y `zip` en arm64, con
-   `SHA256SUMS`, servido en local, sin red externa) y un solo paquete real de canario (bob) que sí baja de upstream.
+   sintético (binario estático mínimo publicado como `tar.gz` con `SHA256SUMS`, servido en local,
+   sin red externa) y un solo paquete real de canario (bob) que sí baja de upstream.
 4. **Given** cualquier escenario E2E de hoy (fallos, reconstrucción desde git, verificación,
    nivel 2, toolchain, sincronización, accesibilidad), **When** se ejecuta la suite reducida,
    **Then** sigue presente y pasa.
@@ -304,9 +304,9 @@ siguiente ejecución que pasa `generate` lo cierra con un comentario.
   del proyecto de prueba; el E2E del nivel 2 MUST seguir la misma regla; el E2E del sitio MUST probar
   solo amd64.
 - **FR-018**: El proyecto de prueba MUST incluir un paquete de nivel 1 sintético (binario estático
-  mínimo con un formato de release por arquitectura —`tar.gz` en amd64 y `zip` en arm64— y un
-  archivo de checksums `SHA256SUMS`, servido por un servidor local durante la prueba) que reemplace
-  a los paquetes reales salvo un canario (bob).
+  mínimo publicado como `tar.gz` con un archivo de checksums `SHA256SUMS` —el esquema admite un
+  formato por manifiesto; el `zip` lo ejerce el canario—, servido por un servidor local durante la
+  prueba) que reemplace en los E2E a los paquetes reales salvo un canario (bob).
 - **FR-019**: Todos los escenarios E2E existentes MUST conservarse; la reducción MUST ser de amplitud
   (suites × arquitecturas, paquetes reales), no de escenarios.
 

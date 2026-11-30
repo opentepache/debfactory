@@ -623,3 +623,24 @@ en un `run:` (`just ci-lint` lo exige). El checkout `.tool` usa `fetch-depth: 0`
   `packages/<p>/debian/` con una revisión nueva o justifícalo con un override por PR (nunca de
   seguridad, licencia o copyright). Desde que se sube la herramienta con este cambio, el gate
   bloquea todo, sin periodo de solo aviso.
+
+### Pruebas de la herramienta
+
+`just tool-install` (`just check` y `just e2e`) tiene un objetivo de 15 minutos o menos. Antes
+tardaba unos 38:
+
+- `just check` ya no compila ni prueba los paquetes de `testdata/project`: queda formato, vet,
+  pruebas unitarias y de integración, ci-lint y `validate` (4 minutos o menos).
+- `just e2e` compila al arrancar su propio proyecto: la configuración y la documentación de
+  `testdata/project`, el canario real bob (el paquete real más pequeño; un fallo suyo dice
+  `canario (bob):`) y el paquete sintético `tepache-tiny`. El binario de este último está en
+  `testdata/fixtures/tiny/` y la prueba lo compila estático para amd64 y arm64, arma su release
+  (tar.gz y `SHA256SUMS`), lo sirve en local en su URL de `github.com` y genera su lockfile con
+  `lock`. aqua, buf y fnm siguen en `testdata/project` como fixtures de las pruebas unitarias y
+  de la vista previa del sitio, pero los E2E ya no los bajan ni los compilan.
+- arm64 se prueba en una sola suite (trixie) y amd64 en todas: `TestE2ERepo`, y `TestE2ELevel2`
+  con un escenario de todas las suites en amd64 y otro de trixie en las dos arquitecturas.
+  `TestE2ESite` prueba solo amd64. La matriz suite × arquitectura de los paquetes reales, con
+  arm64 nativo, ya la cubre GitHub.
+- Todos los escenarios E2E de antes siguen. Lo que se redujo es la amplitud: suites ×
+  arquitecturas y paquetes reales.

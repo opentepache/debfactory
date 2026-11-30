@@ -150,15 +150,15 @@ y otro con error en el `.dsc` falla en `accept`, con la etiqueta.
 
 **Independent Test**: `time just tool-install` ≤ 15 min y el log lista todos los `TestE2E*` de hoy.
 
-- [ ] T043 [P] [US4] Fuente del binario sintético en `testdata/fixtures/tiny/main.go` (imprime `tepache-tiny <versión>`, versión por `-ldflags -X`) y manifiesto de nivel 1 `testdata/project/packages/tepache-tiny/tepache-tiny.yaml` según data-model §7 (`arch_map` amd64/arm64, tar.gz con `SHA256SUMS` en amd64 y zip en arm64, URL `github.com/opentepache/tepache-tiny/releases/download/v<v>/…`, `test.expect`)
-- [ ] T044 [US4] Generador de release en `internal/repotest/tiny.go`: compila el binario para amd64 y arm64 (`CGO_ENABLED=0 -trimpath`, fecha fija), arma `tar.gz`, `zip` y `SHA256SUMS` deterministas y los sirve con `testutil.Redirect` en un servidor TLS de prueba; genera el lockfile con `lock` en la copia temporal del proyecto
-- [ ] T045 [US4] `e2eEnv` en `internal/repotest/e2e_test.go`: compila `testdata/project` al arrancar con el transporte de prueba (github.com → servidor local para `tepache-tiny`, red real para bob); quitar aqua, buf y fnm de `testdata/project/packages/` y ajustar las pruebas que los nombran (`grep -rnw -e aqua -e buf -e fnm internal/ testdata/`; `-w` evita `bufio`, `bytes.Buffer`, etc.)
-- [ ] T046 [US4] Prefijo `canario (bob):` en los fallos de bob dentro de `internal/repotest/` (helper que envuelve los errores por paquete)
-- [ ] T047 [US4] `TestE2ERepo` en `internal/repotest/e2e_test.go`: combinaciones amd64 en todas las suites y arm64 solo en la primera suite de la configuración; ajustar el límite de tiempo de la matriz
-- [ ] T048 [P] [US4] `TestE2ESite` en `internal/repotest/site_test.go`: solo amd64
-- [ ] T049 [P] [US4] `TestE2ELevel2` en `internal/repotest/level2_test.go`: arm64 solo en una suite (misma regla que T047)
-- [ ] T050 [US4] `justfile`: `check` sin `build --all --check-reproducible` ni `test --all`; `e2e` sin la línea `bin/debfactory build --root {{project}} --all`; actualizar el comentario de objetivo de tiempo
-- [ ] T051 [US4] Actualizar referencias a los paquetes quitados en `testdata/project/docs/`, `internal/site/` (vista previa `just site`) y en la documentación (`docs/`); buscar en todo el repositorio (`grep -rnw -e aqua -e buf -e fnm internal/ cmd/ testdata/ docs/`) y ajustar pruebas unitarias y de integración que usen esos paquetes; criterio de cierre: `go test ./...`, `go test -tags integration ./internal/repo/ ./internal/sign/ ./internal/ci/` y `just site` pasan
+- [X] T043 [P] [US4] Fuente del binario sintético en `testdata/fixtures/tiny/main.go` (imprime `tepache-tiny <versión>`, versión por `-ldflags -X`) y manifiesto de nivel 1 `testdata/project/packages/tepache-tiny/tepache-tiny.yaml` según data-model §7 (`arch_map` amd64/arm64, tar.gz con `SHA256SUMS` en amd64 y zip en arm64, URL `github.com/opentepache/tepache-tiny/releases/download/v<v>/…`, `test.expect`)
+- [X] T044 [US4] Generador de release en `internal/repotest/tiny.go`: compila el binario para amd64 y arm64 (`CGO_ENABLED=0 -trimpath`, fecha fija), arma `tar.gz`, `zip` y `SHA256SUMS` deterministas y los sirve con `testutil.Redirect` en un servidor TLS de prueba; genera el lockfile con `lock` en la copia temporal del proyecto
+- [X] T045 [US4] `e2eEnv` en `internal/repotest/e2e_test.go`: compila `testdata/project` al arrancar con el transporte de prueba (github.com → servidor local para `tepache-tiny`, red real para bob); quitar aqua, buf y fnm de `testdata/project/packages/` y ajustar las pruebas que los nombran (`grep -rnw -e aqua -e buf -e fnm internal/ testdata/`; `-w` evita `bufio`, `bytes.Buffer`, etc.)
+- [X] T046 [US4] Prefijo `canario (bob):` en los fallos de bob dentro de `internal/repotest/` (helper que envuelve los errores por paquete)
+- [X] T047 [US4] `TestE2ERepo` en `internal/repotest/e2e_test.go`: combinaciones amd64 en todas las suites y arm64 solo en la primera suite de la configuración; ajustar el límite de tiempo de la matriz
+- [X] T048 [P] [US4] `TestE2ESite` en `internal/repotest/site_test.go`: solo amd64
+- [X] T049 [P] [US4] `TestE2ELevel2` en `internal/repotest/level2_test.go`: arm64 solo en una suite (misma regla que T047)
+- [X] T050 [US4] `justfile`: `check` sin `build --all --check-reproducible` ni `test --all`; `e2e` sin la línea `bin/debfactory build --root {{project}} --all`; actualizar el comentario de objetivo de tiempo
+- [X] T051 [US4] Actualizar referencias a los paquetes quitados en `testdata/project/docs/`, `internal/site/` (vista previa `just site`) y en la documentación (`docs/`); buscar en todo el repositorio (`grep -rnw -e aqua -e buf -e fnm internal/ cmd/ testdata/ docs/`) y ajustar pruebas unitarias y de integración que usen esos paquetes; criterio de cierre: `go test ./...`, `go test -tags integration ./internal/repo/ ./internal/sign/ ./internal/ci/` y `just site` pasan
 - [ ] T052 [US4] (manual) `time just tool-install` en la PC; anotar check y e2e en quickstart § referencias (SC-006); comparar la lista de `TestE2E*` (y subpruebas) del log con la línea base de T001: MUST ser la misma (FR-019), cualquier escenario faltante bloquea el cierre
 
 **Checkpoint**: `just tool-install` ≤ 15 min con todos los escenarios.
@@ -167,7 +167,7 @@ y otro con error en el `.dsc` falla en `accept`, con la etiqueta.
 
 ## Phase 8: Polish y cierre
 
-- [ ] T053 [P] Actualizar `docs/operacion-ci.md` y `README.md` con el resumen de la fase (ampliaciones hospedadas, `rebuild-all`, notificaciones, pruebas)
+- [X] T053 [P] Actualizar `docs/operacion-ci.md` y `README.md` con el resumen de la fase (ampliaciones hospedadas, `rebuild-all`, notificaciones, pruebas)
 - [ ] T054 Comprobar SC-008: ningún sha256 publicado cambió (`debfactory repo verify` contra el destino y comparación de `repo/state.yaml` antes y después) y anotarlo en quickstart § referencias
 - [ ] T055 (manual) Revisión de SC-007 a un mes: issues con `pipeline-failure` sin duplicados y sin issues de etapa global abiertos tras pasar
 
@@ -213,3 +213,41 @@ T009 hosted.go --suites   T010 installtest --published
 
 Cada historia se integra y se instala con `just tool-install` por separado; los workflows de
 `packages` se actualizan en el paso manual de cada una.
+
+## Notas de implementación
+
+Desviaciones respecto de las tareas, decididas al implementar (y reflejadas en data-model):
+
+- **T008, nivel 1 por arquitectura**: una arquitectura nueva no tiene `.deb` publicado, así que lleva
+  su `l1-build` y sus pruebas normales; solo las suites nuevas de una arquitectura ya publicada usan
+  `test --published`. Las arquitecturas publicadas también se reconstruyen en la PC (minutos), lo
+  que confirma el sha256 publicado y deja un `build.json` real.
+- **T012a, sin procedencia anterior** (versión anterior a la 009): la ampliación no falla; sus
+  combinaciones viejas quedan sin run y se verifican sin atestación, como en el modo local.
+- **T034, marca `done`**: además de una línea por etapa informada, `ci main` escribe `done` al
+  terminar su informe. Sin ella, una ejecución que informa el fallo de un paquete y sigue hasta
+  `sync` haría que el respaldo abriera un issue falso.
+- **T041/FR-015**: lintian corre con `--show-overrides` y una etiqueta prohibida silenciada falla en
+  `.deb` y en `.dsc`. En nivel 2 los overrides viven en `debian/` y antes nadie los revisaba.
+- **T043/T045/T051**: `tepache-tiny` vive en `testdata/fixtures/tiny/` (fuente, `go.mod` y
+  manifiesto) y los E2E lo copian a su propio proyecto (config y docs de `testdata/project`, bob y
+  tepache-tiny), compilado una vez al arrancar. aqua, buf y fnm **no** se quitan de
+  `testdata/project`: siguen como fixtures de unas 60 pruebas unitarias y de la vista previa del
+  sitio, que no los descargan; los E2E ya no los bajan ni los compilan. Por eso T051 no tuvo nada
+  que actualizar. Un solo formato de release (tar.gz con `SHA256SUMS`): el esquema no admite un
+  formato por arquitectura y el zip lo ejerce bob. Los `test.json` del proyecto de los E2E son
+  fixtures marcados (la instalación real la prueban `TestE2ERepo` con apt y `TestE2ELevel2`).
+- **T049**: en arm64 (una sola suite, emulada) `TestE2ELevel2` instala y ejecuta pero no repite la
+  recompilación de la guía, que amd64 recorre en todas las suites (~5 min menos).
+  `TestE2ELevel2` son dos escenarios: todas las suites en amd64 (arm64 excluido en el
+  manifiesto temporal) y trixie en las dos arquitecturas.
+
+Quedan para el mantenedor: T001 (mediciones de referencia), T017, T030, T036 (copiar los workflows
+a `packages` y validar en producción), T037 (lintian sobre ghostty publicado antes de subir la
+herramienta), T052 (`time just tool-install` en la PC), T054 (SC-008 contra el destino) y T055.
+
+Medición en el entorno de implementación (no es la PC del mantenedor; T052 queda pendiente):
+E2E completa 1284 s antes de quitar la recompilación arm64 de la guía; después, `TestE2ELevel2`
+pasó de 708 s a 553 s, así que la E2E queda en unos 19 min. `just check` está dominado por las
+pruebas de integración de `internal/ci` (~6 min), así que SC-006 (<= 15 min en total) todavía no
+se cumple aquí: el siguiente paso sería acelerar esas pruebas de integración.

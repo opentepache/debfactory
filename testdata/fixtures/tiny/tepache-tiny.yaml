@@ -1,0 +1,34 @@
+# Paquete sintético de nivel 1 de las pruebas E2E (specs/010, research D8,
+# data-model §7). Las pruebas lo copian al proyecto de prueba, compilan el
+# binario de testdata/fixtures/tiny, arman el release y lo sirven en local en
+# esta URL de github.com; generan el lockfile con `lock` (no se versiona).
+# Un solo formato (tar.gz con SHA256SUMS): el esquema admite un formato por
+# manifiesto y el zip lo ejerce el canario bob.
+schema: 1
+name: tepache-tiny
+version: 1.0.0
+revision: 1
+level: 1
+summary: tiny synthetic package for debfactory end-to-end tests
+description: |
+  tepache-tiny prints its version. It only exists in the debfactory test
+  project, where the end-to-end tests build it from a local release.
+homepage: https://github.com/opentepache/tepache-tiny
+upstream: opentepache/tepache-tiny
+license:
+  spdx: MIT
+  file: {archive: LICENSE}
+value: Synthetic test package; it is never published outside the test project.
+arch_map: {amd64: amd64, arm64: arm64}
+artifact:
+  url: https://github.com/opentepache/tepache-tiny/releases/download/{{tag}}/tepache-tiny_{{version}}_linux_{{arch}}.tar.gz
+  format: tar.gz
+checksums:
+  url: https://github.com/opentepache/tepache-tiny/releases/download/{{tag}}/SHA256SUMS
+  format: sha256sum
+install:
+  - {src: tepache-tiny, dst: /usr/bin/}
+test:
+  expect: "tepache-tiny {{version}}"
+lintian_overrides:
+  - {tag: statically-linked-binary, reason: The synthetic test binary is a static Go binary by design.}

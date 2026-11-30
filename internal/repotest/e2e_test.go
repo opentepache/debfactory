@@ -52,8 +52,10 @@ func installAll(t *testing.T, ctx context.Context, c *Client, e *repo.Env, block
 	}
 }
 
-// TestE2ERepo sigue la guía en todas las suites configuradas × 2 arquitecturas (SC-001,
-// SC-002, FR-032).
+// TestE2ERepo sigue la guía en todas las suites configuradas en amd64 y en
+// una sola suite en arm64 (SC-001, SC-002, FR-032; specs/010, FR-017: la
+// matriz suite × arquitectura de los paquetes reales ya la prueba GitHub con
+// arm64 nativo).
 func TestE2ERepo(t *testing.T) {
 	ctx := context.Background()
 	e := e2eEnv(t)
@@ -67,7 +69,7 @@ func TestE2ERepo(t *testing.T) {
 	}
 	var combos []combo
 	for _, s := range e.Cfg.Suites {
-		for _, a := range e.Cfg.Arches {
+		for _, a := range e2eArches(e.Cfg, s.Name) {
 			combos = append(combos, combo{s, a})
 		}
 	}
@@ -109,7 +111,7 @@ func TestE2ERepo(t *testing.T) {
 	})
 	total := time.Since(start)
 	t.Logf("matriz completa: %s", total.Round(time.Second))
-	if total > 20*time.Minute {
-		t.Errorf("la matriz tardó %s (> 20 min, research §3)", total.Round(time.Second))
+	if total > 10*time.Minute {
+		t.Errorf("la matriz tardó %s (> 10 min; specs/010, SC-006)", total.Round(time.Second))
 	}
 }

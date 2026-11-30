@@ -47,7 +47,7 @@ func serveSite(t *testing.T, ctx context.Context) (*repo.Env, string, *repo.Stat
 }
 
 // TestE2ESite ejecuta tal cual los bloques de la portada, extraídos del HTML
-// generado, en todas las suites configuradas × 2 arquitecturas, e instala todos los paquetes
+// generado, en todas las suites configuradas en amd64, e instala todos los paquetes
 // publicados en cada suite (SC-002).
 func TestE2ESite(t *testing.T) {
 	ctx := context.Background()
@@ -66,11 +66,11 @@ func TestE2ESite(t *testing.T) {
 		suite config.Suite
 		arch  string
 	}
+	// Solo amd64 (specs/010, FR-017): los bloques del sitio no dependen de la
+	// arquitectura, que ya prueba TestE2ERepo.
 	var combos []combo
 	for _, s := range e.Cfg.Suites {
-		for _, a := range e.Cfg.Arches {
-			combos = append(combos, combo{s, a})
-		}
+		combos = append(combos, combo{s, "amd64"})
 	}
 	sem := make(chan struct{}, 4)
 	var mu sync.Mutex

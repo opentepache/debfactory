@@ -88,8 +88,9 @@ implementación).
 
 | Elemento | Valor |
 |----------|-------|
+| Manifiesto | `testdata/fixtures/tiny/tepache-tiny.yaml`, junto a la fuente; los E2E lo copian a su proyecto (no está en `testdata/project`: sin lockfile versionado rompería las pruebas de `internal/ci` que usan ese proyecto) |
 | Nivel | 1, `arch_map` amd64/arm64 |
-| Release | `tepache-tiny_<v>_linux_amd64.tar.gz` y `tepache-tiny_<v>_linux_arm64.zip`, más `SHA256SUMS` (un formato por arquitectura cubre los dos extractores) |
+| Release | `tepache-tiny_<v>_linux_<arch>.tar.gz` por arquitectura, más `SHA256SUMS` (el esquema admite un formato por manifiesto; el `zip` lo ejerce el canario bob) |
 | Origen | `https://github.com/opentepache/tepache-tiny/releases/download/v<v>/…`, servido en local |
 | Binario | Go estático (`CGO_ENABLED=0 -trimpath`), imprime `tepache-tiny <v>` |
 | Lockfile | generado por el E2E con `lock` (no versionado) |

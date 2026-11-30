@@ -38,8 +38,9 @@ lock pkg: bin
 validate: bin
     bin/debfactory validate --root {{root}}
 
-# Comprobación completa de la herramienta (objetivo orientativo: < 30 min). Solo
-# usa testdata/project: no verifica el repositorio publicado real (`repo verify`).
+# Comprobación de la herramienta (objetivo: <= 4 min; specs/010, FR-016): formato,
+# vet, pruebas unitarias y de integración, ci-lint y validate de testdata/project.
+# Ya no compila ni prueba los paquetes de testdata: eso lo hace `just e2e`.
 check: bin
     #!/bin/sh
     set -eu
@@ -50,8 +51,6 @@ check: bin
     go test -tags integration ./internal/repo/ ./internal/sign/ ./internal/ci/
     just ci-lint
     bin/debfactory validate --root {{project}}
-    bin/debfactory build --root {{project}} --all --check-reproducible
-    bin/debfactory test --root {{project}} --all
     echo "just check: $(( $(date +%s) - start )) s"
 
 # Publica <pkg> (versión del manifiesto, o la indicada) en el repositorio APT.
@@ -86,10 +85,12 @@ site-serve: site bin
     bin/debfactory site serve --dir dist/site --addr 127.0.0.1:8080
 
 # Pruebas E2E del repositorio (SC-001, SC-003, SC-004) y del nivel 2
-# (specs/008-source-builds: compilar, publicar, instalar y recompilar).
+# (specs/008-source-builds: compilar, publicar, instalar y recompilar). El
+# proyecto de prueba (el canario bob y el sintético tepache-tiny) se compila al
+# arrancar (specs/010, research D8); arm64 se prueba en una sola suite.
+# Objetivo de `just tool-install` completo: <= 15 min (SC-006).
 e2e: bin
-    bin/debfactory build --root {{project}} --all
-    go test -tags e2e -run 'TestE2E(Repo|Lifecycle|Failures|SyncLocal|RebuildFromGit|Site|A11y|Level2|RebuildToolchain|Verify)' ./internal/repotest/ -timeout 120m -v
+    go test -tags e2e -run 'TestE2E(Tiny|Repo|Lifecycle|Failures|SyncLocal|RebuildFromGit|Site|A11y|Level2|RebuildToolchain|Verify)' ./internal/repotest/ -timeout 120m -v
 
 # Prueba E2E de la llave (SC-006).
 e2e-key: bin

@@ -18,7 +18,10 @@ func TestE2ELifecycle(t *testing.T) {
 	st := publishAll(t, ctx, e)
 	serveCurrent(t, ctx, e)
 	blocks := guide(t, e)
-	v1 := packagesIn(st, "trixie")["fnm"]
+	// La guía usa fnm de ejemplo en el bloque de downgrade; el proyecto de los
+	// E2E publica tepache-tiny (specs/010, research D8).
+	blocks["downgrade"] = strings.ReplaceAll(blocks["downgrade"], "fnm", tinyName)
+	v1 := packagesIn(st, "trixie")[tinyName]
 	v2 := strings.Replace(v1, "~tepache1", "~tepache2", 1)
 
 	clients := make([]*Client, len(e.Cfg.Suites))
@@ -38,9 +41,9 @@ func TestE2ELifecycle(t *testing.T) {
 		}
 	}
 	expect := func(t *testing.T, c *Client, want string) {
-		got, err := c.Installed(ctx, "fnm")
-		if err != nil || got["fnm"] != want {
-			t.Errorf("%s: fnm %q, se esperaba %q (%v)", c.Suite, got["fnm"], want, err)
+		got, err := c.Installed(ctx, tinyName)
+		if err != nil || got[tinyName] != want {
+			t.Errorf("%s: "+tinyName+" %q, se esperaba %q (%v)", c.Suite, got[tinyName], want, err)
 		}
 	}
 	run := func(t *testing.T, c *Client, block string, vars map[string]string) {
@@ -62,7 +65,7 @@ func TestE2ELifecycle(t *testing.T) {
 	// 1. v1 publicada: agregar e instalar.
 	forEach(t, "instalar v1", func(t *testing.T, c *Client) {
 		run(t, c, "add", map[string]string{"suite": c.Suite})
-		run(t, c, "install", map[string]string{"packages": "fnm"})
+		run(t, c, "install", map[string]string{"packages": tinyName})
 		expect(t, c, v1)
 	})
 	// 2. v2 publicada: apt upgrade la instala.
@@ -70,8 +73,8 @@ func TestE2ELifecycle(t *testing.T) {
 	for _, s := range e.Cfg.Suites {
 		all = append(all, s.Name)
 	}
-	repack(t, e, "fnm", v1, v2, all)
-	if err := e.Publish(ctx, []string{"fnm"}, map[string]string{"fnm": v2}, false); err != nil {
+	repack(t, e, tinyName, v1, v2, all)
+	if err := e.Publish(ctx, []string{tinyName}, map[string]string{tinyName: v2}, false); err != nil {
 		t.Fatalf("publicar v2: %v", err)
 	}
 	forEach(t, "upgrade a v2", func(t *testing.T, c *Client) {
@@ -79,7 +82,7 @@ func TestE2ELifecycle(t *testing.T) {
 		expect(t, c, v2)
 	})
 	// 3. retirar v2: upgrade no la cambia; el downgrade explícito vuelve a v1.
-	if err := e.RetireVersion(ctx, "fnm", v2, "prueba de retiro", false, false); err != nil {
+	if err := e.RetireVersion(ctx, tinyName, v2, "prueba de retiro", false, false); err != nil {
 		t.Fatalf("retirar v2: %v", err)
 	}
 	forEach(t, "downgrade a v1", func(t *testing.T, c *Client) {
@@ -89,7 +92,7 @@ func TestE2ELifecycle(t *testing.T) {
 		expect(t, c, v1)
 	})
 	// 4. una versión retirada no se vuelve a publicar.
-	err := e.Publish(ctx, []string{"fnm"}, map[string]string{"fnm": v2}, false)
+	err := e.Publish(ctx, []string{tinyName}, map[string]string{tinyName: v2}, false)
 	if err == nil || !strings.Contains(err.Error(), "versión retirada") {
 		t.Fatalf("republicar v2: %v", err)
 	}

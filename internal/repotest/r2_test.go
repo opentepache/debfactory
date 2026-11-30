@@ -46,7 +46,7 @@ func TestE2ESyncR2(t *testing.T) {
 		t.Fatalf("verify --dest: %v", err)
 	}
 
-	// El .deb más grande (buf, ~30 MB) y su Cache-Control.
+	// El .deb más grande (hoy el de bob) y su Cache-Control.
 	cur, _ := repo.Current(e.DataDir)
 	var big string
 	var bigSize int64
@@ -103,12 +103,12 @@ func TestE2ESyncR2(t *testing.T) {
 	if bad := AptWarnings(out, host); len(bad) > 0 {
 		t.Fatalf("add: apt avisa del repositorio:\n%s", strings.Join(bad, "\n"))
 	}
-	want := packagesIn(st, "trixie")["fnm"]
-	if _, err := c.Script(ctx, "apt-get install -y fnm"); err != nil {
+	want := packagesIn(st, "trixie")[tinyName]
+	if _, err := c.Script(ctx, "apt-get install -y "+tinyName); err != nil {
 		t.Fatalf("install: %v", err)
 	}
-	got, err := c.Installed(ctx, "fnm")
-	if err != nil || got["fnm"] != want {
-		t.Fatalf("fnm instalado %v (%v), se esperaba %s", got, err, want)
+	got, err := c.Installed(ctx, tinyName)
+	if err != nil || got[tinyName] != want {
+		t.Fatalf(tinyName+" instalado %v (%v), se esperaba %s", got, err, want)
 	}
 }
