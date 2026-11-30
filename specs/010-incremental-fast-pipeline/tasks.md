@@ -133,7 +133,7 @@ publicado limpio antes de activar (D7, FR-015a).
 **Independent Test**: un paquete de nivel 2 de prueba con error en el `.deb` falla en `level2 build`
 y otro con error en el `.dsc` falla en `accept`, con la etiqueta.
 
-- [ ] T037 [US3] (manual, antes del gate) Correr `debfactory lint` sobre los `.deb` y `.dsc` de toda versión de nivel 2 publicada en `repo/state.yaml` (hoy: ghostty 1.4.0; todas sus suites y arquitecturas, desde el almacén de la PC) y anotar el resultado en `specs/010-incremental-fast-pipeline/quickstart.md` § referencias; si hay errores, corregirlos en `packages/ghostty/debian/` con revisión nueva u override justificado por PR (nunca etiquetas de seguridad, licencia o copyright)
+- [X] T037 [US3] (manual, antes del gate) Correr `debfactory lint` sobre los `.deb` y `.dsc` de toda versión de nivel 2 publicada en `repo/state.yaml` (hoy: ghostty 1.4.0; todas sus suites y arquitecturas, desde el almacén de la PC) y anotar el resultado en `specs/010-incremental-fast-pipeline/quickstart.md` § referencias; si hay errores, corregirlos en `packages/ghostty/debian/` con revisión nueva u override justificado por PR (nunca etiquetas de seguridad, licencia o copyright)
 - [X] T038 [P] [US3] Pruebas en `internal/build/hosted_test.go`: `Level2BuildOne` con un `.deb` que tiene un error de lintian falla con la etiqueta y no deja `build.json`; con overrides válidos deja `lintian: {result: pass, overrides: [...]}`; una etiqueta prohibida en overrides sigue fallando
 - [X] T039 [P] [US3] Pruebas en `internal/ci/accept_test.go`: `.dsc` con error de lintian → falla en accept con la etiqueta; `.dsc` con una etiqueta prohibida (seguridad, licencia o copyright) declarada en overrides → sigue fallando (FR-015); `build.json` sin `lintian.result == pass` en alguna variante → falla
 - [X] T040 [US3] `Level2BuildOne` en `internal/build/hosted.go`: lintian del `.deb` de su variante con `config.lintian`; campo `lintian` en `HostedBuild` (data-model §5)
@@ -243,8 +243,7 @@ Desviaciones respecto de las tareas, decididas al implementar (y reflejadas en d
   manifiesto temporal) y trixie en las dos arquitecturas.
 
 Quedan para el mantenedor: T001 (mediciones de referencia), T017, T030, T036 (copiar los workflows
-a `packages` y validar en producción), T037 (lintian sobre ghostty publicado antes de subir la
-herramienta), T052 (`time just tool-install` en la PC), T054 (SC-008 contra el destino) y T055.
+a `packages` y validar en producción), T052 (`time just tool-install` en la PC), T054 (SC-008 contra el destino) y T055.
 
 Medición en el entorno de implementación (no es la PC del mantenedor; T052 queda pendiente):
 E2E completa 1284 s antes de quitar la recompilación arm64 de la guía; después, `TestE2ELevel2`

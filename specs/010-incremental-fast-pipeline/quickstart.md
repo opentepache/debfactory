@@ -57,3 +57,14 @@ Pruebas unitarias en `internal/ci` (fake de GitHub): un fallo de `generate` abre
 de respaldo con la marca de esa etapa no abre otro; con la marca de otra etapa (fallo informado y
 luego corte en otra etapa) sí abre o actualiza el issue de respaldo (FR-020); la siguiente ejecución
 que pasa `generate` lo cierra con comentario. En producción, observar un mes de issues con la etiqueta `pipeline-failure`.
+
+## Referencias
+
+- **T037 (2026-11-30), lintian sobre ghostty 1.4.0 publicado**: los 18 archivos se bajaron del
+  repositorio público (`pool/main/g/ghostty/`) con su sha256 igual al de `repo/state.yaml` (el
+  almacén de la PC no es legible desde la sesión del mantenedor). `debfactory lint` de la fase 010
+  (con `--show-overrides`) pasa en los 8 `.deb` (trixie, forky, resolute, stonking × amd64, arm64)
+  y en los 4 `.dsc`, sin errores ni overrides. Solo hay avisos: `executable-not-elf-or-script`
+  (el `.desktop` de kio con bit ejecutable), `groff-message` en las páginas de manual de trixie y,
+  en los `.dsc`, `no-nmu-in-changelog` y `source-nmu-has-incorrect-version-number` (el sufijo
+  `+debNN` de la suite). No hace falta una revisión nueva ni overrides antes de activar el gate.
