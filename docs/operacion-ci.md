@@ -601,7 +601,8 @@ en un `run:` (`just ci-lint` lo exige). El checkout `.tool` usa `fetch-depth: 0`
 - **Se cierran solos:** una ejecución de `main` sin errores cierra los issues de todas las etapas
   globales (`state`, `audit`, `plan`, `validate`, `compare`, `inputs`, `generate`, `sign`, `swap`,
   `lock-repo`, `verify-repo`, `sync` y el de respaldo `pipeline`), con un comentario que enlaza la
-  ejecución. `generate`, `sign`, `swap` y `lock-repo` se cierran ya al publicar, `verify-repo`
+  ejecución. `generate`, `sign`, `swap` y `lock-repo` se cierran ya al publicar (también con `ci rebuild`,
+  `ci retire` y `ci refresh`, que firman una generación nueva), `verify-repo`
   al verificar el destino y `validate` al validar, aunque otro paquete falle en la misma
   ejecución. `expiry`, `state-pr-age` y `site` se cierran cuando su propia comprobación pasa.
 - Los issues viejos que hayan quedado abiertos de antes de esta fase se cierran con la primera

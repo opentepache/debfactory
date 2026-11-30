@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"debfactory/internal/ci/citest"
 	"debfactory/internal/repo"
 	"debfactory/internal/version"
 )
@@ -68,6 +69,10 @@ func TestCIRefresh(t *testing.T) {
 		t.Fatalf("issues = %s\n%s", titles, f.out.String())
 	}
 
+	// Issues abiertos de generar y firmar: refresh firma una generación nueva
+	// y los cierra (specs/010, FR-021).
+	openStageIssue(f, "generate")
+	openStageIssue(f, "sign")
 	if err := f.dispatch("refresh", Options{}, later); err != nil {
 		t.Fatalf("refresh: %v\n%s", err, f.out.String())
 	}
@@ -79,9 +84,17 @@ func TestCIRefresh(t *testing.T) {
 	if !bytes.Equal(state, state2) || !bytes.Equal(audit, audit2) {
 		t.Error("refresh cambió state.yaml o la auditoría")
 	}
-	if titles := issueTitles(f); strings.Contains(titles, "expiry") {
-		t.Errorf("el issue de caducidad no se cerró: %s", titles)
+	if titles := issueTitles(f); strings.Contains(titles, "expiry") || strings.Contains(titles, "en generate") ||
+		strings.Contains(titles, "en sign") {
+		t.Errorf("refresh no cerró los issues de caducidad y de publicación: %s", titles)
 	}
+}
+
+// openStageIssue abre en el GitHub falso el issue de una etapa global.
+func openStageIssue(f *mainFixture, stage string) {
+	n := len(f.gh.Issues) + 500
+	f.gh.Issues[n] = &citest.Issue{Number: n, Title: "fallo: pipeline - en " + stage, State: "open",
+		Labels: []string{"pipeline-failure"}, Body: "<!-- debfactory:failure package=pipeline version=- stage=" + stage + " -->\nx"}
 }
 
 func (f *mainFixture) dispatchMain(now time.Time) error {
@@ -137,8 +150,12 @@ func TestCIManual(t *testing.T) {
 	if err := f.main(); err != nil {
 		t.Fatal(err)
 	}
+	openStageIssue(f, "swap")
 	if err := f.dispatch("retire", Options{Package: "fnm", Version: "1.39.0-0~tepache1", Reason: "segfault en arm64"}, time.Time{}); err != nil {
 		t.Fatalf("retire: %v\n%s", err, f.out.String())
+	}
+	if titles := issueTitles(f); strings.Contains(titles, "en swap") {
+		t.Errorf("retire no cerró el issue de swap: %s", titles)
 	}
 	audit := f.g.RemoteFile("debfactory/state", AuditFile)
 	if !strings.Contains(audit, `"op":"retire","package":"fnm","version":"1.39.0-0~tepache1"`) || !strings.Contains(audit, `"reason":"segfault en arm64"`) {

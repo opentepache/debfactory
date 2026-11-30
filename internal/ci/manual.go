@@ -156,6 +156,7 @@ func (r *Runner) Rebuild(ctx context.Context, o Options) error {
 		}
 		return x.errs
 	}
+	x.publicationPassed(ctx)
 	if err := x.syncVerify(ctx); err != nil {
 		x.failErr(ctx, err, report.Sync, "", "")
 		return x.errs
@@ -198,6 +199,7 @@ func (r *Runner) Retire(ctx context.Context, o Options) error {
 		x.failErr(ctx, err, report.State, o.Package, o.Version)
 		return x.errs
 	}
+	x.publicationPassed(ctx)
 	st, err := repo.ReadState(r.Root)
 	if err != nil {
 		return err

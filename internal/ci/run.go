@@ -120,6 +120,19 @@ func (x *run) fail(ctx context.Context, e *report.Error) {
 	x.markReported(string(e.Stage))
 }
 
+// publicationStages son las etapas de generar y firmar una generación del
+// repositorio (repo publish, retire y rebuild).
+var publicationStages = []report.Stage{report.Generate, report.Sign, report.Swap, report.LockRepo}
+
+// publicationPassed cierra los issues de las etapas de publicación cuando una
+// generación nueva quedó firmada y expuesta (FR-021): en ci main, ci rebuild,
+// ci retire y ci refresh.
+func (x *run) publicationPassed(ctx context.Context) {
+	for _, st := range publicationStages {
+		x.notify.StagePassed(ctx, st)
+	}
+}
+
 // reported marca que ci main terminó su propio informe (ReportedFile) y
 // devuelve sus errores.
 func (x *run) reported() error {
@@ -611,9 +624,7 @@ func (r *Runner) Main(ctx context.Context, o Options) error {
 			r.writeSummary(p, nil, x.errs)
 			return x.reported()
 		}
-		for _, st := range []report.Stage{report.Generate, report.Sign, report.Swap, report.LockRepo} {
-			x.notify.StagePassed(ctx, st)
-		}
+		x.publicationPassed(ctx)
 		if err := x.syncVerify(ctx); err != nil {
 			x.failErr(ctx, err, report.Sync, "", "")
 			return x.reported()
