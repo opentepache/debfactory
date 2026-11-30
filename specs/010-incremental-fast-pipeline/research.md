@@ -206,7 +206,8 @@ globales.
    solo si la etapa actual de `debfactory-stage` está en la marca, y lo dice en el log. Si la
    ejecución murió en otra etapa después de informar (corte, timeout, pánico), el respaldo abre o
    actualiza su issue con esa etapa: una marca de sí/no ocultaría ese segundo fallo (constitución
-   VIII).
+   VIII). Cuando `ci main` termina su propio informe escribe además `done`, y el respaldo no abre
+   nada (data-model §6).
 2. Al terminar la publicación con éxito, `ci main` llama `StagePassed` para cada etapa global de la
    publicación: `generate`, `sign`, `verify-repo`, `swap`, `lock-repo`, `validate` (además de las de
    hoy). El issue de respaldo (`pipeline`) se cierra cuando una ejecución de `main` termina bien.

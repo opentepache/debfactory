@@ -590,3 +590,19 @@ sigue sin recompilarse en la PC en modo hospedado: ya lo compara el job `compare
 **En los workflows de `packages`:** `pr.yml` declara `types: [opened, synchronize, reopened,
 labeled]` y pasa `PR_LABELS` y `DEBFACTORY_TOOL_DIR` como `env` del workflow, nunca interpolados
 en un `run:` (`just ci-lint` lo exige). El checkout `.tool` usa `fetch-depth: 0`.
+
+### Notificaciones
+
+- **Sin duplicados:** `ci main` deja en `$RUNNER_TEMP/debfactory-reported` la etapa de cada fallo
+  que notificó y `done` al terminar su informe. El paso de respaldo de `main.yml`
+  (`notificar un fallo sin informe`, `ci notify --stage-file`) no abre otro issue si la marca
+  tiene `done` o la etapa en curso. Solo abre el suyo si la ejecución murió (corte, timeout) en
+  una etapa sin informar.
+- **Se cierran solos:** una ejecución de `main` sin errores cierra los issues de todas las etapas
+  globales (`state`, `audit`, `plan`, `validate`, `compare`, `inputs`, `generate`, `sign`, `swap`,
+  `lock-repo`, `verify-repo`, `sync` y el de respaldo `pipeline`), con un comentario que enlaza la
+  ejecución. `generate`, `sign`, `swap` y `lock-repo` se cierran ya al publicar, `verify-repo`
+  al verificar el destino y `validate` al validar, aunque otro paquete falle en la misma
+  ejecución. `expiry`, `state-pr-age` y `site` se cierran cuando su propia comprobación pasa.
+- Los issues viejos que hayan quedado abiertos de antes de esta fase se cierran con la primera
+  ejecución verde; si alguno no tiene el marcador de debfactory, ciérralo a mano.

@@ -74,9 +74,15 @@ variantes y vuelve a pasar lintian en la PC (D7).
 ## 6. Marca de fallo informado (`$RUNNER_TEMP/debfactory-reported`, nuevo)
 
 Archivo que `ci main` escribe al notificar un fallo, con el nombre de la etapa informada (una línea
-por fallo informado). `ci notify --stage-file` no abre issue solo si la etapa actual del stage file
-(`$RUNNER_TEMP/debfactory-stage`) está en la marca; si la ejecución terminó en otra etapa, abre o
-actualiza el issue de respaldo con esa etapa. Vive solo durante el job.
+por fallo informado), y la línea `done` cuando `ci main` termina su propio informe (cualquier salida
+después de informar sus errores). `ci notify --stage-file` no abre issue si la marca tiene `done` o
+si la etapa actual del stage file (`$RUNNER_TEMP/debfactory-stage`) está en la marca; si la
+ejecución murió en otra etapa sin terminar su informe (corte, timeout, pánico), abre o actualiza el
+issue de respaldo con esa etapa. Vive solo durante el job.
+
+`done` existe porque una ejecución que informa el fallo de un paquete y sigue hasta `sync` termina
+con el stage file en `sync`: sin `done`, el respaldo abriría un issue falso (decisión de la
+implementación).
 
 ## 7. Paquete sintético `tepache-tiny` (testdata)
 

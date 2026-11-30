@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -181,6 +183,56 @@ func (n *GitHubNotifier) StagePassed(ctx context.Context, stage report.Stage) {
 		fmt.Sprintf("resuelto por %s: la etapa %s pasó", n.RunURL, stage))
 }
 
+// ReportedFile es la marca de fallo informado en $RUNNER_TEMP (specs/010,
+// data-model §6): una línea por etapa cuyo fallo notificó ci main y "done"
+// cuando ci main terminó su propio informe. El paso de respaldo de main.yml
+// (ci notify --stage-file) no abre otro issue si la ejecución terminó su
+// informe o si murió en una etapa ya informada; si murió en otra etapa, sí.
+const ReportedFile = "debfactory-reported"
+
+// markReported agrega una línea a la marca de fallo informado.
+func (r *Runner) markReported(line string) {
+	if r.Env == nil || r.Env.RunnerTemp == "" {
+		return
+	}
+	f, err := os.OpenFile(filepath.Join(r.Env.RunnerTemp, ReportedFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	f.WriteString(line + "\n")
+}
+
+// alreadyReported dice si ci main ya informó el fallo con el que terminó la
+// ejecución en stage (lee la marca de dir).
+func alreadyReported(dir, stage string) (bool, string) {
+	data, err := os.ReadFile(filepath.Join(dir, ReportedFile))
+	if err != nil {
+		return false, ""
+	}
+	lines := strings.Fields(string(data))
+	switch {
+	case slices.Contains(lines, "done"):
+		return true, "ci main terminó su informe"
+	case slices.Contains(lines, stage):
+		return true, "ci main ya informó el fallo en " + stage
+	}
+	return false, ""
+}
+
+// globalStages son las etapas globales (paquete "pipeline") de una ejecución
+// de publicación cuyos issues se cierran cuando una ejecución termina sin
+// errores (FR-021, research D9). expiry, state-pr-age y site no están: se
+// cierran por su cuenta cuando su comprobación pasa (un aviso de caducidad
+// sigue vigente aunque la ejecución termine bien). "pipeline" es el issue del
+// paso de respaldo sin archivo de etapa.
+var globalStages = []report.Stage{report.State, report.Audit, report.Plan, report.Validate, report.Compare,
+	report.Inputs, report.Generate, report.Sign, report.Swap, report.LockRepo, report.VerifyRepo, report.Sync,
+	report.Test, "pipeline"}
+
+// selfClosingStages se cierran con su propia comprobación, no al final.
+var selfClosingStages = []report.Stage{report.Expiry, report.StatePRAge, report.Site}
+
 // notifier es el de GitHub para las ejecuciones pub.
 func (x *run) githubNotifier() Notifier {
 	return &GitHubNotifier{GH: x.gh, Label: x.Cfg.CI.FailureLabel, RunURL: x.Env.RunURL(), Commit: x.Env.SHA,
@@ -248,6 +300,17 @@ func (r *Runner) NotifyCmd(ctx context.Context, o Options) error {
 	}
 	if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(stage) {
 		return &InputError{fmt.Sprintf("etapa %q inválida", stage)}
+	}
+	// El paso de respaldo: ci main ya notificó (specs/010, FR-020).
+	if o.StageFile != "" {
+		dir := filepath.Dir(o.StageFile)
+		if r.Env != nil && r.Env.RunnerTemp != "" {
+			dir = r.Env.RunnerTemp
+		}
+		if ok, why := alreadyReported(dir, stage); ok {
+			r.Out.Line("notify: %s; no se abre otro issue", why)
+			return nil
+		}
 	}
 	x, err := r.newRun(ctx)
 	if err != nil {
