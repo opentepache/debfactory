@@ -1,0 +1,105 @@
+# Data Model: Pipeline incremental y más rápido
+
+**Fase**: 010 | **Spec**: [spec.md](spec.md) | **Research**: [research.md](research.md)
+
+No cambia el formato de manifiestos, lockfiles, estado (`repo/state.yaml`) ni auditoría
+(`repo/audit.jsonl`). Cambian estructuras internas del plan y de la matriz, se agrega un archivo
+a la herramienta y `provenance.json` gana un campo opcional compatible (§8).
+
+## 1. Ampliación (`AffectedPackage` con `Reason: extend`)
+
+Ya existe (`internal/ci/plan.go`). Campos usados:
+
+| Campo | Tipo | Regla |
+|-------|------|-------|
+| `package`, `version` | string | versión publicada en el estado de referencia |
+| `suites` | []string | suites agregadas (configuradas, no excluidas, sin publicar) |
+| `arches` | []string | arquitecturas agregadas (exclusión quitada) |
+
+Al menos uno de `suites` o `arches` MUST ser no vacío (la auditoría ya lo exige).
+
+**Combinaciones nuevas** (derivado, no se guarda):
+`(suites × arches_del_paquete) ∪ (suites_publicadas_no_excluidas × arches)`, sin duplicados.
+Si la misma ejecución publica una versión nueva del paquete, la ampliación no se planifica (como hoy).
+
+## 2. Decisión de reconstrucción (`Plan.Rebuild`, nuevo)
+
+Se agrega al plan de `pr` y al de `main` (paso 3b) y se imprime en el informe.
+
+| Campo | Tipo | Regla |
+|-------|------|-------|
+| `from`, `to` | string | commits de la herramienta (vacíos si `debfactory.version` no cambió) |
+| `paths` | []string | archivos de la herramienta que coinciden con el conjunto de construcción |
+| `config` | []string | archivos de `ci.code_paths` distintos de `debfactory.version` que cambiaron |
+| `label` | bool | la PR tiene `rebuild-all` |
+| `all` | bool | resultado: reconstruir y comparar todo lo publicado |
+| `reason` | string | `build-paths`, `config`, `label`, `diff-unavailable` o `none` |
+
+`all = label || len(config) > 0 || len(paths) > 0 || reason == diff-unavailable`.
+
+`reason` es la causa de mayor precedencia: `diff-unavailable` > `build-paths` > `config` > `label`
+> `none`. El informe imprime una línea por cada causa presente (no solo la de `reason`), en ese
+orden. En `main`, `label` es verdadero si alguna PR integrada en el rango tiene la etiqueta o si
+no se pudieron leer sus etiquetas.
+Cuando `all` es falso, `Plan.Compare` solo tiene las versiones cuyo manifiesto o lockfile cambió (como
+hoy sin `code_paths`).
+
+## 3. Conjunto de construcción (`build-paths.txt`, nuevo, en la herramienta)
+
+Texto, una entrada por línea; `#` inicia comentario; una entrada que termina en `/` es prefijo, si no,
+ruta exacta. MUST contenerse a sí mismo (`build-paths.txt`). La decisión usa siempre la lista de la
+versión **nueva** (`to`), leída del repositorio de la herramienta con `git show <to>:build-paths.txt`
+(el binario que decide puede no ser `to`, p. ej. en la PC); la copia embebida solo se usa si `to`
+es el commit del propio binario. Si no se puede leer la lista de `to`, `reason = diff-unavailable`.
+Un cambio en la lista cuenta como cambio de construcción.
+
+## 4. Matriz (`Matrix`, `internal/ci/matrix.go`)
+
+Sin campos nuevos. Cambia el contenido:
+
+- nivel 2 en ampliación: `L2Source` una entrada (con las suites que necesita), `L2Build` 2 por
+  combinación nueva, `Test` 1 por combinación nueva;
+- nivel 1 en ampliación: `Test` 1 por combinación nueva con `Published: true` (nuevo campo booleano de
+  `MatrixEntry`) para que el job baje el `.deb` publicado en lugar de un artefacto `l1-build`.
+
+## 5. Artefacto de compilación de nivel 2 (`build.json`, `HostedBuild`)
+
+Campo nuevo `lintian`: `{"result": "pass", "overrides": [...]}`; `accept` lo exige en las dos
+variantes y vuelve a pasar lintian en la PC (D7).
+
+## 6. Marca de fallo informado (`$RUNNER_TEMP/debfactory-reported`, nuevo)
+
+Archivo que `ci main` escribe al notificar un fallo, con el nombre de la etapa informada (una línea
+por fallo informado). `ci notify --stage-file` no abre issue solo si la etapa actual del stage file
+(`$RUNNER_TEMP/debfactory-stage`) está en la marca; si la ejecución terminó en otra etapa, abre o
+actualiza el issue de respaldo con esa etapa. Vive solo durante el job.
+
+## 7. Paquete sintético `tepache-tiny` (testdata)
+
+| Elemento | Valor |
+|----------|-------|
+| Nivel | 1, `arch_map` amd64/arm64 |
+| Release | `tepache-tiny_<v>_linux_amd64.tar.gz` y `tepache-tiny_<v>_linux_arm64.zip`, más `SHA256SUMS` (un formato por arquitectura cubre los dos extractores) |
+| Origen | `https://github.com/opentepache/tepache-tiny/releases/download/v<v>/…`, servido en local |
+| Binario | Go estático (`CGO_ENABLED=0 -trimpath`), imprime `tepache-tiny <v>` |
+| Lockfile | generado por el E2E con `lock` (no versionado) |
+
+## 8. Procedencia de una versión ampliada (`provenance.json`, `internal/ci/provenance.go`)
+
+Campo nuevo opcional `run` en cada `ProvAttestation` (mismo tipo que `Provenance.Run`): el run de
+GitHub que produjo y atestó ese `.deb`. Si falta, vale el `run` de nivel superior (compatibilidad
+con la procedencia de la 009).
+
+En una ampliación, la procedencia se **fusiona** en lugar de regenerarse:
+
+- las atestaciones, pruebas, `.buildinfo` y `supply` de las combinaciones ya publicadas se copian de
+  la procedencia anterior (`<data>/provenance/<pkg>/<versión>.json`), con su `run` explícito;
+- las combinaciones nuevas se agregan con el run de la ampliación;
+- `run`, `run_url` y `manifest_commit` de nivel superior conservan los de la publicación original;
+- `audit_seq` pasa a la entrada `extend` y el sha256 del archivo nuevo queda en esa entrada (como hoy);
+- `verified_by_pc` refleja la verificación de la ampliación (todas sus comprobaciones pasaron).
+
+`debfactory verify` comprueba cada `.deb` contra el `run` de su atestación. Los `build.json` y
+`test.json` que `restorePublished` repone en `dist/` para las combinaciones publicadas se derivan de
+esta procedencia anterior y del estado, con el campo `restored: true`; no se inventa ningún
+resultado.
