@@ -22,8 +22,17 @@ Esperado en la PR: el plan dice `ampliar: ghostty … + <suite> (amd64 arm64)` y
 `publish` dura < 20 min, no compila ghostty, y `repo/audit.jsonl` tiene una entrada `extend` con solo
 la suite nueva. Los sha256 de las demás suites en `repo/state.yaml` no cambian.
 
+Después de publicar: `debfactory verify ghostty <versión> --suite <suite vieja> --arch amd64` y lo
+mismo con la suite nueva pasan; la página de procedencia muestra el run original para las suites
+viejas y el run de la ampliación para la nueva (FR-005a).
+
+Ampliación solo a arm64 (quitar una exclusión de arm64 de un paquete de nivel 1): el log de `accept`
+muestra la prueba de humo amd64 con el `.deb` amd64 publicado, tomado del almacén (FR-003), y el
+`test.json` de arm64 cubre todas las suites.
+
 Prueba de fallo: en un entorno de prueba, alterar el `.orig` del artefacto de fuente → `accept`
-falla con `verify` y el nombre del archivo.
+falla con `verify` y el nombre del archivo; con dos suites nuevas y una prueba fallida, no se
+publica ninguna (FR-003a).
 
 ## 3. Reconstrucción selectiva (US2, SC-003, SC-004)
 
@@ -45,5 +54,6 @@ pasa (o tiene overrides justificados en su PR).
 ## 5. Notificaciones (US5, SC-007)
 
 Pruebas unitarias en `internal/ci` (fake de GitHub): un fallo de `generate` abre un issue; el paso
-de respaldo con la marca no abre otro; la siguiente ejecución que pasa `generate` lo cierra con
-comentario. En producción, observar un mes de issues con la etiqueta `pipeline-failure`.
+de respaldo con la marca de esa etapa no abre otro; con la marca de otra etapa (fallo informado y
+luego corte en otra etapa) sí abre o actualiza el issue de respaldo (FR-020); la siguiente ejecución
+que pasa `generate` lo cierra con comentario. En producción, observar un mes de issues con la etiqueta `pipeline-failure`.

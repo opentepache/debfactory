@@ -57,7 +57,9 @@ en nivel 2 también fuente y `.buildinfo`).
    que usa `repo rebuild`), verificando cada sha256 contra el estado firmado; los metadatos
    (`build.json`, `test.json`) de las combinaciones publicadas se derivan de la procedencia anterior
    de la versión (resultados de prueba reales de la publicación original) y del estado, marcados
-   `restored: true`, sin volver a probar;
+   `restored: true`, sin volver a probar; en nivel 1, el `test.json` de cada arquitectura une los
+   resultados repuestos de las suites publicadas con el informe atestado de la suite nueva
+   (data-model §8), porque `repo.Inputs` exige que cubra todas las suites;
 4. fusiona la procedencia (data-model §8): hoy `BuildProvenance` regenera `provenance.json` desde
    `dist/` con un solo `run`, y `debfactory verify` comprueba todos los `.deb` contra ese run; tras
    una ampliación, los `.deb` viejos quedarían asociados al run de la ampliación y su verificación

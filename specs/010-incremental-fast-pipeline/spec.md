@@ -237,7 +237,8 @@ siguiente ejecución que pasa `generate` lo cierra con un comentario.
 - **FR-003**: La PC MUST verificar en una ampliación solo las combinaciones nuevas (atestación del
   workflow y commit de la ejecución; en nivel 2, doble compilación idéntica y lintian de los `.deb`
   y `.dsc` nuevos; en nivel 1, reconstrucción local del `.deb` con el sha256 publicado, lintian
-  incluido, como exige la constitución IX; prueba de humo amd64 en la PC siempre: con un `.deb`
+  incluido, como exige la constitución IX; prueba de humo amd64 en la PC siempre que el paquete tenga amd64 (si lo excluye, rige el
+  comportamiento actual): con un `.deb`
   amd64 nuevo si lo hay y, si la ampliación no trae ninguna combinación amd64 nueva, con el `.deb`
   amd64 ya publicado de esa versión, tomado del almacén y verificado contra el sha256 del estado) y
   MUST dar por buenas las combinaciones ya publicadas a partir de los sha256 del estado firmado, sin

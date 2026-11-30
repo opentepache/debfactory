@@ -111,6 +111,7 @@ internal/ci/
 └── workflowlint.go                 # pr.yml con labeled
 internal/forge/github.go            # PR de un commit (GET commits/{sha}/pulls)
 internal/verify/verify.go           # cada .deb contra el run de su atestación
+internal/site/render.go             # página de procedencia con run por atestación y prueba
 internal/build/hosted.go            # level2 source --suites; level2 build con lintian (+ hosted_test.go)
 internal/installtest/               # test --published (baja y verifica el .deb publicado)
 internal/config/config.go           # ci.labels.rebuild_all

@@ -86,9 +86,10 @@ actualiza el issue de respaldo con esa etapa. Vive solo durante el job.
 
 ## 8. Procedencia de una versión ampliada (`provenance.json`, `internal/ci/provenance.go`)
 
-Campo nuevo opcional `run` en cada `ProvAttestation` (mismo tipo que `Provenance.Run`): el run de
-GitHub que produjo y atestó ese `.deb`. Si falta, vale el `run` de nivel superior (compatibilidad
-con la procedencia de la 009).
+Campo nuevo opcional `run` en cada `ProvAttestation` y en cada `ProvTest` (mismo tipo que
+`Provenance.Run`): el run de GitHub que produjo y atestó ese `.deb` o ese informe de prueba. Si
+falta, vale el `run` de nivel superior (compatibilidad con la procedencia de la 009). La página de
+procedencia del sitio muestra el run de cada atestación y de cada prueba.
 
 En una ampliación, la procedencia se **fusiona** en lugar de regenerarse:
 
@@ -96,10 +97,24 @@ En una ampliación, la procedencia se **fusiona** en lugar de regenerarse:
   la procedencia anterior (`<data>/provenance/<pkg>/<versión>.json`), con su `run` explícito;
 - las combinaciones nuevas se agregan con el run de la ampliación;
 - `run`, `run_url` y `manifest_commit` de nivel superior conservan los de la publicación original;
-- `audit_seq` pasa a la entrada `extend` y el sha256 del archivo nuevo queda en esa entrada (como hoy);
+- `audit_seq` conserva la entrada `publish` original; el campo nuevo opcional `extend_seqs` lista
+  las entradas `extend` de cada ampliación, y el sha256 del archivo nuevo queda en la entrada
+  `extend` (como hoy);
 - `verified_by_pc` refleja la verificación de la ampliación (todas sus comprobaciones pasaron).
 
 `debfactory verify` comprueba cada `.deb` contra el `run` de su atestación. Los `build.json` y
 `test.json` que `restorePublished` repone en `dist/` para las combinaciones publicadas se derivan de
 esta procedencia anterior y del estado, con el campo `restored: true`; no se inventa ningún
 resultado.
+
+**`test.json` de nivel 1 en una ampliación por suite**: en nivel 1 hay un `test.json` por
+arquitectura que MUST cubrir todas las suites (`repo.Inputs`). La PC lo arma uniendo:
+
+- los resultados de las suites ya publicadas, tomados de la procedencia anterior (`restored: true`
+  en cada resultado repuesto);
+- los resultados de las suites nuevas, del informe atestado de GitHub (`debfactory test --published`),
+  tras verificar su atestación;
+
+con `deb_sha256` igual al sha256 del estado en ambos casos; si el informe de GitHub trae otro
+`deb_sha256` o una suite repetida, la ampliación falla. En nivel 2 no hace falta unir: hay un
+`test.json` por suite y arquitectura.
