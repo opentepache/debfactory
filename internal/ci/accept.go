@@ -466,6 +466,11 @@ func (x *accepter) level2(ctx context.Context) {
 			}
 		}
 		origDone = true
+		// FR-014: lintian del paquete fuente en la PC, además del de GitHub.
+		if _, err := x.r.Build().Lint(ctx, x.r.Cfg, dsc); err != nil {
+			x.errs = append(x.errs, asReport(err, m, s.Name))
+			continue
+		}
 		x.toDist(dsc, ss.DSC)
 		x.toDist(tarPath, tarName)
 		for _, arch := range m.Arches(x.r.Cfg.Arches) {
@@ -492,6 +497,10 @@ func (x *accepter) level2(ctx context.Context) {
 				case debSHA != hb[vi].SHA256 || biSHA != hb[vi].BuildinfoSHA256 || hb[vi].Variant != vi ||
 					hb[vi].Suite != s.Name || hb[vi].Arch != arch || hb[vi].DSCSHA256 != dscSHA:
 					x.fail(report.Inputs, where, "%s/build.json no corresponde a sus archivos o a esta combinación", art)
+					ok = false
+				case hb[vi].Lintian == nil || hb[vi].Lintian.Result != "pass":
+					// FR-013: cada job de compilación pasa lintian sobre su .deb.
+					x.fail(report.Lintian, where, "%s/build.json no tiene lintian aprobado", art)
 					ok = false
 				default:
 					debs[vi] = deb

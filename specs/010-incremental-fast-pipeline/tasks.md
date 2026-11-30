@@ -134,11 +134,11 @@ publicado limpio antes de activar (D7, FR-015a).
 y otro con error en el `.dsc` falla en `accept`, con la etiqueta.
 
 - [ ] T037 [US3] (manual, antes del gate) Correr `debfactory lint` sobre los `.deb` y `.dsc` de toda versión de nivel 2 publicada en `repo/state.yaml` (hoy: ghostty 1.4.0; todas sus suites y arquitecturas, desde el almacén de la PC) y anotar el resultado en `specs/010-incremental-fast-pipeline/quickstart.md` § referencias; si hay errores, corregirlos en `packages/ghostty/debian/` con revisión nueva u override justificado por PR (nunca etiquetas de seguridad, licencia o copyright)
-- [ ] T038 [P] [US3] Pruebas en `internal/build/hosted_test.go`: `Level2BuildOne` con un `.deb` que tiene un error de lintian falla con la etiqueta y no deja `build.json`; con overrides válidos deja `lintian: {result: pass, overrides: [...]}`; una etiqueta prohibida en overrides sigue fallando
-- [ ] T039 [P] [US3] Pruebas en `internal/ci/accept_test.go`: `.dsc` con error de lintian → falla en accept con la etiqueta; `.dsc` con una etiqueta prohibida (seguridad, licencia o copyright) declarada en overrides → sigue fallando (FR-015); `build.json` sin `lintian.result == pass` en alguna variante → falla
-- [ ] T040 [US3] `Level2BuildOne` en `internal/build/hosted.go`: lintian del `.deb` de su variante con `config.lintian`; campo `lintian` en `HostedBuild` (data-model §5)
-- [ ] T041 [US3] `accepter.level2` en `internal/ci/accept.go`: exige `lintian.result == pass` en las dos variantes y pasa lintian del `.dsc` de cada suite aceptada (además del `.deb`, como hoy)
-- [ ] T042 [US3] Caso de lintian en `internal/repotest/level2_test.go` (`TestE2ELevel2`): variante de `tepache-hello` con un error en el `.deb` y otra con un error en el `.dsc`; cada una falla en su punto
+- [X] T038 [P] [US3] Pruebas en `internal/build/hosted_test.go`: `Level2BuildOne` con un `.deb` que tiene un error de lintian falla con la etiqueta y no deja `build.json`; con overrides válidos deja `lintian: {result: pass, overrides: [...]}`; una etiqueta prohibida en overrides sigue fallando
+- [X] T039 [P] [US3] Pruebas en `internal/ci/accept_test.go`: `.dsc` con error de lintian → falla en accept con la etiqueta; `.dsc` con una etiqueta prohibida (seguridad, licencia o copyright) declarada en overrides → sigue fallando (FR-015); `build.json` sin `lintian.result == pass` en alguna variante → falla
+- [X] T040 [US3] `Level2BuildOne` en `internal/build/hosted.go`: lintian del `.deb` de su variante con `config.lintian`; campo `lintian` en `HostedBuild` (data-model §5)
+- [X] T041 [US3] `accepter.level2` en `internal/ci/accept.go`: exige `lintian.result == pass` en las dos variantes y pasa lintian del `.dsc` de cada suite aceptada (además del `.deb`, como hoy)
+- [X] T042 [US3] Caso de lintian en `internal/repotest/level2_test.go` (`TestE2ELevel2`): variante de `tepache-hello` con un error en el `.deb` y otra con un error en el `.dsc`; cada una falla en su punto
 
 **Checkpoint**: todo `.deb` y `.dsc` de nivel 2 pasa lintian en GitHub y en la PC.
 

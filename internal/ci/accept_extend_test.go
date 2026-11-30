@@ -281,7 +281,7 @@ func TestAcceptExtendLevel2(t *testing.T) {
 					art := buildArtifact(m.Name, s.Name, arch, vi)
 					hb := build.HostedBuild{Package: m.Name, Version: v, Suite: s.Name, Arch: arch, Variant: vi,
 						Deb: fmt.Sprintf("%s_%s_%s.deb", m.Name, v, arch), Buildinfo: fmt.Sprintf("%s_%s_%s.buildinfo", m.Name, v, arch),
-						SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256(bi), DSCSHA256: fetch.SHA256(dsc)}
+						SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256(bi), DSCSHA256: fetch.SHA256(dsc), Lintian: &build.HostedLint{Result: "pass"}}
 					f.write(filepath.Join(art, hb.Deb), deb)
 					f.write(filepath.Join(art, hb.Buildinfo), bi)
 					b, _ := json.Marshal(hb)

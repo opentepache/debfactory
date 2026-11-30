@@ -52,6 +52,15 @@ type HostedBuild struct {
 	Buildinfo       string `json:"buildinfo"`
 	BuildinfoSHA256 string `json:"buildinfo_sha256"`
 	DSCSHA256       string `json:"dsc_sha256"`
+	// Lintian es el resultado de lintian sobre el .deb de esta variante en
+	// el mismo job (specs/010, D7, data-model §5); accept lo exige.
+	Lintian *HostedLint `json:"lintian,omitempty"`
+}
+
+// HostedLint es el resultado de lintian de una compilación hospedada.
+type HostedLint struct {
+	Result    string   `json:"result"`    // pass
+	Overrides []string `json:"overrides"` // etiquetas silenciadas (líneas O:)
 }
 
 // level2Entry valida el manifiesto de nivel 2 y devuelve su entrada del
@@ -242,11 +251,22 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 		}
 		return fail(report.Build, err)
 	}
+	// Lintian del .deb en el mismo job (FR-013): un error hace fallar el job
+	// y no deja build.json.
+	lres, err := e.Lint(ctx, e.Cfg, bin.Deb)
+	if err != nil {
+		return report.Wrap(err, report.Lintian, m.Name, m.Version, where)
+	}
+	overrides := []string{}
+	if lres != nil && lres.Overrides != nil {
+		overrides = lres.Overrides
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fail(report.Package, err)
 	}
 	res := HostedBuild{Package: m.Name, Version: version, Suite: suite, Arch: arch, Variant: variant,
-		Deb: filepath.Base(bin.Deb), Buildinfo: filepath.Base(bin.Buildinfo)}
+		Deb: filepath.Base(bin.Deb), Buildinfo: filepath.Base(bin.Buildinfo),
+		Lintian: &HostedLint{Result: "pass", Overrides: overrides}}
 	for _, f := range []struct {
 		src string
 		sha *string

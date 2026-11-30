@@ -36,13 +36,14 @@ type acceptFixture struct {
 	r        *Runner
 	rejected map[string]bool // archivos cuya atestación no verifica
 	smoked   []string
+	lintErr  map[string]error // lintian falla en los archivos con ese sufijo
 }
 
 var testRun = supply.Run{Repo: "opentepache/packages", Workflow: ".github/workflows/main.yml", Ref: "refs/heads/main", Commit: "c0ffee"}
 
 func newAcceptFixture(t *testing.T) *acceptFixture {
 	t.Helper()
-	f := &acceptFixture{t: t, root: t.TempDir(), art: t.TempDir(), rejected: map[string]bool{}}
+	f := &acceptFixture{t: t, root: t.TempDir(), art: t.TempDir(), rejected: map[string]bool{}, lintErr: map[string]error{}}
 	if out, err := exec.Command("cp", "-a", filepath.Join(testutil.ProjectRoot(), "config"), f.root).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
@@ -77,7 +78,14 @@ func newAcceptFixture(t *testing.T) *acceptFixture {
 				Fetcher: fetch.New(cache, time.Minute, testutil.Redirect{Server: srv}),
 				GitHub:  &fetch.GitHub{Client: srv.Client(), API: srv.URL},
 				Out:     &report.Printer{Out: &out, Err: &out},
-				Lint:    func(context.Context, *config.Config, string) (*lint.Result, error) { return &lint.Result{}, nil },
+				Lint: func(_ context.Context, _ *config.Config, path string) (*lint.Result, error) {
+					for suffix, err := range f.lintErr {
+						if strings.HasSuffix(path, suffix) {
+							return &lint.Result{}, err
+						}
+					}
+					return &lint.Result{}, nil
+				},
 			}
 		}}
 	return f
@@ -218,7 +226,7 @@ func TestAcceptLevel2(t *testing.T) {
 				art := buildArtifact(m.Name, s.Name, arch, vi)
 				hb := build.HostedBuild{Package: m.Name, Version: v, Suite: s.Name, Arch: arch, Variant: vi,
 					Deb: fmt.Sprintf("%s_%s_%s.deb", m.Name, v, arch), Buildinfo: fmt.Sprintf("%s_%s_%s.buildinfo", m.Name, v, arch),
-					SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256([]byte("bi")), DSCSHA256: fetch.SHA256(dsc)}
+					SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256([]byte("bi")), DSCSHA256: fetch.SHA256(dsc), Lintian: &build.HostedLint{Result: "pass"}}
 				f.write(filepath.Join(art, hb.Deb), deb)
 				f.write(filepath.Join(art, hb.Buildinfo), []byte("bi"))
 				b, _ := json.Marshal(hb)
@@ -269,9 +277,38 @@ func TestAcceptLevel2(t *testing.T) {
 			f.write(filepath.Join(sourceArtifact(m.Name), s0.Name, m.OrigName()), []byte("otro tarball"))
 		}, "verify"},
 		{"informe de otro deb", func() { f.testJSON(m.Name, s0.Name, "amd64", strings.Repeat("0", 64)) }, "inputs"},
+		// specs/010, T039: lintian del .dsc en la PC y build.json sin lintian.
+		{"dsc con error de lintian", func() {
+			f.lintErr[".dsc"] = &report.Error{Stage: report.Lintian, Cause: "lintian encontró errores",
+				Detail: []string{"E: tepache-hello source: missing-license-paragraph-in-dep5-copyright"}}
+		}, "lintian"},
+		{"dsc con override prohibido", func() {
+			f.lintErr[".dsc"] = &report.Error{Stage: report.Lintian, Cause: "override de una etiqueta que no se puede silenciar",
+				Detail: []string{"O: tepache-hello source: copyright-without-copyright-notice"}}
+		}, "lintian"},
+		{"build.json sin lintian", func() {
+			art := buildArtifact(m.Name, s0.Name, "amd64", 1)
+			var hb build.HostedBuild
+			b, _ := os.ReadFile(filepath.Join(f.art, art, "build.json"))
+			json.Unmarshal(b, &hb)
+			hb.Lintian = nil
+			b, _ = json.Marshal(hb)
+			f.write(filepath.Join(art, "build.json"), b)
+		}, "lintian"},
 	}
+	good := map[string][]byte{}
+	filepath.WalkDir(f.art, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			good[p], _ = os.ReadFile(p)
+		}
+		return nil
+	})
 	for _, c := range cases {
 		os.RemoveAll(filepath.Join(f.root, "dist"))
+		for p, b := range good {
+			os.WriteFile(p, b, 0o644)
+		}
+		f.lintErr = map[string]error{}
 		c.setup()
 		_, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept(), nil)
 		if err == nil || !strings.Contains(err.Error(), ": "+c.stage+":") {

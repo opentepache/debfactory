@@ -606,3 +606,20 @@ en un `run:` (`just ci-lint` lo exige). El checkout `.tool` usa `fetch-depth: 0`
   ejecución. `expiry`, `state-pr-age` y `site` se cierran cuando su propia comprobación pasa.
 - Los issues viejos que hayan quedado abiertos de antes de esta fase se cierran con la primera
   ejecución verde; si alguno no tiene el marcador de debfactory, ciérralo a mano.
+
+### Lintian del nivel 2
+
+- **GitHub:** cada job `level2 build` pasa lintian sobre su `.deb`. Un error hace fallar el job y
+  no deja `build.json`; si pasa, `build.json` lleva `lintian: {result: pass, overrides: […]}`. El
+  `.dsc` se sigue revisando en el job `level2 source`.
+- **PC (`accept`):** exige `lintian.result == pass` en las dos variantes, pasa lintian al `.dsc` de
+  cada suite que llega en el artefacto de fuente y repite el de los `.deb`, como antes.
+- **Overrides prohibidos:** lintian corre con `--show-overrides`. Si una etiqueta de seguridad,
+  licencia o copyright (`lintian.never_override_patterns`) aparece silenciada, en un `.deb` o en un
+  paquete fuente, falla igual: el override se ignora (constitución VII). En nivel 1 la validación
+  del manifiesto ya los rechaza; en nivel 2 los overrides viven en `debian/`.
+- **Antes de activarlo** (T037), corre `debfactory lint` sobre los `.deb` y `.dsc` publicados de
+  cada versión de nivel 2 (hoy ghostty 1.4.0, desde el almacén de la PC). Corrige cada error en
+  `packages/<p>/debian/` con una revisión nueva o justifícalo con un override por PR (nunca de
+  seguridad, licencia o copyright). Desde que se sube la herramienta con este cambio, el gate
+  bloquea todo, sin periodo de solo aviso.

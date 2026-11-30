@@ -175,7 +175,7 @@ func hostedArtifacts(t *testing.T, art, root string, cfg *config.Config, m *mani
 			deb, bi = copyArt(a, base+".deb"), copyArt(a, base+".buildinfo")
 			hb := build.HostedBuild{Package: m.Name, Version: v, Suite: suite, Arch: arch, Variant: vi,
 				Deb: base + ".deb", Buildinfo: base + ".buildinfo",
-				SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256(bi), DSCSHA256: fetch.SHA256(dsc)}
+				SHA256: fetch.SHA256(deb), BuildinfoSHA256: fetch.SHA256(bi), DSCSHA256: fetch.SHA256(dsc), Lintian: &build.HostedLint{Result: "pass"}}
 			b, _ := json.Marshal(hb)
 			write(filepath.Join(a, "build.json"), b)
 		}

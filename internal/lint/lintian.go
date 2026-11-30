@@ -45,6 +45,9 @@ func dockerfile(base string) string {
 type Result struct {
 	Errors   []string // líneas "E: …"
 	Warnings []string // líneas "W: …"
+	// Overrides son las etiquetas silenciadas por un override (líneas "O: …"
+	// de --show-overrides; specs/010, FR-015).
+	Overrides []string
 }
 
 // Run pasa lintian a un .deb, sin red y con el .deb en solo lectura. Los
@@ -68,7 +71,7 @@ func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 		Mounts:   []container.Mount{{Src: filepath.Dir(abs), Dst: "/work", ReadOnly: true}},
 		// El límite va dentro del contenedor: vale aunque este proceso muera.
 		Cmd: []string{"timeout", "--kill-after=30s", fmt.Sprintf("%ds", int(limit.Seconds())),
-			"lintian", "--fail-on", cfg.Lintian.FailOn, "--no-cfg", "/work/" + filepath.Base(abs)},
+			"lintian", "--fail-on", cfg.Lintian.FailOn, "--show-overrides", "--no-cfg", "/work/" + filepath.Base(abs)},
 	})
 	if err != nil {
 		return nil, report.Newf(report.Lintian, "%v", err)
@@ -78,6 +81,9 @@ func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 			limit, filepath.Base(abs))
 	}
 	r := parse(res.Stdout)
+	if err := evaluate(cfg, r); err != nil {
+		return r, err
+	}
 	if res.ExitCode == 0 {
 		return r, nil
 	}
@@ -98,7 +104,42 @@ func parse(out []byte) *Result {
 			r.Errors = append(r.Errors, l)
 		case strings.HasPrefix(l, "W: "):
 			r.Warnings = append(r.Warnings, l)
+		case strings.HasPrefix(l, "O: "):
+			r.Overrides = append(r.Overrides, l)
 		}
 	}
 	return r
+}
+
+// Tag devuelve la etiqueta de una línea de lintian ("E: pkg: tag info" o
+// "O: pkg source: tag info").
+func Tag(line string) string {
+	_, rest, ok := strings.Cut(line, ": ")
+	if !ok {
+		return ""
+	}
+	_, rest, ok = strings.Cut(rest, ": ")
+	if !ok {
+		return ""
+	}
+	tag, _, _ := strings.Cut(strings.TrimSpace(rest), " ")
+	return tag
+}
+
+// evaluate aplica la política de overrides (constitución VII, FR-015): una
+// etiqueta de seguridad, licencia o copyright silenciada por un override, en
+// un .deb o en un paquete fuente, sigue fallando (el override se ignora).
+func evaluate(cfg *config.Config, r *Result) error {
+	var bad []string
+	for _, l := range r.Overrides {
+		if t := Tag(l); t != "" && !cfg.Lintian.Overridable(t) {
+			bad = append(bad, l)
+		}
+	}
+	if len(bad) == 0 {
+		return nil
+	}
+	return &report.Error{Stage: report.Lintian,
+		Cause:  "override de una etiqueta que no se puede silenciar (seguridad, licencia o copyright): se ignora y falla",
+		Detail: bad}
 }
