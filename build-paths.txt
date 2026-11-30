@@ -1,0 +1,37 @@
+# Conjunto de construcción (specs/010, research D3): rutas de la herramienta
+# cuyo cambio puede alterar un paquete construido. Una entrada que termina en /
+# es un prefijo; si no, una ruta exacta. Un cambio de debfactory.version en
+# packages solo reconstruye y compara lo publicado si el diff entre las dos
+# versiones toca alguna de estas rutas (o la etiqueta rebuild-all lo pide).
+# La lista se lee siempre de la versión nueva y un cambio en ella cuenta como
+# cambio de construcción.
+
+# Construcción, paquete fuente y compilación de nivel 2.
+internal/build/
+internal/srcbuild/
+internal/srcpkg/
+internal/pkg/
+internal/assemble/
+
+# Lockfile, descarga y verificación de upstream.
+internal/lock/
+internal/fetch/
+internal/supply/
+internal/zon/
+
+# Gates: licencias, lintian, manifiesto y configuración.
+internal/license/
+internal/lint/
+internal/manifest/
+internal/config/
+schema/
+
+# Imágenes de compilación y de prueba (se generan desde build, installtest y
+# lint) y la prueba de instalación.
+internal/container/
+internal/installtest/
+
+# Dependencias de Go y la propia lista.
+go.mod
+go.sum
+build-paths.txt

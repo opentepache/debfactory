@@ -79,6 +79,8 @@ prov_upstream: Upstream sources
 col_file: File
 col_digest: SHA-256
 col_rekor: Attestation
+col_run: Run commit
+prov_extend: Extensions (audit log)
 prov_signature: Upstream signature
 prov_sig_none: upstream does not sign its releases
 prov_sig_ok: verified with the pinned key

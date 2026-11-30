@@ -82,14 +82,27 @@ func (e *Env) level2Entry(name string) (*manifest.Manifest, *lock.Entry, error) 
 // Level2Source verifica el fuente (sha256, firma, tag, procedencia), el
 // toolchain del host y las dependencias, y genera en out/<suite>/ el paquete
 // fuente de cada suite no excluida, con lintian sobre cada .dsc; deja también
-// out/source.json y out/supply.json.
-func (e *Env) Level2Source(ctx context.Context, name, out string) error {
+// out/source.json y out/supply.json. Con suites, solo esas (ampliación;
+// specs/010, D1); sin ellas, todas las no excluidas.
+func (e *Env) Level2Source(ctx context.Context, name, out string, suites []string) error {
 	m, entry, err := e.level2Entry(name)
 	if err != nil {
 		return err
 	}
 	e = e.forManifest(m)
 	fail := func(stage report.Stage, err error) error { return report.Wrap(err, stage, m.Name, m.Version, "") }
+	targets := Level2Suites(e.Cfg, m)
+	if len(suites) > 0 {
+		var only []config.Suite
+		for _, name := range suites {
+			i := slices.IndexFunc(targets, func(s config.Suite) bool { return s.Name == name })
+			if i < 0 {
+				return fail(report.Validate, fmt.Errorf("suite %q no está en la configuración o el manifiesto la excluye", name))
+			}
+			only = append(only, targets[i])
+		}
+		targets = only
+	}
 	if e.SourceGen == nil {
 		e.SourceGen = srcbuild.GenerateSource
 	}
@@ -121,7 +134,7 @@ func (e *Env) Level2Source(ctx context.Context, name, out string) error {
 		}
 		res.Components[srcpkg.ComponentName(m.Name, m.Version, c)] = sha
 	}
-	for _, s := range Level2Suites(e.Cfg, m) {
+	for _, s := range targets {
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
 			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile}

@@ -148,7 +148,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }} # solo lectura: API de GitHub
           PKG: ${{ matrix.package }}
-        run: debfactory level2 source "$PKG" --out "out/source-$PKG"
+          # En una ampliación, solo las suites que se compilan (specs/010, D1).
+          SUITES: ${{ join(matrix.suites, ',') }}
+        run: debfactory level2 source "$PKG" ${SUITES:+--suites "$SUITES"} --out "out/source-$PKG"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: out/**/*
@@ -225,12 +227,16 @@ jobs:
       - *tool-go
       - *tool-build
       # El .deb a probar: el de nivel 1 de la arquitectura o la variante 0 de
-      # la suite y arquitectura (accept comprueba que las dos son iguales).
+      # la suite y arquitectura (accept comprueba que las dos son iguales). Una
+      # ampliación de nivel 1 a una suite nueva (matrix.published) prueba el
+      # .deb ya publicado y no baja artefactos (specs/010, D1).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !matrix.published }}
         with:
           pattern: l1-${{ matrix.package }}-${{ matrix.arch }}
           path: in
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ !matrix.published }}
         with:
           pattern: build-${{ matrix.package }}-${{ matrix.suite }}-${{ matrix.arch }}-0
           path: in
@@ -239,9 +245,14 @@ jobs:
           PKG: ${{ matrix.package }}
           SUITE: ${{ matrix.suite }}
           ARCH: ${{ matrix.arch }}
+          PUBLISHED: ${{ matrix.published }}
         # download-artifact deja un artefacto único directamente en in/ y
         # varios en in/<artefacto>/: se busca el .deb en cualquier nivel.
         run: |
+          if [ "$PUBLISHED" = "true" ]; then
+            debfactory test "$PKG" --suite "$SUITE" --arch "$ARCH" --published --out "out/test-$PKG-$SUITE-$ARCH"
+            exit 0
+          fi
           debs=$(find in -name '*.deb')
           test "$(printf '%s\n' "$debs" | grep -c .)" -eq 1 || { echo "se esperaba un .deb en in/: $debs" >&2; exit 1; }
           debfactory test "$PKG" --suite "$SUITE" --arch "$ARCH" --deb "$debs" --out "out/test-$PKG-$SUITE-$ARCH"

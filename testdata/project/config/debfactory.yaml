@@ -79,6 +79,7 @@ ci:                        # pipeline (specs/003-ci-pipeline/contracts/config.md
   labels:
     ci: debfactory-pr
     pub: debfactory-main
+    rebuild_all: rebuild-all   # etiqueta de PR que fuerza reconstruir todo (010 D4)
   code_paths:              # un cambio en alguno reconstruye y compara todo (FR-010; 004 D6)
     - config/
     - debfactory.version

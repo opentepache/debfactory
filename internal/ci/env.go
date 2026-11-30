@@ -40,6 +40,13 @@ type Env struct {
 	AppToken string // DEBFACTORY_APP_TOKEN
 	AppSlug  string // DEBFACTORY_APP_SLUG
 
+	// Reconstrucción selectiva (specs/010, D3–D5): el checkout de la
+	// herramienta con historia suficiente para la versión anterior y las
+	// etiquetas del PR (JSON, solo por variable de entorno, nunca
+	// interpoladas en un script).
+	ToolDir  string // DEBFACTORY_TOOL_DIR
+	PRLabels string // PR_LABELS
+
 	vars map[string]string
 }
 
@@ -48,7 +55,7 @@ var envKeys = []string{
 	"GITHUB_EVENT_NAME", "GITHUB_REF", "GITHUB_SHA", "GITHUB_WORKFLOW_REF", "GITHUB_REPOSITORY", "GITHUB_RUN_ID",
 	"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_STEP_SUMMARY", "RUNNER_TEMP", "RUNNER_LABELS",
 	"GITHUB_TOKEN", "GITHUB_ACTIONS", "INPUT_ACTION", "INPUT_PACKAGE", "INPUT_VERSION", "INPUT_REASON", "INPUT_LAST",
-	"INPUT_FORCE", "DEBFACTORY_APP_TOKEN", "DEBFACTORY_APP_SLUG",
+	"INPUT_FORCE", "DEBFACTORY_APP_TOKEN", "DEBFACTORY_APP_SLUG", "DEBFACTORY_TOOL_DIR", "PR_LABELS",
 }
 
 // LoadEnv lee el contexto del entorno del proceso y, si envFile no está
@@ -100,6 +107,8 @@ func newEnv(cfg *config.Config, vars map[string]string) *Env {
 		Token:       vars["GITHUB_TOKEN"],
 		AppToken:    vars["DEBFACTORY_APP_TOKEN"],
 		AppSlug:     vars["DEBFACTORY_APP_SLUG"],
+		ToolDir:     vars["DEBFACTORY_TOOL_DIR"],
+		PRLabels:    vars["PR_LABELS"],
 		Actions:     vars["GITHUB_ACTIONS"] == "true",
 		vars:        vars,
 	}

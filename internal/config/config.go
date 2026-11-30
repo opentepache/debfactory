@@ -328,10 +328,14 @@ func (s Site) validate(r *RepoConfig) error {
 	return nil
 }
 
-// CILabels son las etiquetas de los runners de cada nivel de confianza.
+// CILabels son las etiquetas de los runners de cada nivel de confianza y la
+// etiqueta de PR que fuerza la reconstrucción completa (specs/010, D4).
 type CILabels struct {
 	CI  string `yaml:"ci"`
 	Pub string `yaml:"pub"`
+	// RebuildAll es la etiqueta de PR que obliga a reconstruir y comparar
+	// todo lo publicado (por defecto rebuild-all).
+	RebuildAll string `yaml:"rebuild_all"`
 }
 
 // Duration acepta los sufijos de time.ParseDuration y además "d" (días).
@@ -461,6 +465,9 @@ func (c *CI) validate(r *RepoConfig) error {
 	}
 	if c.Labels.Pub == "" {
 		c.Labels.Pub = "debfactory-main"
+	}
+	if c.Labels.RebuildAll == "" {
+		c.Labels.RebuildAll = "rebuild-all"
 	}
 	if c.Labels.CI == c.Labels.Pub {
 		return errors.New("las etiquetas de los dos niveles deben ser distintas")

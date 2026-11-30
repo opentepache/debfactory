@@ -22,6 +22,9 @@ type Result struct {
 	Reason  string  `json:"reason,omitempty"`
 	Seconds float64 `json:"seconds,omitempty"`
 	Image   string  `json:"image,omitempty"` // id de la imagen de prueba (caché de TestPackage)
+	// Restored: resultado repuesto de la publicación original (procedencia
+	// anterior o estado) en una ampliación, no vuelto a probar (specs/010, §8).
+	Restored bool `json:"restored,omitempty"`
 }
 
 // Limiter limita cuántas suites se prueban a la vez entre todos los paquetes.
@@ -41,6 +44,9 @@ type Report struct {
 	VersionsReason string   `json:"versions_reason,omitempty"`
 	Results        []Result `json:"results"`
 	Overall        string   `json:"overall"` // pass si versions es pass y ningún resultado es fail
+	// Restored: informe repuesto de una combinación ya publicada en una
+	// ampliación (specs/010, data-model §8).
+	Restored bool `json:"restored,omitempty"`
 }
 
 // Run prueba d en cada suite de suites, salvo las excluidas, que se informan

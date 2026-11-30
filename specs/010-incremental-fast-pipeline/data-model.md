@@ -55,12 +55,16 @@ Un cambio en la lista cuenta como cambio de construcción.
 
 ## 4. Matriz (`Matrix`, `internal/ci/matrix.go`)
 
-Sin campos nuevos. Cambia el contenido:
+Campos nuevos en `MatrixEntry`: `published` y `suites`. Cambia el contenido:
 
 - nivel 2 en ampliación: `L2Source` una entrada (con las suites que necesita), `L2Build` 2 por
   combinación nueva, `Test` 1 por combinación nueva;
-- nivel 1 en ampliación: `Test` 1 por combinación nueva con `Published: true` (nuevo campo booleano de
-  `MatrixEntry`) para que el job baje el `.deb` publicado en lugar de un artefacto `l1-build`.
+- nivel 1 en ampliación: `Test` 1 por combinación nueva; las de una arquitectura ya publicada (suite
+  nueva) llevan `Published: true` (nuevo campo booleano de `MatrixEntry`) para que el job baje el
+  `.deb` publicado en lugar de un artefacto `l1-build`; una arquitectura nueva no tiene `.deb`
+  publicado, así que lleva su `L1Build` y sus pruebas normales (decisión de la implementación).
+- `L2Source` de una ampliación lleva `Suites` (campo nuevo, en el orden de la configuración): las
+  suites que se compilan, nuevas o publicadas con una arquitectura nueva.
 
 ## 5. Artefacto de compilación de nivel 2 (`build.json`, `HostedBuild`)
 

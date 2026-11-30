@@ -1,0 +1,10 @@
+# espera: las etiquetas del PR MUST pasar por env
+name: pr
+on: pull_request
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    steps:
+      - name: plan
+        run: debfactory ci matrix --mode pr --labels '${{ toJSON(github.event.pull_request.labels.*.name) }}'

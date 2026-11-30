@@ -143,7 +143,7 @@ func TestAcceptLevel1(t *testing.T) {
 			f.testJSON("example", s.Name, arch, debSHA[arch])
 		}
 	}
-	shas, err := f.r.AcceptPackage(ctx, f.root, "example", f.accept())
+	shas, err := f.r.AcceptPackage(ctx, f.root, "example", f.accept(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestAcceptLevel1(t *testing.T) {
 		f.write(armDeb, good)
 		f.rejected = map[string]bool{}
 		c.setup()
-		_, err := f.r.AcceptPackage(ctx, f.root, "example", f.accept())
+		_, err := f.r.AcceptPackage(ctx, f.root, "example", f.accept(), nil)
 		if err == nil || !strings.Contains(err.Error(), ": "+c.stage+":") {
 			t.Errorf("%s: %v (se esperaba %s)", c.name, err, c.stage)
 		}
@@ -231,7 +231,7 @@ func TestAcceptLevel2(t *testing.T) {
 	f.write(filepath.Join(sourceArtifact(m.Name), "source.json"), b)
 	f.write(filepath.Join(sourceArtifact(m.Name), "supply.json"), []byte(`{"package":"tepache-hello"}`))
 
-	shas, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept())
+	shas, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestAcceptLevel2(t *testing.T) {
 	for _, c := range cases {
 		os.RemoveAll(filepath.Join(f.root, "dist"))
 		c.setup()
-		_, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept())
+		_, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept(), nil)
 		if err == nil || !strings.Contains(err.Error(), ": "+c.stage+":") {
 			t.Errorf("%s: %v (se esperaba %s)", c.name, err, c.stage)
 		}

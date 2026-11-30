@@ -53,6 +53,10 @@ type PR struct {
 	CreatedAt time.Time
 	Comments  []string
 	AutoMerge bool // auto-merge activado por GraphQL (fase 005)
+	Labels    []string
+	// Commits son los sha del PR integrado: GET commits/{sha}/pulls lo
+	// devuelve para cada uno (specs/010, reconstrucción selectiva en main).
+	Commits []string
 }
 
 // Release es un release de un repositorio upstream simulado (fase 005).
@@ -115,6 +119,8 @@ var (
 	releasesRe   = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/releases$`)
 	releaseTagRe = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/releases/tags/([^/]+)$`)
 	userRe       = regexp.MustCompile(`^/users/([^/]+)$`)
+	// Fase 010.
+	commitPullsRe = regexp.MustCompile(`^/repos/[^/]+/[^/]+/commits/([0-9a-f]+)/pulls$`)
 )
 
 // NewFakeGitHub arranca el servidor; se cierra al terminar el test.
@@ -177,6 +183,17 @@ func (f *FakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 	if f.GitRemote != "" && (strings.HasPrefix(p, base+"/git/ref") ||
 		(p == "/graphql" && strings.Contains(str("query"), "createCommitOnBranch"))) {
 		f.gitAPI(r.Method, p, in, reply)
+		return
+	}
+	if m := commitPullsRe.FindStringSubmatch(p); m != nil && r.Method == "GET" {
+		out := []map[string]any{}
+		for _, n := range f.sortedPRs() {
+			pr := f.PRs[n]
+			if slices.Contains(pr.Commits, m[1]) {
+				out = append(out, prJSON(pr))
+			}
+		}
+		reply(200, out)
 		return
 	}
 	switch {
@@ -392,6 +409,11 @@ func prJSON(pr *PR) map[string]any {
 	if pr.AutoMerge {
 		out["auto_merge"] = map[string]string{"merge_method": "merge"}
 	}
+	labels := []map[string]string{}
+	for _, l := range pr.Labels {
+		labels = append(labels, map[string]string{"name": l})
+	}
+	out["labels"] = labels
 	return out
 }
 
@@ -557,6 +579,17 @@ func (f *FakeGitHub) OpenPRs() []*PR {
 		}
 	}
 	return out
+}
+
+// AddMergedPR registra un PR ya integrado con sus etiquetas y sus commits
+// (specs/010: checkCode lee las etiquetas de las PR del rango).
+func (f *FakeGitHub) AddMergedPR(labels []string, commits ...string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := f.next
+	f.next++
+	f.PRs[n] = &PR{Number: n, State: "closed", Merged: true, Labels: labels, Commits: commits, CreatedAt: time.Now()}
+	return n
 }
 
 // ClosePR cierra un PR (merged indica si se integró).

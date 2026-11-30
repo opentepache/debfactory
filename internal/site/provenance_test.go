@@ -79,3 +79,31 @@ func TestArchExclusionShown(t *testing.T) {
 		t.Error("falta la exclusión en español")
 	}
 }
+
+// TestProvenancePageExtended (specs/010, T012c): en una versión ampliada, la
+// página muestra el run de cada atestación y prueba (el propio o el de la
+// versión) y las entradas extend de la auditoría.
+func TestProvenancePageExtended(t *testing.T) {
+	m := newFixture(t).load(t)
+	var p *Package
+	for i := range m.Packages {
+		if m.Packages[i].Name == "bob" {
+			p = &m.Packages[i]
+		}
+	}
+	if p == nil {
+		t.Fatal("el fixture no tiene bob")
+	}
+	ext := strings.Replace(provJSON, `"run_url":`, `"run": {"repo": "opentepache/packages", "commit": "0123456789abcdef"}, "run_url":`, 1)
+	ext = strings.Replace(ext, `"tests": [{"suite": "trixie", "arch": "amd64", "status": "pass"}]`,
+		`"tests": [{"suite": "trixie", "arch": "amd64", "status": "pass"}, {"suite": "forky", "arch": "amd64", "status": "pass", "run": {"repo": "opentepache/packages", "commit": "fedcba9876543210"}}]`, 1)
+	ext = strings.Replace(ext, `"audit_seq": 12,`, `"audit_seq": 12, "extend_seqs": [15],`, 1)
+	p.Versions[0].ProvenanceFile = []byte(ext)
+	out := build(t, m)
+	page := read(t, out, "packages/bob/"+p.Versions[0].Version+"/index.html")
+	for _, want := range []string{"<code>0123456</code>", "<code>fedcba9</code>", "Extensions (audit log)", "#15"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("falta %q en la página de una versión ampliada", want)
+		}
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"debfactory/internal/build"
@@ -16,6 +17,7 @@ import (
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
 	"debfactory/internal/pkg"
+	"debfactory/internal/repo"
 	"debfactory/internal/report"
 	"debfactory/internal/srcpkg"
 	"debfactory/internal/supply"
@@ -52,6 +54,64 @@ type accepter struct {
 	root string
 	m    *manifest.Manifest
 	errs report.Errors
+	ext  *extension // nil: versión nueva
+}
+
+// extension es una ampliación en curso (specs/010, D2): las suites y
+// arquitecturas agregadas, la versión publicada, su procedencia anterior (nil
+// si es anterior a la 009) y el almacén de donde se repone lo publicado.
+type extension struct {
+	suites, arches []string
+	pub            repo.Published
+	prev           *Provenance
+	store          repo.Store
+}
+
+// isNew dice si la combinación suite × arch es nueva en la ampliación (siempre
+// lo es en una versión nueva).
+func (x *accepter) isNew(suite, arch string) bool {
+	if x.ext == nil {
+		return true
+	}
+	return slices.Contains(x.ext.arches, arch) || slices.Contains(x.ext.suites, suite)
+}
+
+// stored devuelve la ruta en el almacén de un archivo ya publicado tras
+// comprobar su sha256 contra el estado ("" si falta o no coincide).
+func (x *accepter) stored(where, name, sha string) string {
+	p := x.ext.store.PathFor(name, sha)
+	got, err := fetch.SHA256File(p)
+	switch {
+	case err != nil:
+		x.fail(report.Inputs, where, "%s no está en el almacén (%s): %v", name, p, err)
+		return ""
+	case got != sha:
+		x.fail(report.Verify, where, "%s del almacén da %s y el estado dice %s", name, got, sha)
+		return ""
+	}
+	return p
+}
+
+// restoredResult es el resultado de prueba de una combinación ya publicada,
+// tomado de la procedencia anterior o, sin ella, del estado (la suite se
+// publicó, así que su prueba pasó); nunca se inventa (FR-005a).
+func (x *accepter) restoredResult(suite, arch string) (installtest.Result, bool) {
+	if x.ext.prev != nil {
+		for _, t := range x.ext.prev.Tests {
+			if t.Suite == suite && t.Arch == arch {
+				if t.Status != "pass" {
+					x.fail(report.Test, suite+"/"+arch, "la procedencia anterior no tiene esta prueba aprobada (%s)", t.Status)
+					return installtest.Result{}, false
+				}
+				return installtest.Result{Suite: suite, Status: "pass", Restored: true}, true
+			}
+		}
+	}
+	if slices.Contains(x.ext.pub.Suites, suite) && slices.Contains(x.ext.pub.ArchList(x.r.Cfg.Arches), arch) {
+		return installtest.Result{Suite: suite, Status: "pass", Restored: true}, true
+	}
+	x.fail(report.Inputs, suite+"/"+arch, "no hay resultado publicado de esta combinación para reponer")
+	return installtest.Result{}, false
 }
 
 func (x *accepter) fail(stage report.Stage, where, format string, args ...any) {
@@ -94,8 +154,11 @@ func (x *accepter) toDist(src, name string) {
 }
 
 // AcceptPackage verifica los artefactos de name y deja en root/dist lo mismo
-// que dejarían build y test en local; devuelve los sha256 como gates.
-func (r *Runner) AcceptPackage(ctx context.Context, root, name string, a *Accept) (map[string]string, error) {
+// que dejarían build y test en local; devuelve los sha256 como gates. En una
+// ampliación (ext no nil; specs/010, D2) verifica solo las combinaciones
+// nuevas y repone en dist/ las publicadas desde el almacén, comprobadas contra
+// el estado; si cualquier combinación nueva falla, no se acepta nada (FR-003a).
+func (r *Runner) AcceptPackage(ctx context.Context, root, name string, a *Accept, ext *AffectedPackage) (map[string]string, error) {
 	m, err := manifest.Validate(root, r.Cfg, name)
 	if err != nil {
 		return nil, err
@@ -112,6 +175,11 @@ func (r *Runner) AcceptPackage(ctx context.Context, root, name string, a *Accept
 		return nil, err
 	}
 	x := &accepter{r: r, a: a, root: root, m: m}
+	if ext != nil {
+		if x.ext, err = r.extensionFor(root, m, ext); err != nil {
+			return nil, err
+		}
+	}
 	if m.Level2() {
 		x.level2(ctx)
 	} else {
@@ -121,6 +189,26 @@ func (r *Runner) AcceptPackage(ctx context.Context, root, name string, a *Accept
 		return nil, err
 	}
 	return distShas(root, r.Cfg, m)
+}
+
+// extensionFor reúne lo que accept necesita de una ampliación.
+func (r *Runner) extensionFor(root string, m *manifest.Manifest, ap *AffectedPackage) (*extension, error) {
+	st, err := repo.ReadState(root)
+	if err != nil {
+		return nil, err
+	}
+	pub, ok := st.Find(m.Name, ap.Version)
+	if !ok {
+		return nil, report.Newf(report.State, "%s %s no está publicado: no se puede ampliar", m.Name, ap.Version)
+	}
+	if r.Repo == nil || r.Repo.DataDir == "" {
+		return nil, report.Newf(report.Config, "una ampliación necesita el directorio de datos (almacén y procedencia)")
+	}
+	prev, err := readProvenance(r.Repo.DataDir, m.Name, ap.Version)
+	if err != nil {
+		return nil, err
+	}
+	return &extension{suites: ap.Suites, arches: ap.Arches, pub: pub, prev: prev, store: repo.StoreFor(r.Repo.DataDir)}, nil
 }
 
 // suites son las de la configuración que el manifiesto no excluye.
@@ -191,13 +279,23 @@ func (x *accepter) smoke(ctx context.Context, deb, command string, lifecycle boo
 }
 
 // level1: reconstrucción en la PC con el mismo sha256 (lintian incluido),
-// informes de prueba de cada suite y prueba de humo amd64.
+// informes de prueba de cada suite y prueba de humo amd64. En una ampliación,
+// el .deb de una arquitectura ya publicada sale del almacén (sha256 del
+// estado), la PC lo reconstruye igual y su test.json une los resultados
+// repuestos de las suites publicadas con los informes de GitHub de las
+// suites nuevas (data-model §8).
 func (x *accepter) level1(ctx context.Context) {
 	m := x.m
 	for _, arch := range m.Arches(x.r.Cfg.Arches) {
 		base := m.DebBase(arch)
-		art := l1Artifact(m.Name, arch)
-		deb, sha := x.file(ctx, arch, art, base+".deb")
+		var deb, sha string
+		if x.ext == nil || slices.Contains(x.ext.arches, arch) {
+			deb, sha = x.file(ctx, arch, l1Artifact(m.Name, arch), base+".deb")
+		} else if sha = x.ext.pub.Debs[arch]; sha == "" {
+			x.fail(report.Inputs, arch, "el estado no tiene el .deb publicado de %s", arch)
+		} else {
+			deb = x.stored(arch, base+".deb", sha)
+		}
 		if deb == "" {
 			continue
 		}
@@ -230,6 +328,15 @@ func (x *accepter) level1(ctx context.Context) {
 				merged.Results = append(merged.Results, installtest.Result{Suite: s.Name, Status: "excluded", Reason: reason})
 				continue
 			}
+			if !x.isNew(s.Name, arch) {
+				res, ok := x.restoredResult(s.Name, arch)
+				if !ok {
+					complete = false
+					continue
+				}
+				merged.Results = append(merged.Results, res)
+				continue
+			}
 			tr := x.testReport(ctx, s.Name, arch, sha)
 			if tr == nil {
 				complete = false
@@ -254,6 +361,11 @@ func (x *accepter) level1(ctx context.Context) {
 
 // level2: fuente atestado y fiel al lockfile, dos variantes idénticas por
 // suite y arquitectura, lintian local, informes de prueba y prueba de humo.
+// En una ampliación (data-model §8), el .orig y sus componentes deben ser
+// además los publicados; el .dsc de una suite publicada que se recompila
+// (arquitectura nueva) debe ser el publicado (FR-004); las combinaciones ya
+// publicadas se reponen del almacén; y si ninguna combinación nueva es amd64,
+// la prueba de humo usa el .deb amd64 publicado (FR-003).
 func (x *accepter) level2(ctx context.Context) {
 	m := x.m
 	lk, err := lock.Read(x.root, m.Name)
@@ -278,23 +390,65 @@ func (x *accepter) level2(ctx context.Context) {
 	if entry.ZigdepsSHA256 != "" {
 		want[srcpkg.ComponentName(m.Name, m.Version, "zigdeps")] = entry.ZigdepsSHA256
 	}
+	published := map[string]string{} // .orig y componentes del estado
+	if x.ext != nil {
+		if o := x.ext.pub.Orig; o != nil {
+			published[o.File] = o.SHA256
+			for _, c := range o.Components {
+				published[c.File] = c.SHA256
+			}
+		}
+		for f := range want {
+			if published[f] == "" {
+				x.fail(report.Verify, "", "%s no está en la versión publicada", f)
+			}
+		}
+	}
 	manifestSHA, _ := fetch.SHA256File(filepath.Join(x.root, m.File))
 	lockSHA, _ := fetch.SHA256File(filepath.Join(x.root, lock.PathIn(x.root, m.Name)))
 	smoked := false
+	var pubAMD64 string // .deb amd64 publicado repuesto, para la prueba de humo
+	origDone := false
 	for _, s := range x.suites() {
 		v := m.SuiteVersion(s.Level2Suffix)
-		dir := filepath.Join(src, s.Name)
-		ss, ok := sr.Suites[s.Name]
-		if !ok {
-			x.fail(report.Inputs, s.Name, "source.json no tiene la suite %s", s.Name)
+		ss, inSource := sr.Suites[s.Name]
+		pubBuild, wasPublished := repo.Build{}, false
+		if x.ext != nil {
+			pubBuild, wasPublished = x.ext.pub.Builds[s.Name]
+		}
+		if !inSource {
+			if !wasPublished {
+				x.fail(report.Inputs, s.Name, "source.json no tiene la suite %s", s.Name)
+				continue
+			}
+			// Suite publicada sin combinaciones nuevas: se repone entera.
+			if !origDone {
+				for f, sha := range published {
+					if p := x.stored("", f, sha); p != "" {
+						x.toDist(p, f)
+					}
+				}
+				origDone = true
+			}
+			x.restoreSuite(s, pubBuild, manifestSHA, lockSHA, &pubAMD64)
 			continue
 		}
+		dir := filepath.Join(src, s.Name)
 		dsc, dscSHA := x.file(ctx, s.Name, dir, ss.DSC)
-		tarPath, _ := x.file(ctx, s.Name, dir, m.Name+"_"+v+".debian.tar.xz")
+		tarName := m.Name + "_" + v + ".debian.tar.xz"
+		tarPath, tarSHA := x.file(ctx, s.Name, dir, tarName)
 		if dsc == "" || tarPath == "" || dscSHA != ss.DSCSHA256 {
 			if dsc != "" && dscSHA != ss.DSCSHA256 {
 				x.fail(report.Inputs, s.Name, "el .dsc no es el de source.json")
 			}
+			continue
+		}
+		if wasPublished && (dscSHA != pubBuild.DSC || tarSHA != pubBuild.DebianTar) {
+			bad, got, pub := ss.DSC, dscSHA, pubBuild.DSC
+			if dscSHA == pubBuild.DSC {
+				bad, got, pub = tarName, tarSHA, pubBuild.DebianTar
+			}
+			x.fail(report.Verify, s.Name, "%s regenerado (%s) no es el publicado (%s): publica una revisión nueva", bad, got, pub)
 			continue
 		}
 		for f, sha := range want {
@@ -303,14 +457,23 @@ func (x *accepter) level2(ctx context.Context) {
 				x.fail(report.Verify, s.Name, "%s no es el del lockfile (%s, se esperaba %s)", f, got, sha)
 				continue
 			}
+			if p != "" && x.ext != nil && got != published[f] {
+				x.fail(report.Verify, s.Name, "%s no es el publicado (%s, se publicó %s)", f, got, published[f])
+				continue
+			}
 			if p != "" {
 				x.toDist(p, f)
 			}
 		}
+		origDone = true
 		x.toDist(dsc, ss.DSC)
-		x.toDist(tarPath, m.Name+"_"+v+".debian.tar.xz")
+		x.toDist(tarPath, tarName)
 		for _, arch := range m.Arches(x.r.Cfg.Arches) {
 			where := s.Name + "/" + arch
+			if !x.isNew(s.Name, arch) {
+				x.restoreCombo(s, arch, pubBuild, manifestSHA, lockSHA, &pubAMD64)
+				continue
+			}
 			var hb [2]build.HostedBuild
 			var debs [2]string
 			ok := true
@@ -361,15 +524,74 @@ func (x *accepter) level2(ctx context.Context) {
 			info := &pkg.BuildInfo{SHA256: hb[0].SHA256, Lintian: "pass", Overrides: []string{}, TestCommand: m.Test.Command,
 				ManifestSHA256: manifestSHA, LockSHA256: lockSHA, Suite: s.Name, DSCSHA256: dscSHA,
 				BuildinfoSHA256: hb[0].BuildinfoSHA256, Reproducible: true}
-			if b, err := info.Marshal(); err != nil {
-				x.fail(report.Package, where, "%v", err)
-			} else if err := os.WriteFile(filepath.Join(x.root, "dist", base+".build.json"), b, 0o644); err != nil {
-				x.fail(report.Package, where, "%v", err)
-			}
+			x.writeBuildInfo(where, base, info)
 			if err := tr.Write(filepath.Join(x.root, "dist", base+".test.json")); err != nil {
 				x.fail(report.Package, where, "%v", err)
 			}
 		}
+	}
+	// Constitución IX: la prueba de humo amd64 en la PC es obligatoria; una
+	// ampliación sin amd64 nuevo la hace con el .deb amd64 publicado.
+	if !smoked && pubAMD64 != "" {
+		x.smoke(ctx, pubAMD64, m.Test.Command, true)
+	}
+}
+
+// restoreSuite repone en dist/ una suite ya publicada de nivel 2 que la
+// ampliación no recompila: .dsc, .debian.tar.xz y cada combinación.
+func (x *accepter) restoreSuite(s config.Suite, b repo.Build, manifestSHA, lockSHA string, amd64 *string) {
+	m := x.m
+	for _, f := range []struct{ name, sha string }{{repo.DscFile(m.Name, b.Version), b.DSC},
+		{repo.DebianTarFile(m.Name, b.Version), b.DebianTar}} {
+		if p := x.stored(s.Name, f.name, f.sha); p != "" {
+			x.toDist(p, f.name)
+		}
+	}
+	for _, arch := range m.Arches(x.r.Cfg.Arches) {
+		x.restoreCombo(s, arch, b, manifestSHA, lockSHA, amd64)
+	}
+}
+
+// restoreCombo repone una combinación ya publicada de nivel 2: el .deb y el
+// .buildinfo del almacén (sha256 del estado), build.json desde el estado y
+// test.json desde la procedencia anterior, marcados restored (data-model §8).
+func (x *accepter) restoreCombo(s config.Suite, arch string, b repo.Build, manifestSHA, lockSHA string, amd64 *string) {
+	m := x.m
+	where := s.Name + "/" + arch
+	debSHA, biSHA := b.Debs[arch], b.Buildinfo[arch]
+	if debSHA == "" || biSHA == "" {
+		x.fail(report.Inputs, where, "el estado no tiene esta combinación publicada")
+		return
+	}
+	base := build.Level2Base(m, s, arch)
+	deb := x.stored(where, base+".deb", debSHA)
+	bi := x.stored(where, base+".buildinfo", biSHA)
+	res, ok := x.restoredResult(s.Name, arch)
+	if deb == "" || bi == "" || !ok {
+		return
+	}
+	x.toDist(deb, base+".deb")
+	x.toDist(bi, base+".buildinfo")
+	if arch == "amd64" && *amd64 == "" {
+		*amd64 = deb
+	}
+	x.writeBuildInfo(where, base, &pkg.BuildInfo{SHA256: debSHA, Lintian: "pass", Overrides: []string{}, TestCommand: m.Test.Command,
+		ManifestSHA256: manifestSHA, LockSHA256: lockSHA, Suite: s.Name, DSCSHA256: b.DSC, BuildinfoSHA256: biSHA,
+		Reproducible: true, Restored: true})
+	tr := &installtest.Report{Package: m.Name, Version: b.Version, Arch: arch, DebSHA256: debSHA, Versions: "pass",
+		Overall: "pass", Results: []installtest.Result{res}, Restored: true}
+	if err := tr.Write(filepath.Join(x.root, "dist", base+".test.json")); err != nil {
+		x.fail(report.Package, where, "%v", err)
+	}
+}
+
+func (x *accepter) writeBuildInfo(where, base string, info *pkg.BuildInfo) {
+	b, err := info.Marshal()
+	if err == nil {
+		err = os.WriteFile(filepath.Join(x.root, "dist", base+".build.json"), b, 0o644)
+	}
+	if err != nil {
+		x.fail(report.Package, where, "%v", err)
 	}
 }
 
@@ -433,11 +655,14 @@ func RunFromEnv(env *Env) (supply.Run, error) {
 	return supply.Run{Repo: env.Repository, Workflow: ref[len(prefix):at], Ref: ref[at+1:], Commit: env.SHA}, nil
 }
 
-// gatesFor elige cómo se validan los artefactos de un paquete: con accept
-// (modo hospedado) o, para las ampliaciones (suite o arquitectura nueva,
-// poco frecuentes), con el flujo local en la PC: la matriz hospedada solo
-// compila versiones nuevas y accept exige todos sus artefactos (specs/009,
-// T042).
+// gatesFor elige cómo se validan los artefactos de un paquete: con accept en
+// modo hospedado, también para las ampliaciones, que la matriz compila y
+// prueba solo en sus combinaciones nuevas (specs/010, D1, D2); el flujo local
+// queda para el modo no hospedado (respaldo, constitución IX).
 func (r *Runner) gatesFor(ctx context.Context, root string, ap AffectedPackage, lim installtest.Limiter, out *report.Printer) (map[string]string, error) {
-	return r.gatesMode(ctx, root, ap.Package, lim, out, r.accept != nil && ap.Reason != Extend)
+	var ext *AffectedPackage
+	if ap.Reason == Extend {
+		ext = &ap
+	}
+	return r.gatesMode(ctx, root, ap.Package, lim, out, r.accept != nil, ext)
 }

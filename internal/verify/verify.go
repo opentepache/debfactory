@@ -55,6 +55,9 @@ type Provenance struct {
 		Arch    string `json:"arch"`
 		Subject string `json:"subject"`
 		Digest  string `json:"digest"`
+		// Run es el run de este .deb si no es el de nivel superior (una
+		// ampliación lo compiló en otro run; specs/010, data-model §8).
+		Run *supply.Run `json:"run"`
 	} `json:"attestations"`
 	Tests []struct {
 		Suite string `json:"suite"`
@@ -147,9 +150,13 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 		return no("%v", err)
 	}
 	subject, digest := "", ""
+	run := pv.Run // el run de la atestación del .deb, o el de nivel superior
 	for _, a := range pv.Attestations {
 		if a.Arch == o.Arch && (pv.Level != 2 || a.Suite == suite) {
 			subject, digest = a.Subject, a.Digest
+			if a.Run != nil {
+				run = a.Run
+			}
 		}
 	}
 	filename, want := findDeb(pkgs, o.Package, digest)
@@ -178,17 +185,18 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 	}
 	res.step("%s: sha256 %s igual en el índice firmado y en la procedencia", res.Deb, sha)
 
-	// 4. Atestación del run que lo compiló (si se compiló en GitHub).
-	if pv.Run != nil {
+	// 4. Atestación del run que lo compiló (si se compiló en GitHub): el de
+	// su atestación (ampliación) o el de la versión.
+	if run != nil {
 		attest := o.Attest
 		if attest == nil {
 			a := &supply.Attestor{List: (&fetch.GitHub{Client: o.Client}).Attestations}
 			attest = a.VerifyRun
 		}
-		if err := attest(ctx, *pv.Run, deb, sha); err != nil {
+		if err := attest(ctx, *run, deb, sha); err != nil {
 			return no("atestación: %v", err)
 		}
-		res.step("atestación de %s (%s, commit %s)", pv.Run.Repo, pv.Run.Workflow, pv.Run.Commit)
+		res.step("atestación de %s (%s, commit %s)", run.Repo, run.Workflow, run.Commit)
 	}
 
 	// 5. Reconstrucción.

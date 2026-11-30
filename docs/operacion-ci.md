@@ -419,9 +419,8 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
   cambio del fuente y Scorecard; no bloquean.
 - **Modo local** (respaldo si GitHub no está disponible): `debfactory ci main --local` hace todo
   en la PC como en la fase 008.
-- **Ampliaciones** (suite o arquitectura nueva en una versión ya publicada): van por el flujo
-  local en la PC (`gatesFor`). La matriz hospedada solo compila versiones nuevas. Una ampliación
-  a arm64 de un paquete de nivel 2 se compila emulada (ghostty, alrededor de una hora).
+- **Ampliaciones** (suite o arquitectura nueva en una versión ya publicada): desde la fase 010
+  también corren en la matriz hospedada, solo con sus combinaciones nuevas (sección 11).
 
 **Paquetes de nivel 2 con toolchain** (ghostty):
 
@@ -499,3 +498,95 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
 - T050: retirar el runner `ci`, junto con T034.
 - T052: firmar los commits propios en `packages` y activar "Require signed commits" en el
   ruleset "package".
+
+## 11. Pipeline incremental (fase 010)
+
+specs/010-incremental-fast-pipeline.
+
+### Ampliaciones hospedadas
+
+Una ampliación es una suite o una arquitectura nueva en una versión ya publicada: una suite
+agregada a `config/debfactory.yaml` o una exclusión quitada de un manifiesto. Desde esta fase
+corre en GitHub como una versión nueva, pero solo con sus combinaciones nuevas:
+(suites nuevas × arquitecturas del paquete) ∪ (suites publicadas × arquitecturas nuevas).
+
+**Qué corre dónde:**
+
+| | Nivel 2 | Nivel 1 |
+|---|---|---|
+| GitHub | `l2-source --suites` (solo las suites que se compilan), dos `l2-build` y un `test` por combinación nueva | una arquitectura nueva: `l1-build` y sus `test`; una suite nueva de una arquitectura ya publicada: `test --published`, que baja el `.deb` publicado de `repo.url` y comprueba su sha256 contra `repo/state.yaml` |
+| PC (`accept`) | atestaciones, doble compilación y lintian de las combinaciones nuevas; el `.orig` y sus componentes iguales al lockfile y a lo publicado; el `.dsc` de una suite publicada que se recompila, igual al publicado | reconstruye cada `.deb` (también los ya publicados, en minutos) y exige el sha256 publicado |
+
+En los dos niveles la PC:
+
+- repone desde su almacén (`<data>/store`) los archivos ya publicados, comprobados contra el
+  estado, y su `build.json`/`test.json` desde la procedencia anterior (marcados `restored`). En
+  nivel 1, el `test.json` de cada arquitectura une los resultados repuestos con los informes de
+  GitHub de las suites nuevas;
+- hace siempre la prueba de humo amd64: con el `.deb` amd64 nuevo o, en una ampliación solo a
+  arm64, con el amd64 publicado del almacén (constitución IX);
+- publica todo o nada: si falla una combinación nueva, no se publica ninguna.
+
+La línea del plan dice qué corre en GitHub, por ejemplo
+`ampliar: ghostty 1.4.0-0~tepache1 + suite forky (amd64 arm64): 4 compilaciones, 2 pruebas`.
+La auditoría lleva una entrada `extend` con solo lo agregado.
+
+**Procedencia de una versión ampliada:**
+
+- `provenance.json` conserva lo de la publicación original (atestaciones, pruebas, `run`,
+  `audit_seq`) y agrega las combinaciones nuevas con el run de la ampliación (`run` en cada
+  atestación y prueba, `extend_seqs` con las entradas `extend`).
+- `debfactory verify` comprueba cada `.deb` contra su propio run. La página de procedencia muestra
+  el commit del run de cada fila.
+- Una versión publicada antes de la 009 no tiene procedencia anterior: sus combinaciones viejas
+  quedan sin run y se verifican sin atestación, como en el modo local.
+
+**Reintentar una ampliación fallida:** no hace falta nada. El plan se recalcula desde el estado
+en cada ejecución de `main`, y la ampliación vuelve a entrar completa hasta publicarse. El issue
+se cierra solo. Si el fallo es del paquete en esa suite o arquitectura, exclúyela en su manifiesto
+con su motivo. Si el paquete fuente regenerado ya no es idéntico al publicado (la herramienta
+cambió cómo se genera), la ampliación falla con el archivo que difiere: publica una revisión nueva.
+
+El flujo local (`ci main --local`) sigue disponible como respaldo y amplía como antes,
+recompilando todo en la PC.
+
+### Reconstrucción selectiva y `rebuild-all`
+
+Un cambio de `debfactory.version` en `packages` ya no reconstruye todo lo publicado: la PR compara
+las dos versiones de la herramienta contra su `build-paths.txt` (en la raíz de `debfactory`, una
+ruta o prefijo por línea; `#` comenta).
+
+- **Sin cambios de construcción** (por ejemplo, solo documentación o el sitio): la PR solo valida
+  manifiestos, plan y auditoría. El informe dice
+  `reconstrucción: herramienta A..B, sin cambios de construcción → solo validar`.
+- **Con cambios de construcción**: reconstruye y compara todo lo publicado, como antes, y lista
+  el primer archivo que cambió (`cambia internal/build/level2.go (+2) → comparar todo`).
+- **Otro `ci.code_paths` cambiado** (`config/`): compara todo.
+- **Si la diferencia no se puede calcular** (commit inexistente, historia reescrita, `.tool` sin
+  la versión vieja): compara todo e informa por qué (falla segura).
+- Los paquetes cuyo manifiesto o lockfile cambia en la misma PR se compilan y prueban siempre.
+
+**Qué lista decide:** la de la versión nueva, leída con `git show <nueva>:build-paths.txt`. Un
+cambio en la propia lista cuenta como cambio de construcción.
+
+**Cómo agregar una ruta:** si un cambio de la herramienta puede alterar un `.deb` y su ruta no
+está en `build-paths.txt` (un paquete nuevo de `internal/` que usa la construcción, por ejemplo),
+agrégala en el mismo PR de `debfactory`. Ante la duda, agrégala: la decisión es conservadora a
+propósito.
+
+**`rebuild-all`:** la etiqueta de PR (`ci.labels.rebuild_all`, por defecto `rebuild-all`) obliga
+a reconstruir y comparar todo, aunque no haya cambios de construcción. Ponerla vuelve a ejecutar
+la PR. Úsala cuando sospeches que un cambio afecta los paquetes aunque su ruta no esté en la
+lista (y agrega la ruta). Solo la puede poner quien tiene permiso de triage o escritura;
+`ci doctor` comprueba que exista (`ci doctor --fix` la crea). No hay ninguna forma de omitir la
+reconstrucción cuando el conjunto de construcción cambió.
+
+**En `main`:** el paso 3b de `ci main` toma la misma decisión por su cuenta. Usa un clon parcial
+de la herramienta en `<data>/tool.git`, que crea la primera vez y actualiza con `fetch`, y lee
+la etiqueta de todas las PR integradas desde el último `main` publicado
+(`GET /repos/{repo}/commits/{sha}/pulls`). Si algo no se puede leer, compara todo. El nivel 2
+sigue sin recompilarse en la PC en modo hospedado: ya lo compara el job `compare` de la PR.
+
+**En los workflows de `packages`:** `pr.yml` declara `types: [opened, synchronize, reopened,
+labeled]` y pasa `PR_LABELS` y `DEBFACTORY_TOOL_DIR` como `env` del workflow, nunca interpolados
+en un `run:` (`just ci-lint` lo exige). El checkout `.tool` usa `fetch-depth: 0`.

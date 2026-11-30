@@ -252,15 +252,16 @@ func (x *run) syncVerify(ctx context.Context) error {
 // fetch, verify, license, assemble, package, lintian) y la prueba de
 // instalación en cada suite y arquitectura. No reimplementa ninguna etapa.
 func (r *Runner) gates(ctx context.Context, root, name string, lim installtest.Limiter, out *report.Printer) (map[string]string, error) {
-	return r.gatesMode(ctx, root, name, lim, out, r.accept != nil)
+	return r.gatesMode(ctx, root, name, lim, out, r.accept != nil, nil)
 }
 
 // gatesMode es gates con la elección explícita de accept (modo hospedado) o
-// del flujo local; no toca estado compartido (los paquetes van en paralelo).
-func (r *Runner) gatesMode(ctx context.Context, root, name string, lim installtest.Limiter, out *report.Printer, hosted bool) (map[string]string, error) {
+// del flujo local; ext es la ampliación, si lo es. No toca estado compartido
+// (los paquetes van en paralelo).
+func (r *Runner) gatesMode(ctx context.Context, root, name string, lim installtest.Limiter, out *report.Printer, hosted bool, ext *AffectedPackage) (map[string]string, error) {
 	if hosted && r.accept != nil {
 		a := *r.accept
-		return r.AcceptPackage(ctx, root, name, &a)
+		return r.AcceptPackage(ctx, root, name, &a, ext)
 	}
 	if r.Gates != nil {
 		return r.Gates(ctx, root, name)
@@ -541,25 +542,35 @@ func (r *Runner) Main(ctx context.Context, o Options) error {
 		return x.errs
 	}
 	r.Out.Event("plan", map[string]any{"plan": p}, "plan: "+p.Summary())
+	for _, l := range ExtendLines(r.Root, r.Cfg, p) {
+		r.Out.Line("%s", l)
+	}
 	for _, e := range p.Err() {
 		x.fail(ctx, e)
 	}
-	// 3b. Comprobaciones de código (FR-005).
+	// 3b. Comprobaciones de código (FR-005) con la misma decisión de
+	// reconstrucción que la PR (specs/010, D6).
 	codeOK := true
 	if last := x.sp.ReadPushed().LastMainSHA; last != "" && last != head {
 		changed, err := CodeChanges(ctx, r.Root, r.Cfg, last+".."+head)
+		unknown := ""
 		if err != nil {
 			r.Out.Line("plan: no se puede comparar con %s (%v); se comprueba el código", short(last), err)
-			changed = []string{"?"}
+			changed, unknown = []string{"?"}, err.Error()
 		}
-		if len(changed) > 0 {
+		d := x.rebuildDecision(ctx, last, head, changed, unknown)
+		p.Rebuild = &d
+		for _, l := range d.Lines() {
+			r.Out.Line("%s", l)
+		}
+		if len(changed) > 0 || d.All {
 			// Las versiones a ampliar no se comparan aparte: las reconstruye
 			// y compara su propia ampliación (specs/007, research D3).
 			skip := map[string]bool{}
 			for _, e := range p.Extend {
 				skip[e.Package+" "+e.Version] = true
 			}
-			codeOK = x.checkCode(ctx, st, skip)
+			codeOK = x.checkCode(ctx, st, skip, d.All)
 		}
 	}
 	// 4. Gates.
@@ -632,15 +643,86 @@ func (x *run) sameDebs(ctx context.Context, st *repo.State, g gateResult) bool {
 	return len(errs) == 0
 }
 
+// rebuildDecision toma en la PC, por su cuenta, la decisión de
+// reconstrucción del rango last..head (specs/010, D6): el diff de la
+// herramienta en su clon parcial (<data>/tool.git) y las etiquetas de todas
+// las PR integradas en el rango. Cualquier cosa que no se pueda leer cuenta
+// como reconstruir todo (falla segura).
+func (x *run) rebuildDecision(ctx context.Context, last, head string, changed []string, unknown string) RebuildDecision {
+	if unknown != "" {
+		return RebuildDecision{All: true, Reason: ReasonDiffUnavailable, Detail: unknown}
+	}
+	var config []string
+	toolChanged := false
+	for _, f := range changed {
+		if f == ToolFile {
+			toolChanged = true
+		} else {
+			config = append(config, f)
+		}
+	}
+	label := x.mergedLabel(ctx, last, head)
+	var from, to, toolGit string
+	if toolChanged {
+		old, err := x.sp.show(ctx, last, ToolFile)
+		from = strings.TrimSpace(string(old))
+		to, _ = ReadTool(x.Root)
+		if err != nil || from == "" || to == "" {
+			return RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
+				Detail: "no se pudo leer " + ToolFile + " de las dos versiones"}
+		}
+		toolGit = x.ToolRepoDir
+		if toolGit == "" {
+			if toolGit, err = ToolClone(ctx, x.dataDir(), x.Cfg.CI.ToolRepository); err != nil {
+				return RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
+					Detail: "clon de la herramienta: " + err.Error()}
+			}
+		}
+	}
+	return Decide(ctx, toolGit, from, to, config, label)
+}
+
+// mergedLabel dice si alguna PR integrada en last..head tiene la etiqueta
+// rebuild-all; si no se puede leer, contesta que sí (falla segura).
+func (x *run) mergedLabel(ctx context.Context, last, head string) bool {
+	out, err := gitOut(ctx, x.Root, "rev-list", last+".."+head)
+	if err != nil {
+		x.Out.Line("plan: no se pueden listar los commits de %s..%s (%v); se toma rebuild-all", short(last), short(head), err)
+		return true
+	}
+	seen := map[int]bool{}
+	for _, sha := range strings.Fields(out) {
+		prs, err := x.gh.CommitPulls(ctx, sha)
+		if err != nil {
+			x.Out.Line("plan: no se pudieron leer las PR de %s (%v); se toma rebuild-all", short(sha), err)
+			return true
+		}
+		for _, pr := range prs {
+			if seen[pr.Number] {
+				continue
+			}
+			seen[pr.Number] = true
+			if pr.HasLabel(x.Cfg.CI.Labels.RebuildAll) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // checkCode es el paso 3b: si cambió la configuración o la herramienta
-// fijada (ci.code_paths), valida los manifiestos y compara las versiones
-// publicadas con lo que produce ahora (FR-005, FR-010; 004 FR-008).
-func (x *run) checkCode(ctx context.Context, st *repo.State, skip map[string]bool) bool {
+// fijada (ci.code_paths), valida los manifiestos y, si la decisión de
+// reconstrucción lo pide (compareAll), compara las versiones publicadas con
+// lo que produce ahora (FR-005, FR-010; 004 FR-008; specs/010, FR-012).
+func (x *run) checkCode(ctx context.Context, st *repo.State, skip map[string]bool, compareAll bool) bool {
 	x.setStage(report.Validate)
 	ok := true
 	if err := x.validateAll(x.Root); err != nil {
 		x.failErr(ctx, err, report.Validate, "", "")
 		ok = false
+	}
+	if !compareAll {
+		return ok
 	}
 	x.setStage(report.Compare)
 	var list []PkgVersion
@@ -767,6 +849,9 @@ func (r *Runner) Plan(ctx context.Context, o Options) error {
 			return err
 		}
 		r.Out.Event("plan", map[string]any{"plan": p}, "plan: "+p.Summary())
+		for _, l := range ExtendLines(r.Root, r.Cfg, p) {
+			r.Out.Line("%s", l)
+		}
 		return p.Err().Err()
 	case "pr":
 		if o.Base == "" {
@@ -776,7 +861,7 @@ func (r *Runner) Plan(ctx context.Context, o Options) error {
 		if err != nil {
 			return err
 		}
-		p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, st)
+		p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, st, r.prInput())
 		if err != nil {
 			return err
 		}

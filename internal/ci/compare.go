@@ -27,7 +27,7 @@ func (r *Runner) CompareArtifacts(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, st)
+	p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, st, r.prInput())
 	if err != nil {
 		return err
 	}

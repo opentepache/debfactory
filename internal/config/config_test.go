@@ -47,7 +47,7 @@ func TestLoadRepoConfig(t *testing.T) {
 	if c.Repo.Validity != (Validity{Days: 30, WarnDays: 7}) {
 		t.Errorf("repo.validity = %+v", c.Repo.Validity)
 	}
-	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Destination != "r2" {
+	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Labels.RebuildAll != "rebuild-all" || c.CI.Destination != "r2" {
 		t.Errorf("ci = %+v", c.CI)
 	}
 	if c.Site != (Site{Enabled: true, Name: "OpenTepache"}) {

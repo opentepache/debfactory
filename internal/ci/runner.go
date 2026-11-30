@@ -51,6 +51,11 @@ type Runner struct {
 	// AcceptHooks permite a las pruebas sustituir la atestación y la prueba
 	// de humo de accept.
 	AcceptHooks *Accept
+
+	// ToolRepoDir, si no está vacío, es el repositorio de la herramienta para
+	// la decisión de reconstrucción en main en lugar del clon parcial de
+	// <data>/tool.git (pruebas; specs/010, D6).
+	ToolRepoDir string
 }
 
 // preflight comprueba Docker y binfmt, salvo con gates de prueba.

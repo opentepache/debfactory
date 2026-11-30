@@ -115,6 +115,9 @@ type BuildInfo struct {
 	DSCSHA256       string `json:"dsc_sha256,omitempty"`
 	BuildinfoSHA256 string `json:"buildinfo_sha256,omitempty"`
 	Reproducible    bool   `json:"reproducible,omitempty"`
+	// Restored: build.json repuesto desde el estado para una combinación ya
+	// publicada en una ampliación (specs/010, data-model §8).
+	Restored bool `json:"restored,omitempty"`
 }
 
 // Marshal da el JSON indentado y con salto de línea final.

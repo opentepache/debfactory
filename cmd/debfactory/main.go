@@ -26,6 +26,7 @@ import (
 	"debfactory/internal/installtest"
 	"debfactory/internal/lint"
 	"debfactory/internal/manifest"
+	"debfactory/internal/repo"
 	"debfactory/internal/report"
 	"debfactory/internal/supply"
 	"debfactory/internal/verify"
@@ -42,13 +43,14 @@ const usage = `uso: debfactory <orden> [opciones]
   build <pkg> [--arch A] [--suite S] [--check-reproducible]   (nivel 2: --suite y doble compilación siempre)
   build --all [--check-reproducible] [--jobs N] construye en dist/
   build <pkg> --arch A --out DIR               (job hospedado, nivel 1) deja el .deb en DIR
-  level2 source <pkg> --out DIR                (job hospedado) verifica y genera el paquete fuente
+  level2 source <pkg> --out DIR [--suites S1,S2] (job hospedado) verifica y genera el paquete fuente
   level2 build <pkg> --suite S --arch A --variant V --source DIR --out DIR [--disk]
                                                (job hospedado) compila una variante
   lint <deb…>                                  pasa lintian a .deb existentes
   test <pkg> [--arch A] [--suite S] [--force] [--jobs N]
   test --all [--force] [--jobs N]              prueba la instalación en cada suite
   test <pkg> --suite S --arch A --deb FILE --out DIR   (job hospedado) prueba un .deb
+  test <pkg> --suite S --arch A --published --out DIR  (job hospedado) baja el .deb publicado, verifica su sha256 contra el estado y lo prueba
   publish <pkg> [<version>] [--dry-run]
   publish --all [--dry-run]                    publica en el repositorio APT firmado
   retire <pkg> <version> --reason TEXTO [--last] [--dry-run]
@@ -90,8 +92,9 @@ var errReported = errors.New("fallo ya informado")
 type options struct {
 	root, workdir, cache, data string
 	json                       bool
-	arch, suite                string
+	arch, suite, suites        string
 	all, force, prune          bool
+	published                  bool
 	reproducible               bool
 	dryRun, last               bool
 	reason, dest               string
@@ -169,6 +172,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.StringVar(&o.source, "source", "", "")
 		fs.StringVar(&o.out, "out", "", "")
 		fs.BoolVar(&o.disk, "disk", false, "")
+		fs.StringVar(&o.suites, "suites", "", "")
 	case "test":
 		fs.StringVar(&o.arch, "arch", "", "")
 		fs.StringVar(&o.suite, "suite", "", "")
@@ -177,6 +181,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.IntVar(&o.jobs, "jobs", defaultJobs(), "")
 		fs.StringVar(&o.deb, "deb", "", "")
 		fs.StringVar(&o.out, "out", "", "")
+		fs.BoolVar(&o.published, "published", false, "")
 	case "publish":
 		fs.BoolVar(&o.all, "all", false, "")
 		fs.BoolVar(&o.dryRun, "dry-run", false, "")
@@ -451,7 +456,11 @@ func (a *app) level2(ctx context.Context, pos []string) error {
 		if err := container.Preflight(ctx, nil); err != nil {
 			return err
 		}
-		return e.Level2Source(ctx, pos[1], out)
+		var suites []string
+		if a.opts.suites != "" {
+			suites = strings.Split(a.opts.suites, ",")
+		}
+		return e.Level2Source(ctx, pos[1], out, suites)
 	}
 	if a.opts.suite == "" || a.opts.arch == "" || a.opts.variant < 0 || a.opts.source == "" {
 		return usageError{"level2 build necesita --suite, --arch, --variant y --source"}
@@ -466,7 +475,45 @@ func (a *app) level2(ctx context.Context, pos []string) error {
 	return e.Level2BuildOne(ctx, pos[1], a.opts.suite, a.opts.arch, a.opts.variant, src, out, build.Options{Disk: a.opts.disk})
 }
 
+// testPublished: `test <pkg> --suite S --arch A --published --out DIR` (job
+// hospedado; specs/010, D1): la ampliación de una versión de nivel 1 a una
+// suite nueva prueba el .deb ya publicado, bajado de repo.url y comprobado
+// contra el sha256 de repo/state.yaml antes de probarlo.
+func (a *app) testPublished(ctx context.Context, pos []string) error {
+	if len(pos) != 1 || a.opts.deb != "" || a.opts.out == "" || a.opts.suite == "" || a.opts.arch == "" {
+		return usageError{"test --published necesita un paquete, --suite, --arch y --out (sin --deb)"}
+	}
+	m, err := manifest.Validate(a.opts.root, a.cfg, pos[0])
+	if err != nil {
+		return err
+	}
+	st, err := repo.ReadState(a.opts.root)
+	if err != nil {
+		return err
+	}
+	dir, err := os.MkdirTemp("", m.Name+"-published-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	deb, err := repo.FetchPublishedDeb(ctx, nil, a.cfg, st, m.Name, m.DebVersion(), a.opts.arch, dir)
+	if err != nil {
+		return report.Wrap(err, report.Inputs, m.Name, m.DebVersion(), a.opts.suite+"/"+a.opts.arch)
+	}
+	if err := container.Preflight(ctx, []string{a.opts.arch}); err != nil {
+		return err
+	}
+	rep, err := installtest.TestDeb(ctx, a.cfg, m, a.opts.suite, a.opts.arch, deb, a.opts.out)
+	if rep != nil {
+		rep.Print(a.p)
+	}
+	return err
+}
+
 func (a *app) test(ctx context.Context, pos []string) error {
+	if a.opts.published {
+		return a.testPublished(ctx, pos)
+	}
 	if a.opts.deb != "" || a.opts.out != "" {
 		if len(pos) != 1 || a.opts.deb == "" || a.opts.out == "" || a.opts.suite == "" || a.opts.arch == "" {
 			return usageError{"test --deb necesita un paquete, --suite, --arch, --deb y --out"}

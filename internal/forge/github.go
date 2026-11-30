@@ -278,6 +278,10 @@ type PR struct {
 	} `json:"head"`
 	// NodeID identifica el PR en la API GraphQL (auto-merge, fase 005).
 	NodeID string `json:"node_id"`
+	// Labels son las etiquetas del PR (rebuild-all; specs/010).
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 	// AutoMerge no es nil si el PR tiene el auto-merge activado.
 	AutoMerge *struct {
 		MergeMethod string `json:"merge_method"`
@@ -301,6 +305,24 @@ func (c *Client) GetPR(ctx context.Context, number int) (*PR, error) {
 	var pr PR
 	_, err := c.do(ctx, http.MethodGet, c.repoPath("/pulls/%d", number), nil, &pr)
 	return &pr, err
+}
+
+// CommitPulls devuelve los PR asociados a un commit (GET
+// /repos/{repo}/commits/{sha}/pulls, solo lectura; specs/010, D6).
+func (c *Client) CommitPulls(ctx context.Context, sha string) ([]PR, error) {
+	var prs []PR
+	_, err := c.do(ctx, http.MethodGet, c.repoPath("/commits/%s/pulls", sha), nil, &prs)
+	return prs, err
+}
+
+// HasLabel dice si el PR tiene la etiqueta.
+func (pr *PR) HasLabel(name string) bool {
+	for _, l := range pr.Labels {
+		if l.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // CreatePR abre un PR.

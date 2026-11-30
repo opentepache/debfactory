@@ -256,17 +256,23 @@ func (r *Runner) GitHubChecks(ctx context.Context, gh *forge.Client, fix bool) [
 			add("herramienta pública ("+tr+")", !info.Private, msg)
 		}
 	}
-	label := r.Cfg.CI.FailureLabel
-	if _, err := gh.GetLabel(ctx, label); err == nil {
-		add("etiqueta "+label, true, "")
-	} else if fix {
-		if err := gh.CreateLabel(ctx, label, "d73a4a", "Fallo del pipeline de debfactory"); err != nil {
-			add("etiqueta "+label, false, err.Error())
+	// Etiquetas: la de los issues de fallo y rebuild-all, que obliga a una
+	// PR a reconstruir y comparar todo lo publicado (specs/010, D4).
+	for _, l := range []struct{ name, color, desc string }{
+		{r.Cfg.CI.FailureLabel, "d73a4a", "Fallo del pipeline de debfactory"},
+		{r.Cfg.CI.Labels.RebuildAll, "fbca04", "Reconstruir y comparar todo lo publicado en esta PR"},
+	} {
+		if _, err := gh.GetLabel(ctx, l.name); err == nil {
+			add("etiqueta "+l.name, true, "")
+		} else if fix {
+			if err := gh.CreateLabel(ctx, l.name, l.color, l.desc); err != nil {
+				add("etiqueta "+l.name, false, err.Error())
+			} else {
+				add("etiqueta "+l.name, true, "creada")
+			}
 		} else {
-			add("etiqueta "+label, true, "creada")
+			add("etiqueta "+l.name, false, "no existe; ci doctor --fix la crea")
 		}
-	} else {
-		add("etiqueta "+label, false, "no existe; ci doctor --fix la crea")
 	}
 	cs = append(cs, r.runnerVersionCheck(ctx, gh))
 	if !repoOK {
