@@ -29,11 +29,14 @@ func (r *Runner) PR(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, baseState)
+	p, err := PlanPR(ctx, r.Root, r.Cfg, o.Base, baseState, r.prInput())
 	if err != nil {
 		return err
 	}
 	r.Out.Event("plan", map[string]any{"plan": p}, "plan: "+p.Summary())
+	for _, l := range p.Rebuild.Lines() {
+		r.Out.Line("%s", l)
+	}
 	var errs report.Errors
 	fail := func(e *report.Error) {
 		r.Out.Fail(e)
@@ -121,6 +124,12 @@ func (r *Runner) prSummary(p *Plan, results []gateResult, errs report.Errors) st
 	var b strings.Builder
 	b.WriteString("### debfactory ci pr\n\n")
 	fmt.Fprintf(&b, "Plan: %s\n\n", mdEscape(p.Summary()))
+	if lines := p.Rebuild.Lines(); len(lines) > 0 {
+		for _, l := range lines {
+			fmt.Fprintf(&b, "- %s\n", mdEscape(l))
+		}
+		b.WriteString("\n")
+	}
 	if len(results) > 0 {
 		b.WriteString("| paquete | versión | suite |")
 		for _, a := range r.Cfg.Arches {

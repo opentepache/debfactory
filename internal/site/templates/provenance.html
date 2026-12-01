@@ -35,12 +35,13 @@
 <dt>{{t .T "prov_commit"}}</dt><dd><code>{{$pv.ManifestCommit}}</code></dd>
 {{if $pv.RunURL}}<dt>{{t .T "prov_run"}}</dt><dd><a href="{{$pv.RunURL}}">{{$pv.RunURL}}</a></dd>{{end}}
 <dt>{{t .T "prov_audit"}}</dt><dd>#{{$pv.AuditSeq}}</dd>
+{{if $pv.ExtendSeqs}}<dt>{{t .T "prov_extend"}}</dt><dd>{{range $i, $s := $pv.ExtendSeqs}}{{if $i}}, {{end}}#{{$s}}{{end}}</dd>{{end}}
 </dl>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="h-build">
 <table>
-<thead><tr><th scope="col">{{t .T "col_file"}}</th><th scope="col">{{t .T "col_digest"}}</th><th scope="col">{{t .T "col_rekor"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t .T "col_file"}}</th><th scope="col">{{t .T "col_digest"}}</th><th scope="col">{{t .T "col_rekor"}}</th><th scope="col">{{t .T "col_run"}}</th></tr></thead>
 <tbody>{{range $pv.Attestations}}
-<tr><th scope="row">{{.Subject}}</th><td><code>{{.Digest}}</code></td><td>{{if .RekorURL}}<a href="{{.RekorURL}}">{{t $.T "prov_rekor_link"}}</a>{{else}}—{{end}}</td></tr>{{end}}
+<tr><th scope="row">{{.Subject}}</th><td><code>{{.Digest}}</code></td><td>{{if .RekorURL}}<a href="{{.RekorURL}}">{{t $.T "prov_rekor_link"}}</a>{{else}}—{{end}}</td><td>{{with .Run}}<code>{{.Short}}</code>{{else}}{{with $pv.Run}}<code>{{.Short}}</code>{{else}}—{{end}}{{end}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>
@@ -59,9 +60,9 @@
 </ul>
 <div class="scroll" tabindex="0" role="region" aria-labelledby="h-checks">
 <table>
-<thead><tr><th scope="col">{{t .T "col_suite"}}</th><th scope="col">{{t .T "col_arch"}}</th><th scope="col">{{t .T "col_result"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t .T "col_suite"}}</th><th scope="col">{{t .T "col_arch"}}</th><th scope="col">{{t .T "col_result"}}</th><th scope="col">{{t .T "col_run"}}</th></tr></thead>
 <tbody>{{range $pv.Tests}}
-<tr><th scope="row">{{.Suite}}</th><td>{{.Arch}}</td><td>{{.Status}}</td></tr>{{end}}
+<tr><th scope="row">{{.Suite}}</th><td>{{.Arch}}</td><td>{{.Status}}</td><td>{{with .Run}}<code>{{.Short}}</code>{{else}}{{with $pv.Run}}<code>{{.Short}}</code>{{else}}—{{end}}{{end}}</td></tr>{{end}}
 </tbody>
 </table>
 </div>

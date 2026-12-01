@@ -35,6 +35,7 @@ func (r *Runner) Refresh(ctx context.Context, o Options) error {
 		x.failErr(ctx, err, report.Sign, "", "")
 		return x.errs
 	}
+	x.publicationPassed(ctx)
 	if err := x.syncVerify(ctx); err != nil {
 		x.failErr(ctx, err, report.Sync, "", "")
 		return x.errs

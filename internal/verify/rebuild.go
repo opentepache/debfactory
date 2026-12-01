@@ -57,7 +57,7 @@ func rebuildFromSource(ctx context.Context, pv *Provenance, suite, arch, work st
 		return fetch.SHA256File(filepath.Join(out, m.DebBase(arch)+".deb"))
 	}
 	src := filepath.Join(work, "source")
-	if err := e.Level2Source(ctx, pv.Package, src); err != nil {
+	if err := e.Level2Source(ctx, pv.Package, src, nil); err != nil {
 		return "", err
 	}
 	bout := filepath.Join(work, "binary")

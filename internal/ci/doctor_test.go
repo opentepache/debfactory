@@ -43,7 +43,7 @@ func goodConfig(gh *citest.FakeGitHub) {
 			{"type": "required_status_checks", "parameters": map[string]any{
 				"required_status_checks": []map[string]any{{"context": "verify", "integration_id": 15368}}}}}}
 	gh.Config["/repos/opentepache/debfactory"] = map[string]any{"private": false}
-	gh.Labels = []string{"pipeline-failure"}
+	gh.Labels = []string{"pipeline-failure", "rebuild-all"}
 	pinned := parseEnv(runner.Env)["RUNNER_VERSION"]
 	gh.Config["/repos/actions/runner/releases/latest"] = map[string]any{"tag_name": "v" + pinned, "published_at": time.Now().Add(-40 * 24 * time.Hour)}
 }
@@ -72,15 +72,16 @@ func TestDoctorGitHub(t *testing.T) {
 	gh.Labels = nil
 	gh.Config["/repos/actions/runner/releases/latest"] = map[string]any{"tag_name": "v9.999.0", "published_at": time.Now().Add(-20 * 24 * time.Hour)}
 	got := strings.Join(failing(r.GitHubChecks(ctx, c, false)), "; ")
-	for _, want := range []string{"aprobación de forks", "solo lectura", "create and approve", "ruleset", "etiqueta", "versión del runner"} {
+	for _, want := range []string{"aprobación de forks", "solo lectura", "create and approve", "ruleset", "etiqueta pipeline-failure",
+		"etiqueta rebuild-all", "versión del runner"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("falta el fallo %q en %s", want, got)
 		}
 	}
-	// --fix crea la etiqueta.
+	// --fix crea las dos etiquetas (specs/010, T027: rebuild-all).
 	r.GitHubChecks(ctx, c, true)
-	if len(gh.Labels) != 1 {
-		t.Error("--fix no creó la etiqueta")
+	if len(gh.Labels) != 2 {
+		t.Errorf("--fix no creó las etiquetas: %v", gh.Labels)
 	}
 }
 

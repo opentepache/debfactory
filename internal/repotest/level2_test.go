@@ -94,9 +94,44 @@ func (g githubOnly) RoundTrip(r *http.Request) (*http.Response, error) {
 //     sufijo de la suite y el binario funciona;
 //   - US3, SC-003: siguiendo docs/recompilar-nivel2.md (apt-get source,
 //     build-dep, dpkg-buildpackage) se obtiene el mismo .deb que el publicado.
+//
+// Desde specs/010 (FR-017), arm64 se prueba en una sola suite: un escenario
+// con todas las suites en amd64 y otro con arm64Suite en las dos
+// arquitecturas (compilar arm64 emulado era la mayor parte del tiempo).
 func TestE2ELevel2(t *testing.T) {
+	t.Run("amd64", func(t *testing.T) { level2Scenario(t, "", true) })
+	t.Run(arm64Suite, func(t *testing.T) { level2Scenario(t, arm64Suite, false) })
+}
+
+// level2Scenario recorre el nivel 2 en las suites de la configuración (o solo
+// en suite) y en amd64 (amd64Only) o en todas las arquitecturas.
+func level2Scenario(t *testing.T, suite string, amd64Only bool) {
 	ctx := context.Background()
 	e := level2Env(t)
+	manPath := filepath.Join(e.Root, "packages", "tepache-hello.yaml")
+	man, err := os.ReadFile(manPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(man)
+	if suite != "" {
+		// Solo esa suite: la configuración ya no tiene las demás y el
+		// manifiesto no puede excluir suites que no existen.
+		var keep []config.Suite
+		for _, s := range e.Cfg.Suites {
+			if s.Name == suite {
+				keep = append(keep, s)
+			}
+		}
+		e.Cfg.Suites = keep
+		text = text[:strings.Index(text, "exclude:")]
+	}
+	if amd64Only {
+		text = strings.Replace(text, "exclude:\n", "exclude:\n  arches:\n    arm64: los E2E prueban arm64 en una sola suite (specs/010, FR-017)\n", 1)
+	}
+	if err := os.WriteFile(manPath, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	start := time.Now()
 	if err := e.Build(ctx, "tepache-hello", build.Options{}); err != nil {
 		t.Fatal(err)
@@ -107,12 +142,13 @@ func TestE2ELevel2(t *testing.T) {
 		t.Fatal(err)
 	}
 	suites := build.Level2Suites(e.Cfg, m)
+	arches := m.Arches(e.Cfg.Arches)
 	for _, s := range suites {
 		dep, ok := level2Suites[s.Name]
 		if !ok {
 			t.Fatalf("suite inesperada %s", s.Name)
 		}
-		for _, arch := range e.Cfg.Arches {
+		for _, arch := range arches {
 			deb := filepath.Join(e.Root, "dist", build.Level2Base(m, s, arch)+".deb")
 			out, err := exec.Command("dpkg-deb", "-f", deb, "Depends", "Version").CombinedOutput()
 			if err != nil {
@@ -124,7 +160,7 @@ func TestE2ELevel2(t *testing.T) {
 		}
 	}
 	lim := installtest.NewLimiter(4)
-	for _, arch := range e.Cfg.Arches {
+	for _, arch := range arches {
 		if _, err := installtest.TestPackage(ctx, e.Root, e.Cfg, m, arch, installtest.Options{Limiter: lim}, e.Out); err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +194,7 @@ func TestE2ELevel2(t *testing.T) {
 	sem := make(chan struct{}, 4)
 	t.Run("matriz", func(t *testing.T) {
 		for _, s := range suites {
-			for _, arch := range e.Cfg.Arches {
+			for _, arch := range arches {
 				t.Run(s.Name+"-"+arch, func(t *testing.T) {
 					t.Parallel()
 					sem <- struct{}{}
@@ -186,7 +222,15 @@ func TestE2ELevel2(t *testing.T) {
 					if out := run("run", "tepache-hello"); !strings.Contains(out, "OpenSSL") {
 						t.Errorf("tepache-hello: %s", out)
 					}
-					// US3: la guía de recompilación, tal cual.
+					// US3: la guía de recompilación, tal cual. En arm64 (una sola
+					// suite, emulada) no se repite: los pasos son los mismos que en
+					// amd64, que la recorre en todas las suites, y la doble
+					// compilación ya comprueba que arm64 es reproducible
+					// (specs/010, FR-017; ~5 min menos).
+					if arch == "arm64" {
+						t.Logf("%s/%s: instalar %s", s.Name, arch, time.Since(t0).Round(time.Second))
+						return
+					}
 					for _, step := range []string{"srcadd", "source", "builddeps", "toolchain", "rebuild"} {
 						run(step, rebuild[step])
 					}
@@ -198,6 +242,6 @@ func TestE2ELevel2(t *testing.T) {
 			}
 		}
 	})
-	t.Logf("compilación (3 suites × 2 arquitecturas × 2): %s; con pruebas: %s; total: %s",
+	t.Logf("compilación (%d suites × %d arquitecturas × 2): %s; con pruebas: %s; total: %s", len(suites), len(arches),
 		built.Round(time.Second), tested.Round(time.Second), time.Since(start).Round(time.Second))
 }

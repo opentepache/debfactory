@@ -44,9 +44,9 @@ func TestE2ESyncLocal(t *testing.T) {
 	}
 	defer c.Close()
 	addRepo(t, ctx, c, e, blocks)
-	v1 := packagesIn(st, "trixie")["fnm"]
+	v1 := packagesIn(st, "trixie")[tinyName]
 	policy := func() string {
-		out, err := c.Script(ctx, "apt-get update >/dev/null && apt-cache policy fnm")
+		out, err := c.Script(ctx, "apt-get update >/dev/null && apt-cache policy "+tinyName)
 		if err != nil {
 			t.Fatalf("apt: %v", err)
 		}
@@ -65,8 +65,8 @@ func TestE2ESyncLocal(t *testing.T) {
 	for _, s := range e.Cfg.Suites {
 		all = append(all, s.Name)
 	}
-	repack(t, e, "fnm", v1, v2, all)
-	if err := e.Publish(ctx, []string{"fnm"}, map[string]string{"fnm": v2}, false); err != nil {
+	repack(t, e, tinyName, v1, v2, all)
+	if err := e.Publish(ctx, []string{tinyName}, map[string]string{tinyName: v2}, false); err != nil {
 		t.Fatal(err)
 	}
 	cut := errors.New("interrupción simulada")

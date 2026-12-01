@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,6 +41,10 @@ type mainFixture struct {
 	failGate map[string]bool
 	alter    map[string]bool // el build de estos paquetes no reproduce el .deb
 	built    []string
+	// toolDir es el repositorio de la herramienta para la decisión de
+	// reconstrucción (specs/010): por defecto uno vacío, para no clonar de
+	// GitHub en las pruebas (un commit desconocido = comparar todo).
+	toolDir string
 }
 
 func newMainFixture(t *testing.T) *mainFixture { return newMainFixtureWith(t, nil) }
@@ -65,7 +70,10 @@ func newMainFixtureWith(t *testing.T, extra func(files map[string]string)) *main
 	if extra != nil {
 		extra(files)
 	}
-	f := &mainFixture{t: t, g: citest.GitFixture(t, files), gh: citest.NewFakeGitHub(t), failGate: map[string]bool{}}
+	f := &mainFixture{t: t, g: citest.GitFixture(t, files), gh: citest.NewFakeGitHub(t), failGate: map[string]bool{}, toolDir: t.TempDir()}
+	if out, err := exec.Command("git", "init", "-q", "--bare", f.toolDir).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
 	f.gh.GitRemote = f.g.Remote
 	cfg, err := config.Load(f.g.Work)
 	if err != nil {
@@ -108,8 +116,9 @@ func (f *mainFixture) runner(sha string) *Runner {
 	}
 	return &Runner{
 		Root: f.g.Work, Cfg: f.cfg, Env: newEnv(f.cfg, vars), Out: pr,
-		Repo:  &repo.Env{Root: f.g.Work, DataDir: f.data, Cfg: f.cfg, Out: pr},
-		Build: func() *build.Env { return &build.Env{Cfg: f.cfg} },
+		Repo:        &repo.Env{Root: f.g.Work, DataDir: f.data, Cfg: f.cfg, Out: pr},
+		ToolRepoDir: f.toolDir,
+		Build:       func() *build.Env { return &build.Env{Cfg: f.cfg} },
 		Gates: func(ctx context.Context, root, name string) (map[string]string, error) {
 			m, err := manifest.Validate(root, f.cfg, name)
 			if err != nil {

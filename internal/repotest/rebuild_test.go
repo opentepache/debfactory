@@ -11,10 +11,8 @@ import (
 	"testing"
 
 	"debfactory/internal/build"
-	"debfactory/internal/fetch"
 	"debfactory/internal/repo"
 	"debfactory/internal/restore"
-	"debfactory/internal/testutil"
 )
 
 // TestE2ERebuildFromGit (SC-009): desde un clon limpio, sin dist/ ni caché,
@@ -26,11 +24,12 @@ func TestE2ERebuildFromGit(t *testing.T) {
 	publishAll(t, ctx, e)
 	orig, _ := repo.Current(e.DataDir)
 
-	// Un repositorio git temporal con testdata/project hace de packages: el
-	// rebuild busca en su historial el commit que declaró cada versión.
+	// Un repositorio git temporal con el proyecto de los E2E hace de
+	// packages: el rebuild busca en su historial el commit que declaró cada
+	// versión.
 	src := filepath.Join(t.TempDir(), "packages")
 	for _, d := range []string{"config", "packages", "docs"} {
-		copyDir(t, filepath.Join(testutil.ProjectRoot(), d), filepath.Join(src, d))
+		copyDir(t, filepath.Join(e2eProject(t), d), filepath.Join(src, d))
 	}
 	for _, args := range [][]string{
 		{"init", "-q", "-b", "main"},
@@ -55,9 +54,8 @@ func TestE2ERebuildFromGit(t *testing.T) {
 	cache, work := t.TempDir(), t.TempDir()
 	e2 := &repo.Env{Root: clone, DataDir: data, Cfg: e.Cfg, Out: e.Out}
 	e2.Restore = restore.Func(clone, func(root string) *build.Env {
-		b := &build.Env{Root: root, Workdir: work, Cfg: e.Cfg, Out: e.Out,
-			Fetcher: fetch.New(cache, fetch.DefaultTimeout, nil),
-			GitHub:  &fetch.GitHub{Token: os.Getenv("GITHUB_TOKEN")}}
+		fe, gh := e2eFetch(cache) // tepache-tiny se sirve en local
+		b := &build.Env{Root: root, Workdir: work, Cfg: e.Cfg, Out: e.Out, Fetcher: fe, GitHub: gh}
 		b.Defaults()
 		return b
 	})

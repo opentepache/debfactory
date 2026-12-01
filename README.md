@@ -97,6 +97,15 @@ en inglés y en español (`/es/`), sin JavaScript. Se genera desde lo publicado 
 de cada `ci main`, `retire` y `refresh`; `just site-serve` muestra una vista previa
 ([specs/006](specs/006-repo-website/spec.md); [operación](docs/operacion-ci.md#7-sitio-web-fase-006)).
 
+El **pipeline incremental** (fase 010) amplía una versión publicada a una suite o arquitectura
+nueva en GitHub, solo con sus combinaciones nuevas, y la PC verifica solo eso y repone lo
+publicado desde su almacén. Un cambio de `debfactory.version` solo reconstruye lo publicado si el
+diff de la herramienta toca su `build-paths.txt` (o la PR lleva la etiqueta `rebuild-all`).
+El nivel 2 pasa lintian también en los `.deb` de GitHub y en el `.dsc` de la PC. Los issues de
+fallo no se duplican y se cierran solos. `just tool-install` baja de ~38 a 15 minutos o menos
+([specs/010](specs/010-incremental-fast-pipeline/spec.md);
+[operación](docs/operacion-ci.md#11-pipeline-incremental-fase-010)).
+
 ## Atajos
 
 ```bash
@@ -104,7 +113,8 @@ just lock fnm        # genera el lockfile
 just build fnm       # construye amd64 y arm64
 just test fnm        # prueba en las 5 suites × 2 arquitecturas
 just build-all       # todos los paquetes
-just check           # gofmt, vet, tests y build reproducible y pruebas de testdata/project
+just check           # gofmt, vet, pruebas unitarias e integración, ci-lint y validate (<= 4 min)
+just e2e             # E2E: compila el canario bob y el sintético tepache-tiny y prueba repo, sitio y nivel 2
 just tool-install    # instala esta versión para los runners (árbol limpio y todas las pruebas)
 just publish fnm     # publica en el repositorio APT local
 just sync r2         # sube el repositorio al hosting y lo verifica

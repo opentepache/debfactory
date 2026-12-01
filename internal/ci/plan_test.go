@@ -178,7 +178,7 @@ func TestPlanPR(t *testing.T) {
 	st, _ := repo.ReadState(root)
 	plan := func() *Plan {
 		t.Helper()
-		p, err := PlanPR(ctx, root, cfg, "main", st)
+		p, err := PlanPR(ctx, root, cfg, "main", st, PRInput{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -31,7 +31,7 @@ func TestE2EFailures(t *testing.T) {
 	defer c.Close()
 	addRepo(t, ctx, c, e, blocks)
 
-	cur := packagesIn(st, "trixie")["fnm"]
+	cur := packagesIn(st, "trixie")[tinyName]
 	next := strings.Replace(cur, "~tepache1", "~tepache2", 1)
 	var all []string
 	for _, s := range e.Cfg.Suites {
@@ -48,11 +48,11 @@ func TestE2EFailures(t *testing.T) {
 		code3 bool
 	}{
 		{"falta el .deb arm64", func(t *testing.T) func() {
-			os.Remove(filepath.Join(e.Root, "dist", repo.DebFile("fnm", next, "arm64")))
+			os.Remove(filepath.Join(e.Root, "dist", repo.DebFile(tinyName, next, "arm64")))
 			return func() {}
-		}, "inputs: falta dist/fnm_" + next + "_arm64.deb", false},
+		}, "inputs: falta dist/" + tinyName + "_" + next + "_arm64.deb", false},
 		{"prueba no aprobada", func(t *testing.T) func() {
-			editReport(t, filepath.Join(e.Root, "dist", "fnm_"+next+"_amd64.test.json"),
+			editReport(t, filepath.Join(e.Root, "dist", tinyName+"_"+next+"_amd64.test.json"),
 				func(m map[string]any) { m["overall"] = "fail" })
 			return func() {}
 		}, "inputs: test.json no aprobado (overall: fail)", false},
@@ -69,10 +69,10 @@ func TestE2EFailures(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			repack(t, e, "fnm", cur, next, all)
+			repack(t, e, tinyName, cur, next, all)
 			undo := tc.setup(t)
 			defer undo()
-			err := e.Publish(ctx, []string{"fnm"}, map[string]string{"fnm": next}, false)
+			err := e.Publish(ctx, []string{tinyName}, map[string]string{tinyName: next}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, se esperaba %q", err, tc.want)
 			}

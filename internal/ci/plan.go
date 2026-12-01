@@ -2,6 +2,7 @@ package ci
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -78,6 +79,33 @@ type Plan struct {
 	Skipped   []Skip            `json:"skipped"`
 	Errors    []PlanError       `json:"errors"`
 	CodeDiff  []string          `json:"code_changes,omitempty"` // archivos de ci.code_paths cambiados
+	// Rebuild es la decisión de reconstrucción (specs/010, data-model §2).
+	Rebuild *RebuildDecision `json:"rebuild,omitempty"`
+}
+
+// PRInput es lo que PlanPR necesita del job para decidir si reconstruye lo
+// publicado (specs/010, D3–D5): el repositorio de la herramienta y las
+// etiquetas del PR.
+type PRInput struct {
+	ToolGit string
+	Labels  []string
+	// LabelsUnreadable: PR_LABELS no se pudo leer; cuenta como rebuild-all
+	// (falla segura).
+	LabelsUnreadable bool
+}
+
+// prInput toma PRInput del entorno del job.
+func (r *Runner) prInput() PRInput {
+	if r.Env == nil {
+		return PRInput{}
+	}
+	in := PRInput{ToolGit: r.Env.ToolDir}
+	if s := strings.TrimSpace(r.Env.PRLabels); s != "" && s != "null" {
+		if err := json.Unmarshal([]byte(s), &in.Labels); err != nil {
+			in.LabelsUnreadable = true
+		}
+	}
+	return in
 }
 
 // Err convierte los errores del plan en report.Errors.
@@ -253,24 +281,36 @@ func MissingSuites(root string, cfg *config.Config, ref *repo.State, name, versi
 }
 
 // PlanPR calcula el plan de un pull request (modo pr): los paquetes con
-// manifiesto o lockfile cambiados respecto de base se prueban; si cambia
-// algún ci.code_paths, las versiones del manifiesto ya publicadas en el
-// estado de la base se reconstruyen y comparan (FR-010).
-func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, baseState *repo.State) (*Plan, error) {
+// manifiesto o lockfile cambiados respecto de base se prueban; las versiones
+// del manifiesto ya publicadas en el estado de la base se reconstruyen y
+// comparan solo si la decisión de reconstrucción lo pide (specs/010, D3–D5):
+// otro ci.code_paths cambiado, la etiqueta rebuild-all, un cambio de
+// debfactory.version que toca el conjunto de construcción de la herramienta,
+// o una diferencia que no se puede determinar.
+func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, baseState *repo.State, in PRInput) (*Plan, error) {
 	p := &Plan{Mode: "pr", Reference: Reference{Source: "base"}}
 	changed, err := changedFiles(ctx, root, base+"...HEAD")
 	if err != nil {
 		return nil, err
 	}
 	pkgs := map[string]bool{}
+	var config []string
+	toolChanged := false
 	for _, f := range changed {
 		if name, ok := packageOf(f); ok {
 			pkgs[name] = true
 		}
 		if touchesCode(cfg, f) {
 			p.CodeDiff = append(p.CodeDiff, f)
+			if f == ToolFile {
+				toolChanged = true
+			} else {
+				config = append(config, f)
+			}
 		}
 	}
+	label := in.LabelsUnreadable || slices.Contains(in.Labels, cfg.CI.Labels.RebuildAll)
+	p.Rebuild = decideTool(ctx, root, base, in.ToolGit, toolChanged, config, label)
 	names, err := build.ListPackages(root)
 	if err != nil {
 		return nil, err
@@ -298,7 +338,7 @@ func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, b
 		}
 		p.Test = append(p.Test, AffectedPackage{Package: name, Version: version, Commit: "HEAD", Reason: reason})
 	}
-	if len(p.CodeDiff) > 0 {
+	if p.Rebuild.All {
 		for _, name := range names {
 			if pkgs[name] {
 				continue
@@ -315,6 +355,25 @@ func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, b
 	}
 	slices.SortFunc(p.Compare, func(a, b PkgVersion) int { return strings.Compare(a.Package, b.Package) })
 	return p, nil
+}
+
+// decideTool lee las dos versiones de la herramienta (debfactory.version en
+// base y en el checkout) y toma la decisión de reconstrucción. Si cambió y
+// alguna de las dos no se puede leer, reconstruye todo (falla segura).
+func decideTool(ctx context.Context, root, base, toolGit string, toolChanged bool, config []string, label bool) *RebuildDecision {
+	var from, to string
+	if toolChanged {
+		old, err := (&StatePR{Root: root}).show(ctx, base, ToolFile)
+		from = strings.TrimSpace(string(old))
+		to, _ = ReadTool(root)
+		if err != nil || from == "" || to == "" {
+			d := RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
+				Detail: "no se pudo leer " + ToolFile + " de las dos versiones"}
+			return &d
+		}
+	}
+	d := Decide(ctx, toolGit, from, to, config, label)
+	return &d
 }
 
 // CodeChanges devuelve los archivos de ci.code_paths cambiados en rng

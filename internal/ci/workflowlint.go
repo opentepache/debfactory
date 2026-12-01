@@ -96,7 +96,13 @@ func LintWorkflow(name string, data []byte) []string {
 		if b, err := yaml.Marshal(rawJobs.Jobs[j]); err == nil && strings.Contains(string(b), "secrets.") {
 			add(j, "un job hospedado no puede usar secrets.*")
 		}
+		for _, st := range job.Steps {
+			if run, _ := st["run"].(string); strings.Contains(run, "github.event.pull_request.labels") {
+				add(j, "las etiquetas del PR MUST pasar por env (PR_LABELS), nunca interpoladas en run:")
+			}
+		}
 	}
+	out = append(out, matrixContract(name, rawJobs.Jobs)...)
 	if len(selfHosted) > 1 {
 		out = append(out, fmt.Sprintf("%s: más de un job en runner propio: %v", name, selfHosted))
 	}
@@ -119,4 +125,33 @@ func runsOn(v any) []string {
 		return out
 	}
 	return nil
+}
+
+// matrixContract comprueba que los jobs de la matriz usen los campos que emite
+// `ci matrix` (specs/010, D1): el job que corre `debfactory test` respeta
+// matrix.published (--published, sin bajar artefactos) y el que corre
+// `debfactory level2 source` pasa matrix.suites (--suites).
+func matrixContract(name string, jobs map[string]any) []string {
+	var out []string
+	names := make([]string, 0, len(jobs))
+	for j := range jobs {
+		names = append(names, j)
+	}
+	sort.Strings(names)
+	for _, j := range names {
+		b, err := yaml.Marshal(jobs[j])
+		if err != nil {
+			continue
+		}
+		text := string(b)
+		if strings.Contains(text, "debfactory test ") && strings.Contains(text, "matrix.") &&
+			(!strings.Contains(text, "matrix.published") || !strings.Contains(text, "--published")) {
+			out = append(out, fmt.Sprintf("%s: job %s: debfactory test MUST respetar matrix.published (--published)", name, j))
+		}
+		if strings.Contains(text, "debfactory level2 source") &&
+			(!strings.Contains(text, "matrix.suites") || !strings.Contains(text, "--suites")) {
+			out = append(out, fmt.Sprintf("%s: job %s: level2 source MUST pasar matrix.suites (--suites)", name, j))
+		}
+	}
+	return out
 }

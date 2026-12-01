@@ -1,0 +1,15 @@
+# espera: debfactory test MUST respetar matrix.published
+name: main
+on: push
+jobs:
+  test:
+    runs-on: ${{ matrix.runner }}
+    permissions: {contents: read}
+    strategy:
+      matrix:
+        include: []
+    steps:
+      - name: test
+        env:
+          PKG: ${{ matrix.package }}
+        run: debfactory test "$PKG" --deb in/x.deb --out out

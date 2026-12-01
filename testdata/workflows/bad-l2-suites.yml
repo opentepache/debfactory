@@ -1,0 +1,12 @@
+# espera: level2 source MUST pasar matrix.suites
+name: main
+on: push
+jobs:
+  l2-source:
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    steps:
+      - name: level2 source
+        env:
+          PKG: ${{ matrix.package }}
+        run: debfactory level2 source "$PKG" --out "out/source-$PKG"

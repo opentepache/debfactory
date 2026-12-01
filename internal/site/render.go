@@ -420,6 +420,21 @@ func Files(dir string) ([]string, error) {
 	return names, err
 }
 
+// provRun es el run de GitHub de una atestación o una prueba; en una versión
+// ampliada puede no ser el de la publicación (specs/010, data-model §8).
+type provRun struct {
+	Repo   string `json:"repo"`
+	Commit string `json:"commit"`
+}
+
+// Short es el commit abreviado.
+func (r *provRun) Short() string {
+	if len(r.Commit) > 7 {
+		return r.Commit[:7]
+	}
+	return r.Commit
+}
+
 // provView es lo que la página de procedencia lee de provenance.json
 // (data-model §8); el archivo se publica tal cual.
 type provView struct {
@@ -429,16 +444,20 @@ type provView struct {
 	ManifestCommit string `json:"manifest_commit"`
 	RunURL         string `json:"run_url"`
 	Attestations   []struct {
-		Subject  string `json:"subject"`
-		Digest   string `json:"digest"`
-		RekorURL string `json:"rekor_url"`
+		Subject  string   `json:"subject"`
+		Digest   string   `json:"digest"`
+		RekorURL string   `json:"rekor_url"`
+		Run      *provRun `json:"run"`
 	} `json:"attestations"`
 	Tests []struct {
-		Suite  string `json:"suite"`
-		Arch   string `json:"arch"`
-		Status string `json:"status"`
+		Suite  string   `json:"suite"`
+		Arch   string   `json:"arch"`
+		Status string   `json:"status"`
+		Run    *provRun `json:"run"`
 	} `json:"tests"`
-	AuditSeq     int `json:"audit_seq"`
+	Run          *provRun `json:"run"`
+	AuditSeq     int      `json:"audit_seq"`
+	ExtendSeqs   []int    `json:"extend_seqs"`
 	VerifiedByPC struct {
 		Mode          string `json:"mode"`
 		Attestations  bool   `json:"attestations"`

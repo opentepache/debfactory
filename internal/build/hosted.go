@@ -52,6 +52,15 @@ type HostedBuild struct {
 	Buildinfo       string `json:"buildinfo"`
 	BuildinfoSHA256 string `json:"buildinfo_sha256"`
 	DSCSHA256       string `json:"dsc_sha256"`
+	// Lintian es el resultado de lintian sobre el .deb de esta variante en
+	// el mismo job (specs/010, D7, data-model §5); accept lo exige.
+	Lintian *HostedLint `json:"lintian,omitempty"`
+}
+
+// HostedLint es el resultado de lintian de una compilación hospedada.
+type HostedLint struct {
+	Result    string   `json:"result"`    // pass
+	Overrides []string `json:"overrides"` // etiquetas silenciadas (líneas O:)
 }
 
 // level2Entry valida el manifiesto de nivel 2 y devuelve su entrada del
@@ -82,14 +91,27 @@ func (e *Env) level2Entry(name string) (*manifest.Manifest, *lock.Entry, error) 
 // Level2Source verifica el fuente (sha256, firma, tag, procedencia), el
 // toolchain del host y las dependencias, y genera en out/<suite>/ el paquete
 // fuente de cada suite no excluida, con lintian sobre cada .dsc; deja también
-// out/source.json y out/supply.json.
-func (e *Env) Level2Source(ctx context.Context, name, out string) error {
+// out/source.json y out/supply.json. Con suites, solo esas (ampliación;
+// specs/010, D1); sin ellas, todas las no excluidas.
+func (e *Env) Level2Source(ctx context.Context, name, out string, suites []string) error {
 	m, entry, err := e.level2Entry(name)
 	if err != nil {
 		return err
 	}
 	e = e.forManifest(m)
 	fail := func(stage report.Stage, err error) error { return report.Wrap(err, stage, m.Name, m.Version, "") }
+	targets := Level2Suites(e.Cfg, m)
+	if len(suites) > 0 {
+		var only []config.Suite
+		for _, name := range suites {
+			i := slices.IndexFunc(targets, func(s config.Suite) bool { return s.Name == name })
+			if i < 0 {
+				return fail(report.Validate, fmt.Errorf("suite %q no está en la configuración o el manifiesto la excluye", name))
+			}
+			only = append(only, targets[i])
+		}
+		targets = only
+	}
 	if e.SourceGen == nil {
 		e.SourceGen = srcbuild.GenerateSource
 	}
@@ -121,7 +143,7 @@ func (e *Env) Level2Source(ctx context.Context, name, out string) error {
 		}
 		res.Components[srcpkg.ComponentName(m.Name, m.Version, c)] = sha
 	}
-	for _, s := range Level2Suites(e.Cfg, m) {
+	for _, s := range targets {
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
 			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile}
@@ -229,11 +251,22 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 		}
 		return fail(report.Build, err)
 	}
+	// Lintian del .deb en el mismo job (FR-013): un error hace fallar el job
+	// y no deja build.json.
+	lres, err := e.Lint(ctx, e.Cfg, bin.Deb)
+	if err != nil {
+		return report.Wrap(err, report.Lintian, m.Name, m.Version, where)
+	}
+	overrides := []string{}
+	if lres != nil && lres.Overrides != nil {
+		overrides = lres.Overrides
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return fail(report.Package, err)
 	}
 	res := HostedBuild{Package: m.Name, Version: version, Suite: suite, Arch: arch, Variant: variant,
-		Deb: filepath.Base(bin.Deb), Buildinfo: filepath.Base(bin.Buildinfo)}
+		Deb: filepath.Base(bin.Deb), Buildinfo: filepath.Base(bin.Buildinfo),
+		Lintian: &HostedLint{Result: "pass", Overrides: overrides}}
 	for _, f := range []struct {
 		src string
 		sha *string

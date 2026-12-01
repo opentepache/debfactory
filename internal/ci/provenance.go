@@ -2,9 +2,11 @@ package ci
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"debfactory/internal/fetch"
@@ -34,8 +36,11 @@ type Provenance struct {
 	Buildinfo    []string          `json:"buildinfo,omitempty"`
 	Tests        []ProvTest        `json:"tests"`
 	AuditSeq     int               `json:"audit_seq"`
-	VerifiedByPC ProvVerified      `json:"verified_by_pc"`
-	Supply       []supply.Report   `json:"supply,omitempty"`
+	// ExtendSeqs son las entradas extend de la auditoría de cada ampliación
+	// (specs/010, data-model §8); AuditSeq sigue siendo la publicación.
+	ExtendSeqs   []int           `json:"extend_seqs,omitempty"`
+	VerifiedByPC ProvVerified    `json:"verified_by_pc"`
+	Supply       []supply.Report `json:"supply,omitempty"`
 }
 
 // ProvUpstream son los archivos de upstream y su verificación.
@@ -50,6 +55,9 @@ type ProvAttestation struct {
 	Subject  string `json:"subject"`
 	Digest   string `json:"digest"`
 	RekorURL string `json:"rekor_url,omitempty"`
+	// Run es el run que compiló y atestó este .deb, si no es el de nivel
+	// superior (ampliación; specs/010, data-model §8).
+	Run *supply.Run `json:"run,omitempty"`
 }
 
 // ProvTest es el resultado de la prueba de una suite y arquitectura.
@@ -57,6 +65,8 @@ type ProvTest struct {
 	Suite  string `json:"suite"`
 	Arch   string `json:"arch"`
 	Status string `json:"status"`
+	// Run es el run que hizo esta prueba, si no es el de nivel superior.
+	Run *supply.Run `json:"run,omitempty"`
 }
 
 // ProvVerified dice qué comprobó la PC antes de firmar (research D17).
@@ -214,9 +224,108 @@ func (x *run) provenance(entries []Entry, st *repo.State, commit string) error {
 			return err
 		}
 		pv.Repository = x.Cfg.CI.Repository
+		if e.Op == OpExtend {
+			prev, err := readProvenance(x.Repo.DataDir, e.Package, e.Version)
+			if err != nil {
+				return err
+			}
+			mergeProvenance(pv, prev, e, hostedRun)
+		}
 		if e.Provenance, err = WriteProvenance(x.Repo.DataDir, pv); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// readProvenance lee provenance.json de una versión en <data>; nil si no
+// existe (versiones publicadas antes de la 009).
+func readProvenance(data, pkg, version string) (*Provenance, error) {
+	b, err := os.ReadFile(ProvenancePath(data, pkg, version))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var pv Provenance
+	if err := json.Unmarshal(b, &pv); err != nil {
+		return nil, fmt.Errorf("%s: %v", ProvenancePath(data, pkg, version), err)
+	}
+	return &pv, nil
+}
+
+// mergeProvenance convierte pv (reunido desde dist/, con el run de la
+// ampliación) en la procedencia de una versión ampliada (specs/010,
+// data-model §8): las atestaciones, pruebas, .buildinfo y supply de las
+// combinaciones ya publicadas se toman de prev sin cambios, con su run
+// explícito; las nuevas llevan el run de la ampliación; run, run_url,
+// manifest_commit, upstream y audit_seq siguen siendo los de la publicación
+// original y extend_seqs suma esta entrada. Sin prev (versión publicada antes
+// de la 009), las combinaciones viejas quedan sin run: su .deb se verifica sin
+// atestación, como en el modo local.
+func mergeProvenance(pv, prev *Provenance, e *Entry, run *supply.Run) {
+	isNew := func(suite, arch string) bool {
+		return slices.Contains(e.Arches, arch) || (suite != "" && slices.Contains(e.Suites, suite))
+	}
+	var prevRun *supply.Run
+	if prev != nil {
+		prevRun = prev.Run
+	}
+	oldAtt := map[string]ProvAttestation{}
+	oldTest := map[string]ProvTest{}
+	if prev != nil {
+		for _, a := range prev.Attestations {
+			oldAtt[a.Suite+"/"+a.Arch+"/"+a.Subject] = a
+		}
+		for _, t := range prev.Tests {
+			oldTest[t.Suite+"/"+t.Arch] = t
+		}
+	}
+	for i, a := range pv.Attestations {
+		if isNew(a.Suite, a.Arch) {
+			pv.Attestations[i].Run = run
+			continue
+		}
+		if old, ok := oldAtt[a.Suite+"/"+a.Arch+"/"+a.Subject]; ok {
+			a = old
+		}
+		if a.Run == nil {
+			a.Run = prevRun
+		}
+		if prevRun == nil && a.Run == nil {
+			a.RekorURL = ""
+		}
+		pv.Attestations[i] = a
+	}
+	for i, t := range pv.Tests {
+		if isNew(t.Suite, t.Arch) {
+			pv.Tests[i].Run = run
+			continue
+		}
+		if old, ok := oldTest[t.Suite+"/"+t.Arch]; ok {
+			t = old
+		}
+		if t.Run == nil {
+			t.Run = prevRun
+		}
+		pv.Tests[i] = t
+	}
+	pv.Run = prevRun
+	if prev == nil {
+		pv.RunURL = ""
+		return
+	}
+	pv.RunURL, pv.ManifestCommit, pv.Upstream = prev.RunURL, prev.ManifestCommit, prev.Upstream
+	for _, b := range prev.Buildinfo {
+		if !slices.Contains(pv.Buildinfo, b) {
+			pv.Buildinfo = append(pv.Buildinfo, b)
+		}
+	}
+	sort.Strings(pv.Buildinfo)
+	if len(prev.Supply) > 0 {
+		pv.Supply = prev.Supply
+	}
+	pv.ExtendSeqs = append(slices.Clone(prev.ExtendSeqs), pv.AuditSeq)
+	pv.AuditSeq = prev.AuditSeq
 }

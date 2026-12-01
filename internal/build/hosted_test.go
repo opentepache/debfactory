@@ -18,7 +18,7 @@ func TestHostedLevel2(t *testing.T) {
 	h := newHarness(t)
 	f := h.loadLevel2()
 	out := t.TempDir()
-	if err := h.env.Level2Source(ctx, "tepache-hello", out); err != nil {
+	if err := h.env.Level2Source(ctx, "tepache-hello", out, nil); err != nil {
 		t.Fatalf("%v\n%s", err, h.errb.String())
 	}
 	var src SourceResult
@@ -31,6 +31,20 @@ func TestHostedLevel2(t *testing.T) {
 	}
 	if d := h.distFiles(); len(d) != 0 {
 		t.Errorf("level2 source no escribe en dist/: %v", d)
+	}
+
+	// --suites (specs/010, T009): solo esas suites; una desconocida falla.
+	one := t.TempDir()
+	if err := h.env.Level2Source(ctx, "tepache-hello", one, []string{"trixie"}); err != nil {
+		t.Fatal(err)
+	}
+	var only SourceResult
+	b, _ = os.ReadFile(filepath.Join(one, "source.json"))
+	if json.Unmarshal(b, &only) != nil || len(only.Suites) != 1 || only.Suites["trixie"] != src.Suites["trixie"] {
+		t.Errorf("--suites trixie: source.json = %s", b)
+	}
+	if err := h.env.Level2Source(ctx, "tepache-hello", t.TempDir(), []string{"nada"}); err == nil || !strings.Contains(err.Error(), ": validate:") {
+		t.Errorf("--suites nada: %v", err)
 	}
 
 	bout := t.TempDir()
