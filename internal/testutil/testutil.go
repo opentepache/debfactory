@@ -8,11 +8,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/binary"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/ulikunitz/xz"
 )
 
 // TinyELF devuelve un ejecutable ELF64 estático para amd64 o arm64 que
@@ -126,6 +129,17 @@ func TarGz(entries []Entry) []byte {
 	}
 	tw.Close()
 	gz.Close()
+	return buf.Bytes()
+}
+
+// TarXz crea un tar.xz determinista con las mismas entradas que TarGz.
+func TarXz(entries []Entry) []byte {
+	gz, _ := gzip.NewReader(bytes.NewReader(TarGz(entries)))
+	raw, _ := io.ReadAll(gz)
+	var buf bytes.Buffer
+	xw, _ := xz.NewWriter(&buf)
+	xw.Write(raw)
+	xw.Close()
 	return buf.Bytes()
 }
 
