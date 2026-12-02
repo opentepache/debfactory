@@ -352,7 +352,8 @@
           "enum": [
             "binary",
             "zip",
-            "tar.gz"
+            "tar.gz",
+            "tar.xz"
           ]
         }
       }

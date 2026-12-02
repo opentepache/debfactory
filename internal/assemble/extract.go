@@ -14,12 +14,14 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/ulikunitz/xz"
 )
 
 // maxMember limita lo que se lee de un solo miembro con ExtractFile.
 const maxMember = 16 << 20
 
-// Extract extrae el artefacto (zip, tar.gz o binary) en dir. Un binario suelto
+// Extract extrae el artefacto (zip, tar.gz, tar.xz o binary) en dir. Un binario suelto
 // se copia como dir/<name>. Rechaza rutas absolutas, ".." y enlaces que salgan
 // de dir; conserva el bit ejecutable de origen.
 func Extract(archive, format, dir, name string) error {
@@ -31,8 +33,8 @@ func Extract(archive, format, dir, name string) error {
 		return copyFile(archive, filepath.Join(dir, name), 0o755)
 	case "zip":
 		return extractZip(archive, dir)
-	case "tar.gz":
-		return extractTarGz(archive, dir)
+	case "tar.gz", "tar.xz":
+		return extractTar(archive, format, dir)
 	}
 	return fmt.Errorf("formato desconocido %q", format)
 }
@@ -57,9 +59,9 @@ func ExtractFile(archive, format, member string) ([]byte, error) {
 				return readLimited(rc)
 			}
 		}
-	case "tar.gz":
+	case "tar.gz", "tar.xz":
 		var found []byte
-		err := walkTarGz(archive, func(h *tar.Header, r io.Reader) error {
+		err := walkTar(archive, format, func(h *tar.Header, r io.Reader) error {
 			if found == nil && path.Clean(h.Name) == want && h.Typeflag == tar.TypeReg {
 				b, err := readLimited(r)
 				found = b
@@ -162,18 +164,33 @@ func extractZip(archive, dir string) error {
 	return nil
 }
 
-func walkTarGz(archive string, fn func(*tar.Header, io.Reader) error) error {
+// walkTar recorre un tar.gz o un tar.xz (xz en Go puro, sin el binario del
+// sistema) y llama a fn con cada entrada.
+func walkTar(archive, format string, fn func(*tar.Header, io.Reader) error) error {
 	fh, err := os.Open(archive)
 	if err != nil {
 		return err
 	}
 	defer fh.Close()
-	gz, err := gzip.NewReader(fh)
-	if err != nil {
-		return err
+	var r io.Reader
+	switch format {
+	case "tar.gz":
+		gz, err := gzip.NewReader(fh)
+		if err != nil {
+			return err
+		}
+		defer gz.Close()
+		r = gz
+	case "tar.xz":
+		xr, err := xz.NewReader(fh)
+		if err != nil {
+			return err
+		}
+		r = xr
+	default:
+		return fmt.Errorf("formato desconocido %q", format)
 	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(r)
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -188,8 +205,8 @@ func walkTarGz(archive string, fn func(*tar.Header, io.Reader) error) error {
 	}
 }
 
-func extractTarGz(archive, dir string) error {
-	return walkTarGz(archive, func(h *tar.Header, r io.Reader) error {
+func extractTar(archive, format, dir string) error {
+	return walkTar(archive, format, func(h *tar.Header, r io.Reader) error {
 		if h.Typeflag == tar.TypeXGlobalHeader {
 			return nil
 		}

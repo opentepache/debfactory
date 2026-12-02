@@ -27,7 +27,7 @@ func TestExtractKeepsExecBit(t *testing.T) {
 		{Name: "pkg/LICENSE", Body: []byte("MIT")},
 		{Name: "pkg/link", Link: "bin/tool"},
 	}
-	for format, data := range map[string][]byte{"tar.gz": testutil.TarGz(entries), "zip": testutil.Zip(entries)} {
+	for format, data := range map[string][]byte{"tar.gz": testutil.TarGz(entries), "tar.xz": testutil.TarXz(entries), "zip": testutil.Zip(entries)} {
 		t.Run(format, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := Extract(writeArchive(t, "a", data), format, dir, "unused"); err != nil {
@@ -72,7 +72,7 @@ func TestExtractRejectsEscapes(t *testing.T) {
 		"link anidado":  {{Name: "d/a", Link: "../../x"}},
 	}
 	for name, entries := range cases {
-		for format, data := range map[string][]byte{"tar.gz": testutil.TarGz(entries), "zip": testutil.Zip(entries)} {
+		for format, data := range map[string][]byte{"tar.gz": testutil.TarGz(entries), "tar.xz": testutil.TarXz(entries), "zip": testutil.Zip(entries)} {
 			t.Run(name+"/"+format, func(t *testing.T) {
 				outer := t.TempDir()
 				dir := filepath.Join(outer, "x")
