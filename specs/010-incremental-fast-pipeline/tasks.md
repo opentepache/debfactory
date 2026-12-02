@@ -101,7 +101,7 @@ commit viejo inexistente → todo con motivo `diff-unavailable`.
 - [X] T027 [P] [US2] `ci doctor` en `internal/ci/doctor.go`: comprueba que exista la etiqueta `ci.labels.rebuild_all` en el repositorio; prueba en `internal/ci/doctor_test.go`
 - [X] T028 [US2] Plantilla `ci/workflows/pr.yml`: `types: [opened, synchronize, reopened, labeled]`; `PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}` solo por env; `.tool` con historia suficiente para la versión vieja (`fetch-depth: 0` o fetch del commit viejo); `internal/ci/workflowlint.go` exige que las etiquetas no se interpolen en `run:`
 - [X] T029 [US2] Documentar la reconstrucción selectiva y `rebuild-all` en `docs/operacion-ci.md` (cuándo ponerla, qué lista decide, cómo agregar rutas a `build-paths.txt`)
-- [ ] T030 [US2] (manual) Crear la etiqueta `rebuild-all` en `opentepache/packages`, copiar `pr.yml`, y validar quickstart §3 (PR sin cambios de construcción < 10 min, SC-003)
+- [X] T030 [US2] (manual) Crear la etiqueta `rebuild-all` en `opentepache/packages`, copiar `pr.yml`, y validar quickstart §3 (PR sin cambios de construcción < 10 min, SC-003)
 
 **Checkpoint**: una PR de herramienta sin cambios de construcción no compila paquetes.
 
@@ -119,7 +119,7 @@ commit viejo inexistente → todo con motivo `diff-unavailable`.
 - [X] T033 [US5] Prueba de cobertura en `internal/ci/notify_test.go` (mismo archivo que T031: después de ella): recorre las llamadas `failErr(…, "", "")` (lista de etapas globales en una variable del paquete) y falla si alguna no está en las etapas que se cierran al pasar
 - [X] T034 [US5] Marca de fallo informado en `internal/ci/run.go` y `internal/ci/notify.go`: `failErr` y el informe final de fallo agregan su etapa a `$RUNNER_TEMP/debfactory-reported` (una línea por etapa); `ci notify --stage-file` termina con éxito sin abrir issue solo si la etapa actual de `debfactory-stage` está en la marca (data-model §6)
 - [X] T035 [US5] Cierre de etapas globales en `internal/ci/run.go`: al terminar la publicación con éxito, `StagePassed` para `generate`, `sign`, `verify-repo`, `swap`, `lock-repo`, `validate` y para el issue de respaldo `pipeline`; mantener las de hoy
-- [ ] T036 [US5] (manual) Copiar `main.yml` a `packages` si cambió y cerrar a mano los issues viejos que queden abiertos
+- [X] T036 [US5] (manual) Copiar `main.yml` a `packages` si cambió y cerrar a mano los issues viejos que queden abiertos
 
 **Checkpoint**: sin duplicados; los issues de etapas globales se cierran solos.
 
@@ -168,7 +168,7 @@ y otro con error en el `.dsc` falla en `accept`, con la etiqueta.
 ## Phase 8: Polish y cierre
 
 - [X] T053 [P] Actualizar `docs/operacion-ci.md` y `README.md` con el resumen de la fase (ampliaciones hospedadas, `rebuild-all`, notificaciones, pruebas)
-- [ ] T054 Comprobar SC-008: ningún sha256 publicado cambió (`debfactory repo verify` contra el destino y comparación de `repo/state.yaml` antes y después) y anotarlo en quickstart § referencias
+- [X] T054 Comprobar SC-008: ningún sha256 publicado cambió (`debfactory repo verify` contra el destino y comparación de `repo/state.yaml` antes y después) y anotarlo en quickstart § referencias
 - [ ] T055 (manual) Revisión de SC-007 a un mes: issues con `pipeline-failure` sin duplicados y sin issues de etapa global abiertos tras pasar
 
 ---
@@ -250,3 +250,36 @@ E2E completa 1284 s antes de quitar la recompilación arm64 de la guía; despué
 pasó de 708 s a 553 s, así que la E2E queda en unos 19 min. `just check` está dominado por las
 pruebas de integración de `internal/ci` (~6 min), así que SC-006 (<= 15 min en total) todavía no
 se cumple aquí: el siguiente paso sería acelerar esas pruebas de integración.
+
+## Cierre (2026-12-01)
+
+- **Integración**: opentepache/debfactory#1 (merge `b75e2f1`), instalada con `just tool-install`;
+  opentepache/packages#26 (squash) sube `debfactory.version` a `b75e2f1` y copia `pr.yml` y
+  `main.yml`. Etiqueta `rebuild-all` creada.
+- **T030**: etiqueta creada y `pr.yml` copiado. La PR #26 tocaba el conjunto de construcción y
+  reconstruyó y comparó todo, como se esperaba; la validación de SC-003 (PR sin cambios de
+  construcción < 10 min) queda en Seguimiento.
+- **T036**: `main.yml` copiado; no quedaban issues viejos abiertos.
+- **T054 / SC-008**: en la PR #26, `compare` reprodujo en GitHub todos los sha256 publicados
+  (ghostty en 4 suites × 2 arquitecturas y el nivel 1). La primera ejecución de `main` con la
+  herramienta nueva (run 46811328574) decidió
+  `reconstrucción: herramienta be2dacb..b75e2f1, cambia build-paths.txt (+9) → comparar todo`, no
+  recompiló ghostty en la PC (`nivel 2, ya comparado en la PR`) y terminó en `nada que publicar`
+  (serial 5 sin cambios).
+
+## Seguimiento
+
+Quedan abiertas porque dependen de un evento futuro o de una medición en la PC; no bloquean el
+cierre:
+
+- **T017 / SC-001**: con la próxima suite o exclusión quitada (quickstart §2), anotar la duración
+  del job `publish` (< 20 min) y de punta a punta (< 45 min). Las plantillas ya están copiadas.
+- **T030 / SC-003**: con la próxima PR que solo suba `debfactory.version` sin cambios de
+  construcción, comprobar `sin cambios de construcción → solo validar` y < 10 min.
+- **T052 / SC-006**: `time just tool-install` en la PC. Medido en la implementación: E2E de unos
+  19 min y `just check` dominado por la integración de `internal/ci` (~6 min); acelerar esa
+  integración es el siguiente paso para bajar de 15 min.
+- **T055 / SC-007**: revisión a un mes (2027-01-01) de los issues `pipeline-failure`.
+- **T001**: la línea base ya no se puede medir con la herramienta anterior instalada; la sustituyen
+  las mediciones de la implementación (E2E completa 1284 s antes del ajuste de arm64,
+  `TestE2ELevel2` de 708 s a 553 s).
