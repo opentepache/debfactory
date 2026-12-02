@@ -9,12 +9,12 @@ nav_packages: paquetes
 nav_key: llave
 nav_source: código
 theme_toggle: Cambiar entre tema claro y oscuro
-seo_home_title: "%s: herramientas de desarrollo recientes para Debian y Ubuntu"
+seo_home_title: "%s: software libre reciente para Debian y Ubuntu"
 seo_home_desc: "Repositorio APT con paquetes .deb firmados de %s para Debian y Ubuntu, construidos desde las versiones estables oficiales y probados en cada versión soportada."
 seo_pkg_title: "Instalar %s %s en Debian y Ubuntu (.deb) | %s"
 seo_pkg_desc: "Paquete .deb firmado de %s (%s) para %s. amd64 y arm64; las actualizaciones llegan con apt upgrade."
 status_line: "repositorio en línea · %d paquetes · firmado con GPG"
-home_title: Herramientas de desarrollo recientes para Debian y Ubuntu, con
+home_title: Software libre reciente para Debian y Ubuntu, con
 home_lede: Paquetes .deb firmados para amd64 y arm64. Cada versión se construye desde la versión estable oficial del proyecto, pasa lintian y se instala en un contenedor limpio de cada versión soportada antes de publicarse.
 add_title: Agregar el repositorio
 see_packages: Ver paquetes
@@ -67,6 +67,11 @@ license: licencia
 upstream: upstream
 footer_build: Cada paquete se construye, se revisa con lintian y se instala en un contenedor limpio de cada versión antes de firmarse y publicarse.
 footer_source: Recetas y pipeline de construcción
+# Pedir un paquete y dar una estrella (repositorio de paquetes en GitHub).
+request_text: ¿Falta algún programa?
+request_link: Pídelo abriendo un issue en GitHub
+star_text: Si el repositorio te es útil,
+star_link: dale una estrella en GitHub
 footer_serial: Serial del repositorio
 # Nivel 2 (specs/008-source-builds, research D13).
 source_title: código fuente

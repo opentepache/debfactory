@@ -9,12 +9,12 @@ nav_packages: packages
 nav_key: key
 nav_source: source
 theme_toggle: Switch between light and dark theme
-seo_home_title: "%s: recent developer tools for Debian and Ubuntu"
+seo_home_title: "%s: recent free software for Debian and Ubuntu"
 seo_home_desc: "APT repository with signed .deb packages of %s for Debian and Ubuntu, built from official stable releases and tested on every supported release."
 seo_pkg_title: "Install %s %s on Debian and Ubuntu (.deb) | %s"
 seo_pkg_desc: "Signed .deb of %s (%s) for %s. amd64 and arm64; updates arrive with apt upgrade."
 status_line: "repository online · %d packages · signed with GPG"
-home_title: Recent developer tools for Debian and Ubuntu, with
+home_title: Recent free software for Debian and Ubuntu, with
 home_lede: Signed .deb packages for amd64 and arm64. Every version is built from the project's official stable release, checked with lintian and installed in a clean container of each supported release before it is published.
 add_title: Add the repository
 see_packages: See packages
@@ -67,6 +67,11 @@ license: license
 upstream: upstream
 footer_build: Every package is built, checked with lintian and installed in a clean container of each release before it is signed and published.
 footer_source: Recipes and build pipeline
+# Request a package and star the repository (packages repository on GitHub).
+request_text: Missing an app or tool?
+request_link: Request it by opening a GitHub issue
+star_text: If this repository is useful to you,
+star_link: star it on GitHub
 footer_serial: Repository serial
 # Nivel 2 (specs/008-source-builds, research D13).
 source_title: source code

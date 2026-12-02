@@ -1,8 +1,9 @@
 # Repositorio APT de debfactory
 
-debfactory publica versiones recientes de herramientas de desarrollo que no están al día en
-Debian ni en Ubuntu, empaquetadas como `.deb` firmados para amd64 y arm64. Cada paquete pasó
-lintian y una prueba de instalación real en cada distribución antes de publicarse.
+debfactory publica versiones recientes de software libre (herramientas de línea de órdenes y de
+desarrollo, editores, terminales y otras aplicaciones) que no está al día en Debian ni en Ubuntu,
+empaquetado en `.deb` firmados para amd64 y arm64. Cada paquete pasó lintian y una prueba de
+instalación real en cada distribución antes de publicarse.
 
 | Paquete | Qué es | No disponible en |
 |---|---|---|

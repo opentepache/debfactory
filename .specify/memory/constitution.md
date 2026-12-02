@@ -1,13 +1,13 @@
 # debfactory Constitution
 
-debfactory es una fábrica declarativa que reempaqueta herramientas de desarrollo modernas como
-paquetes `.deb` y las publica en un repositorio APT firmado para Debian y Ubuntu. El repositorio
-se publica bajo el proyecto **OpenTepache** (opentepache.org); debfactory es la herramienta que
-lo construye. La mantiene una
-sola persona en su tiempo libre: **la mantenibilidad manda sobre todo lo demás**. Ante cualquier
-conflicto entre principios, gana la opción que menos carga operativa añade al mantenedor sin
-violar los principios III (seguridad), IV (licencias) y X (límites de la IA), que nunca se
-relajan.
+debfactory es una fábrica declarativa que reempaqueta software libre moderno que Debian y Ubuntu
+no ofrecen al día (herramientas de línea de órdenes y de desarrollo, editores, terminales y otras
+aplicaciones) como paquetes `.deb` y lo publica en un repositorio APT firmado para Debian y
+Ubuntu. El repositorio se publica bajo el proyecto **OpenTepache** (opentepache.org); debfactory
+es la herramienta que lo construye. La mantiene una sola persona en su tiempo libre: **la
+mantenibilidad manda sobre todo lo demás**. Ante cualquier conflicto entre principios, gana la
+opción que menos carga operativa añade al mantenedor sin violar los principios III (seguridad),
+IV (licencias) y X (límites de la IA), que nunca se relajan.
 
 ## Core Principles
 
@@ -235,6 +235,9 @@ reside solo en el pipeline determinista y en el mantenedor.
 - **Proyecto y repositorio**: el repositorio APT se publica como OpenTepache en
   `opentepache.org`. Sus campos `Origin` y `Label` MUST valer `OpenTepache`. debfactory es el
   nombre de la herramienta, no del repositorio.
+- **Software admitido**: cualquier software libre, no solo herramientas de desarrollo, que cumpla
+  los principios (en particular V, no duplicar, y IV, licencias) y publique versiones estables.
+  El tipo de software no relaja ningún criterio de admisión.
 - **Arquitecturas**: `amd64` y `arm64`.
 - **Suites soportadas**: las define la configuración del repositorio de paquetes
   (`config/debfactory.yaml`, bloque `suites`). Agregar, quitar o renombrar una suite o una versión
@@ -305,4 +308,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.13.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02
+**Version**: 1.14.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02
