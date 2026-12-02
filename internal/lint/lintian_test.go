@@ -31,15 +31,43 @@ func TestEvaluateOverrides(t *testing.T) {
 	if len(r.Overrides) != 1 || Tag(r.Overrides[0]) != "statically-linked-binary" {
 		t.Fatalf("parse = %+v", r)
 	}
-	if err := evaluate(cfg, r); err != nil {
+	if err := evaluate(cfg, r, nil); err != nil {
 		t.Errorf("override permitido: %v", err)
 	}
 	r = parse([]byte("O: ghostty source: copyright-not-using-common-license-for-gpl\n"))
-	err = evaluate(cfg, r)
+	err = evaluate(cfg, r, nil)
 	if err == nil || !strings.Contains(err.Error(), "copyright-not-using-common-license-for-gpl") {
 		t.Errorf("override prohibido en el paquete fuente: %v", err)
 	}
 	if Tag("E: tepache-hello: binary-without-manpage usr/bin/x") != "binary-without-manpage" {
 		t.Error("Tag de una línea E:")
+	}
+}
+
+// TestEvaluateFalsePositive (constitución 1.13.0): una etiqueta de
+// lintian.false_positive_tags silenciada pasa solo si el manifiesto la declara
+// como falso positivo para esa misma ruta; sin declaración, en otra ruta o con
+// una etiqueta fuera de la lista, sigue fallando.
+func TestEvaluateFalsePositive(t *testing.T) {
+	cfg, err := config.Load(testutil.ProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := parse([]byte("O: atuin: embedded-library libyaml [usr/bin/atuin]\n"))
+	fp := []FalsePositive{{Tag: "embedded-library", Path: "/usr/bin/atuin"}}
+	if err := evaluate(cfg, r, fp); err != nil {
+		t.Errorf("falso positivo declarado: %v", err)
+	}
+	for name, fps := range map[string][]FalsePositive{
+		"sin declarar": nil,
+		"otra ruta":    {{Tag: "embedded-library", Path: "/usr/bin/otro"}},
+	} {
+		if err := evaluate(cfg, r, fps); err == nil {
+			t.Errorf("%s: se esperaba error", name)
+		}
+	}
+	r = parse([]byte("O: x: setuid-binary [usr/bin/x]\n"))
+	if err := evaluate(cfg, r, []FalsePositive{{Tag: "setuid-binary", Path: "/usr/bin/x"}}); err == nil {
+		t.Error("una etiqueta fuera de false_positive_tags no admite la excepción")
 	}
 }

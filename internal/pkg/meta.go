@@ -150,6 +150,13 @@ func OverrideLines(m *manifest.Manifest) []string {
 		}
 		out = append(out, line)
 	}
+	for _, fp := range m.LintianFalsePositives {
+		line := fp.Tag
+		if fp.Context != "" {
+			line += " " + fp.Context
+		}
+		out = append(out, line+" ["+strings.TrimPrefix(fp.Path, "/")+"]")
+	}
 	return out
 }
 
@@ -163,6 +170,10 @@ func LintianOverrides(m *manifest.Manifest) []byte {
 	var b strings.Builder
 	for i, o := range m.LintianOverrides {
 		fmt.Fprintf(&b, "# %s\n%s: %s\n", strings.TrimSpace(o.Reason), m.Name, lines[i])
+	}
+	for i, fp := range m.LintianFalsePositives {
+		fmt.Fprintf(&b, "# Falso positivo verificado: %s\n# Evidencia: %s\n%s: %s\n", strings.TrimSpace(fp.Reason),
+			strings.TrimSpace(fp.Evidence), m.Name, lines[len(m.LintianOverrides)+i])
 	}
 	return []byte(b.String())
 }

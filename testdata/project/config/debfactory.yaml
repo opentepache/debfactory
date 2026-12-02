@@ -24,6 +24,8 @@ lintian:
     - "^setuid-binary$"
     - "^setgid-binary$"
     - "^non-standard-executable-perm$"
+  false_positive_tags:       # constitución VII (1.13.0): solo como falso positivo verificado, con evidencia
+    - embedded-library
 
 elf_dependencies:          # NEEDED -> paquete; {glibc} se reemplaza por la GLIBC_x.y máxima
   libc.so.6:       "libc6 (>= {glibc})"

@@ -203,3 +203,23 @@ func mustWrite(t *testing.T, path, data string) {
 		t.Fatal(err)
 	}
 }
+
+// TestFalsePositiveTags (constitución 1.13.0): la lista de etiquetas que
+// admiten la excepción de falso positivo no puede tener etiquetas de licencia
+// ni de copyright.
+func TestFalsePositiveTags(t *testing.T) {
+	c, err := Load(testutil.ProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Lintian.FalsePositiveAllowed("embedded-library") || c.Lintian.FalsePositiveAllowed("setuid-binary") {
+		t.Errorf("false_positive_tags = %v", c.Lintian.FalsePositiveTags)
+	}
+	for _, bad := range []string{"copyright-without-copyright-notice", "license-problem-gfdl-invariants", "dep5-copyright-license-name-not-unique",
+		"missing-license-paragraph-in-dep5-copyright", "no-copyright-file", "Mayúsculas"} {
+		c.Lintian.FalsePositiveTags = []string{bad}
+		if err := c.validate(); err == nil {
+			t.Errorf("%s: se esperaba error", bad)
+		}
+	}
+}

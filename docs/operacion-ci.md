@@ -645,3 +645,34 @@ tardaba unos 38:
   arm64 nativo, ya la cubre GitHub.
 - Todos los escenarios E2E de antes siguen. Lo que se redujo es la amplitud: suites ×
   arquitecturas y paquetes reales.
+
+### Falsos positivos verificados de lintian (constitución 1.13.0)
+
+Las etiquetas de seguridad, licencia y copyright siguen sin poder silenciarse con
+`lintian_overrides`. La única excepción es un **falso positivo verificado** de una etiqueta de
+seguridad que esté en `lintian.false_positive_tags` de `config/debfactory.yaml` (hoy solo
+`embedded-library`). Las etiquetas de licencia o copyright nunca entran en esa lista: la
+configuración lo rechaza.
+
+El manifiesto lo declara así:
+
+```yaml
+lintian_false_positives:
+  - tag: embedded-library
+    path: /usr/bin/atuin
+    context: libyaml          # lo que lintian imprime entre la etiqueta y la ruta
+    reason: lintian matches the libyaml error messages, but atuin has no copy of the C libyaml.
+    evidence: Cargo.lock of v18.25.1 parses YAML with yaml-rust2 (pure Rust) and has no libyaml crate.
+```
+
+- La validación exige que la etiqueta esté en `lintian.false_positive_tags`; la ruta es la del
+  archivo instalado y la evidencia tiene que poder comprobarse, por ejemplo con el lockfile de
+  dependencias de upstream en el tag.
+- La herramienta escribe el override en el paquete, con el motivo y la evidencia como comentario.
+  El chequeo de overrides prohibidos (`--show-overrides`) lo acepta solo para esa etiqueta y esa
+  ruta, en `build`, en `level2 build` y en `accept`. En nivel 2 el override va además en
+  `debian/`, y el manifiesto tiene que declararlo igual.
+- Se revisa en la PR como cualquier cambio de manifiesto. Un hallazgo real (una copia embebida de
+  verdad) no se silencia: ante la duda, el paquete no se publica.
+- `debfactory lint` suelto (sin manifiesto) no conoce los falsos positivos, así que sobre un
+  paquete que los declara falla igual que antes.

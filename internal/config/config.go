@@ -75,11 +75,25 @@ type Lintian struct {
 	Image                 string   `yaml:"image"`
 	FailOn                string   `yaml:"fail_on"`
 	NeverOverridePatterns []string `yaml:"never_override_patterns"`
+	// FalsePositiveTags son las etiquetas de seguridad que un manifiesto MAY
+	// silenciar como falso positivo verificado, con ruta, motivo y evidencia
+	// (constitución 1.13.0, principio VII). Nunca de licencia ni copyright.
+	FalsePositiveTags []string `yaml:"false_positive_tags"`
 	// Timeout de una ejecución de lintian; 0 = 30 minutos. Al superarlo,
 	// falla cerrado (specs/009: un XML malicioso del fuente lo colgaba).
 	Timeout Duration `yaml:"timeout"`
 
 	neverOverride []*regexp.Regexp
+}
+
+// licenseTag reconoce las etiquetas de licencia o copyright, que nunca admiten
+// la excepción de falso positivo (constitución VII).
+var licenseTag = regexp.MustCompile(`^(copyright|license|dep5|missing-license|no-copyright)`)
+
+// FalsePositiveAllowed indica si la etiqueta admite la excepción de falso
+// positivo verificado (lintian.false_positive_tags).
+func (l *Lintian) FalsePositiveAllowed(tag string) bool {
+	return slices.Contains(l.FalsePositiveTags, tag)
 }
 
 // TimeoutOrDefault devuelve lintian.timeout o 30 minutos.
@@ -620,6 +634,14 @@ func (c *Config) validate() error {
 	}
 	if !slices.Contains([]string{"error", "warning", "info", "pedantic"}, c.Lintian.FailOn) {
 		return fmt.Errorf("lintian.fail_on: %q no es error, warning, info ni pedantic", c.Lintian.FailOn)
+	}
+	for i, tag := range c.Lintian.FalsePositiveTags {
+		switch {
+		case !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(tag):
+			return fmt.Errorf("lintian.false_positive_tags[%d]: %q no es una etiqueta de lintian", i, tag)
+		case licenseTag.MatchString(tag):
+			return fmt.Errorf("lintian.false_positive_tags[%d]: %q es de licencia o copyright: nunca admite la excepción (constitución VII)", i, tag)
+		}
 	}
 	c.Lintian.neverOverride = nil
 	for i, p := range c.Lintian.NeverOverridePatterns {

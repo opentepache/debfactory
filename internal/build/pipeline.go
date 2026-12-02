@@ -173,7 +173,7 @@ func (e *Env) buildArch(ctx context.Context, m *manifest.Manifest, lk *lock.File
 			return fail(report.Package, fmt.Errorf("no reproducible: dos construcciones dan %s y %s", first.sha, second.sha))
 		}
 	}
-	lres, err := e.Lint(ctx, e.Cfg, first.deb)
+	lres, err := e.Lint(lintCtx(ctx, m), e.Cfg, first.deb)
 	if err != nil {
 		return fail(report.Lintian, err)
 	}

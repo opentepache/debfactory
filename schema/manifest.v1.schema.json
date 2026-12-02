@@ -510,6 +510,43 @@
         }
       }
     },
+    "lintian_false_positives": {
+      "description": "Falsos positivos verificados de etiquetas de seguridad que no admiten override (constitución VII, 1.13.0). La etiqueta MUST estar en lintian.false_positive_tags de la configuración.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tag",
+          "path",
+          "reason",
+          "evidence"
+        ],
+        "properties": {
+          "tag": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "path": {
+            "$ref": "#/$defs/absPath"
+          },
+          "context": {
+            "description": "Texto que lintian imprime entre la etiqueta y la ruta (p. ej. 'libyaml' en embedded-library).",
+            "type": "string",
+            "pattern": "^[^\\[\\]\\n]+$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10
+          },
+          "evidence": {
+            "description": "Evidencia verificable de que el hallazgo no es real (p. ej. la dependencia que contiene los textos que lintian reconoce).",
+            "type": "string",
+            "minLength": 20
+          }
+        }
+      }
+    },
     "lintian_overrides": {
       "type": "array",
       "items": {
