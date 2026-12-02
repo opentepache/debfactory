@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Implementada (2026-12-01; PR opentepache/debfactory#1 y opentepache/packages#26)
 
 **Input**: User description: "Fase 010: pipeline incremental y más rápido. (1) Ampliación
 incremental del nivel 2 … (2) Reconstrucción selectiva al cambiar debfactory.version … (3) Lintian
