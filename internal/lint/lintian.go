@@ -53,6 +53,24 @@ type Result struct {
 // Run pasa lintian a un .deb, sin red y con el .deb en solo lectura. Los
 // overrides declarados ya van dentro del paquete; falla si lintian sale con
 // error según config.lintian.fail_on.
+// FalsePositive es un falso positivo verificado declarado en el manifiesto
+// (etiqueta y ruta del archivo; constitución VII).
+type FalsePositive struct{ Tag, Path string }
+
+type fpKey struct{}
+
+// WithFalsePositives lleva en ctx los falsos positivos verificados del paquete
+// que se pasa a lintian: evaluate acepta silenciar esas etiquetas (de
+// lintian.false_positive_tags) solo en esas rutas.
+func WithFalsePositives(ctx context.Context, fps []FalsePositive) context.Context {
+	return context.WithValue(ctx, fpKey{}, fps)
+}
+
+func falsePositives(ctx context.Context) []FalsePositive {
+	fps, _ := ctx.Value(fpKey{}).([]FalsePositive)
+	return fps
+}
+
 func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 	if err := container.EnsureImage(ctx, Image, dockerfile(cfg.Lintian.Image), "", imageMaxAge); err != nil {
 		return nil, report.Newf(report.Lintian, "no se pudo preparar la imagen de lintian: %v", err)
@@ -81,7 +99,7 @@ func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 			limit, filepath.Base(abs))
 	}
 	r := parse(res.Stdout)
-	if err := evaluate(cfg, r); err != nil {
+	if err := evaluate(cfg, r, falsePositives(ctx)); err != nil {
 		return r, err
 	}
 	if res.ExitCode == 0 {
@@ -128,13 +146,17 @@ func Tag(line string) string {
 
 // evaluate aplica la política de overrides (constitución VII, FR-015): una
 // etiqueta de seguridad, licencia o copyright silenciada por un override, en
-// un .deb o en un paquete fuente, sigue fallando (el override se ignora).
-func evaluate(cfg *config.Config, r *Result) error {
+// un .deb o en un paquete fuente, sigue fallando (el override se ignora),
+// salvo un falso positivo verificado: etiqueta de lintian.false_positive_tags
+// declarada en el manifiesto para esa misma ruta (constitución 1.13.0).
+func evaluate(cfg *config.Config, r *Result, fps []FalsePositive) error {
 	var bad []string
 	for _, l := range r.Overrides {
-		if t := Tag(l); t != "" && !cfg.Lintian.Overridable(t) {
-			bad = append(bad, l)
+		t := Tag(l)
+		if t == "" || cfg.Lintian.Overridable(t) || verifiedFalsePositive(cfg, l, t, fps) {
+			continue
 		}
+		bad = append(bad, l)
 	}
 	if len(bad) == 0 {
 		return nil
@@ -142,4 +164,19 @@ func evaluate(cfg *config.Config, r *Result) error {
 	return &report.Error{Stage: report.Lintian,
 		Cause:  "override de una etiqueta que no se puede silenciar (seguridad, licencia o copyright): se ignora y falla",
 		Detail: bad}
+}
+
+// verifiedFalsePositive indica que la línea O: es un falso positivo declarado:
+// la etiqueta admite la excepción y coincide con una entrada del manifiesto
+// para la misma ruta ("[usr/bin/x]" en la salida de lintian).
+func verifiedFalsePositive(cfg *config.Config, line, tag string, fps []FalsePositive) bool {
+	if !cfg.Lintian.FalsePositiveAllowed(tag) {
+		return false
+	}
+	for _, fp := range fps {
+		if fp.Tag == tag && strings.Contains(line, "["+strings.TrimPrefix(fp.Path, "/")+"]") {
+			return true
+		}
+	}
+	return false
 }

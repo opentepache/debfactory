@@ -433,6 +433,12 @@ func (c *checker) overrides() {
 			c.add(fmt.Sprintf("lintian_overrides[%d].tag", i), "%q no se puede silenciar", o.Tag)
 		}
 	}
+	for i, fp := range c.m.LintianFalsePositives {
+		if !c.cfg.Lintian.FalsePositiveAllowed(fp.Tag) {
+			c.add(fmt.Sprintf("lintian_false_positives[%d].tag", i),
+				"%q no admite la excepción de falso positivo (lintian.false_positive_tags)", fp.Tag)
+		}
+	}
 }
 
 // destinations exige destinos literales únicos; los que salen de globs se

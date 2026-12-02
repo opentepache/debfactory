@@ -122,7 +122,7 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 		lintWG.Add(1)
 		go func() {
 			defer lintWG.Done()
-			if _, err := e.Lint(ctx, e.Cfg, filepath.Join(src.Dir, src.DSC)); err != nil {
+			if _, err := e.Lint(lintCtx(ctx, m), e.Cfg, filepath.Join(src.Dir, src.DSC)); err != nil {
 				lintErrs[i] = report.Wrap(err, report.Lintian, m.Name, m.Version, s.Name)
 				cancelBuilds()
 			}
@@ -297,7 +297,7 @@ func (e *Env) compileTwice(ctx context.Context, m *manifest.Manifest, spec srcbu
 			Cause:  "no reproducible: las dos compilaciones del mismo .dsc dan .deb distintos",
 			Detail: []string{"primera: " + shas[0], "segunda: " + shas[1]}}
 	}
-	if _, err := e.Lint(ctx, e.Cfg, first.Deb); err != nil {
+	if _, err := e.Lint(lintCtx(ctx, m), e.Cfg, first.Deb); err != nil {
 		return nil, report.Wrap(err, report.Lintian, m.Name, m.Version, where)
 	}
 	bi, err := fetch.SHA256File(first.Buildinfo)

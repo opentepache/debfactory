@@ -151,7 +151,7 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 		if err != nil {
 			return report.Wrap(err, report.Source, m.Name, m.Version, s.Name)
 		}
-		if _, err := e.Lint(ctx, e.Cfg, filepath.Join(src.Dir, src.DSC)); err != nil {
+		if _, err := e.Lint(lintCtx(ctx, m), e.Cfg, filepath.Join(src.Dir, src.DSC)); err != nil {
 			return report.Wrap(err, report.Lintian, m.Name, m.Version, s.Name)
 		}
 		dst := filepath.Join(out, s.Name)
@@ -253,7 +253,7 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 	}
 	// Lintian del .deb en el mismo job (FR-013): un error hace fallar el job
 	// y no deja build.json.
-	lres, err := e.Lint(ctx, e.Cfg, bin.Deb)
+	lres, err := e.Lint(lintCtx(ctx, m), e.Cfg, bin.Deb)
 	if err != nil {
 		return report.Wrap(err, report.Lintian, m.Name, m.Version, where)
 	}

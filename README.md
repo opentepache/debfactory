@@ -51,7 +51,9 @@ Orden: `debfactory build <pkg> [--arch A] [--check-reproducible]` o `debfactory 
 
 **lintian**. Corre en un contenedor `debian:trixie` sin red; un error no cubierto por un override
 declarado en el manifiesto hace fallar el build. Los overrides de seguridad, licencia o copyright
-están prohibidos por la configuración.
+están prohibidos por la configuración; la única salida para una etiqueta de seguridad es declarar
+un falso positivo verificado (`lintian_false_positives`, solo para las etiquetas de
+`lintian.false_positive_tags`, con ruta, motivo y evidencia; constitución 1.13.0).
 Orden: `debfactory lint <deb…>` (el build ya lo ejecuta).
 
 **Pruebas de instalación**. Para cada suite no excluida y la arquitectura del `.deb` (arm64 por

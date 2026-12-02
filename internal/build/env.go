@@ -93,3 +93,19 @@ func downloadErr(err error, m *manifest.Manifest, arch, origin string) error {
 	}
 	return report.Wrap(err, report.Fetch, m.Name, m.Version, arch)
 }
+
+// lintCtx lleva a lintian los falsos positivos verificados del manifiesto
+// (constitución VII, 1.13.0).
+func lintCtx(ctx context.Context, m *manifest.Manifest) context.Context {
+	return lint.WithFalsePositives(ctx, FalsePositives(m))
+}
+
+// FalsePositives son los falsos positivos verificados del manifiesto, para
+// lint.WithFalsePositives.
+func FalsePositives(m *manifest.Manifest) []lint.FalsePositive {
+	var out []lint.FalsePositive
+	for _, fp := range m.LintianFalsePositives {
+		out = append(out, lint.FalsePositive{Tag: fp.Tag, Path: fp.Path})
+	}
+	return out
+}

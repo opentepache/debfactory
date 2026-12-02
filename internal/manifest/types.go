@@ -45,8 +45,11 @@ type Manifest struct {
 	Exclude           Exclude            `yaml:"exclude"`
 	Test              Test               `yaml:"test"`
 	LintianOverrides  []LintianOverride  `yaml:"lintian_overrides"`
-	Watch             Watch              `yaml:"watch"`
-	I18n              I18n               `yaml:"i18n"`
+	// LintianFalsePositives son falsos positivos verificados de etiquetas de
+	// seguridad que no admiten override (constitución 1.13.0, principio VII).
+	LintianFalsePositives []LintianFalsePositive `yaml:"lintian_false_positives"`
+	Watch                 Watch                  `yaml:"watch"`
+	I18n                  I18n                   `yaml:"i18n"`
 
 	// File es la ruta del manifiesto relativa a la raíz (packages/<name>.yaml).
 	File string `yaml:"-"`
@@ -309,6 +312,19 @@ type LintianOverride struct {
 	Tag    string `yaml:"tag"`
 	Path   string `yaml:"path"`
 	Reason string `yaml:"reason"`
+}
+
+// LintianFalsePositive es un falso positivo verificado: la etiqueta, la ruta
+// exacta del archivo, el motivo y la evidencia verificable de que el hallazgo
+// no es real (constitución VII).
+type LintianFalsePositive struct {
+	Tag  string `yaml:"tag"`
+	Path string `yaml:"path"`
+	// Context es el texto que lintian imprime entre la etiqueta y la ruta
+	// (p. ej. "libyaml" en embedded-library); el override lo necesita.
+	Context  string `yaml:"context"`
+	Reason   string `yaml:"reason"`
+	Evidence string `yaml:"evidence"`
 }
 
 // ExtraHosts son los orígenes fuera de GitHub que declara el manifiesto: el

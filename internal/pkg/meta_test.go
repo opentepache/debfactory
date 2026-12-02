@@ -139,3 +139,22 @@ func TestCopyrightCompound(t *testing.T) {
 		t.Error("el texto completo de Apache sigue en el copyright")
 	}
 }
+
+// TestLintianOverridesFalsePositive: el archivo de overrides del paquete lleva
+// el falso positivo verificado con su motivo y su evidencia.
+func TestLintianOverridesFalsePositive(t *testing.T) {
+	m := &manifest.Manifest{Name: "atuin",
+		LintianOverrides: []manifest.LintianOverride{{Tag: "statically-linked-binary", Reason: "static musl build"}},
+		LintianFalsePositives: []manifest.LintianFalsePositive{{Tag: "embedded-library", Path: "/usr/bin/atuin", Context: "libyaml",
+			Reason: "yaml-rust2 copies the libyaml error messages", Evidence: "Cargo.lock has yaml-rust2 and no libyaml"}}}
+	got := string(LintianOverrides(m))
+	want := "# static musl build\natuin: statically-linked-binary\n" +
+		"# Falso positivo verificado: yaml-rust2 copies the libyaml error messages\n# Evidencia: Cargo.lock has yaml-rust2 and no libyaml\n" +
+		"atuin: embedded-library libyaml [usr/bin/atuin]\n"
+	if got != want {
+		t.Errorf("overrides =\n%s\nse esperaba\n%s", got, want)
+	}
+	if lines := OverrideLines(m); len(lines) != 2 || lines[1] != "embedded-library libyaml [usr/bin/atuin]" {
+		t.Errorf("OverrideLines = %v", lines)
+	}
+}

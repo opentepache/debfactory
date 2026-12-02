@@ -144,6 +144,15 @@ la confianza de APT.
   (p. ej. `statically-linked-binary` en binarios upstream estáticos). Las etiquetas de
   seguridad, licencia o copyright MUST NOT silenciarse; su lista se mantiene versionada en la
   configuración compartida.
+- **Falsos positivos verificados**: una etiqueta de seguridad incluida en la lista de etiquetas
+  que admiten esta excepción (versionada en la configuración compartida, aparte de la anterior)
+  MAY silenciarse solo si el hallazgo es un falso positivo verificado. El manifiesto MUST
+  declararlo por etiqueta y ruta exacta del archivo, con el motivo y la evidencia verificable de
+  que el hallazgo no es real (p. ej. la dependencia que contiene los textos que lintian reconoce
+  y que no incluye la biblioteca señalada), y se revisa en el PR como cualquier cambio de
+  manifiesto. Las etiquetas de licencia o copyright MUST NOT entrar en esa lista. Un hallazgo
+  real (p. ej. una copia embebida de una biblioteca) MUST NOT silenciarse; ante la duda, no se
+  publica.
 - Todo paquete MUST pasar una prueba de instalación real en un contenedor limpio de cada suite
   soportada no excluida y de cada arquitectura soportada no excluida antes de publicarse.
 - Si la prueba falla en cualquier suite o arquitectura no excluida, el paquete MUST NOT
@@ -157,7 +166,9 @@ la confianza de APT.
   el mantenedor ni en GitHub.
 
 *Rationale*: un repositorio parcialmente roto es peor que una actualización retrasada, y la
-confianza en un repositorio de terceros solo es legítima si cualquiera puede comprobarlo.
+confianza en un repositorio de terceros solo es legítima si cualquiera puede comprobarlo. Un
+falso positivo verificado no protege a nadie: bloquearlo solo deja fuera software legítimo
+(p. ej. una reimplementación en Rust puro que copia los mensajes de una biblioteca de C).
 
 ### VIII. Automatización sin humanos en el camino feliz
 
@@ -294,4 +305,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.12.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-11-27
+**Version**: 1.13.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02

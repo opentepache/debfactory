@@ -14,6 +14,7 @@ import (
 	"debfactory/internal/config"
 	"debfactory/internal/fetch"
 	"debfactory/internal/installtest"
+	"debfactory/internal/lint"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
 	"debfactory/internal/pkg"
@@ -467,7 +468,7 @@ func (x *accepter) level2(ctx context.Context) {
 		}
 		origDone = true
 		// FR-014: lintian del paquete fuente en la PC, además del de GitHub.
-		if _, err := x.r.Build().Lint(ctx, x.r.Cfg, dsc); err != nil {
+		if _, err := x.r.Build().Lint(lint.WithFalsePositives(ctx, build.FalsePositives(m)), x.r.Cfg, dsc); err != nil {
 			x.errs = append(x.errs, asReport(err, m, s.Name))
 			continue
 		}
@@ -514,7 +515,7 @@ func (x *accepter) level2(ctx context.Context) {
 				continue
 			}
 			b := x.r.Build()
-			if _, err := b.Lint(ctx, x.r.Cfg, debs[0]); err != nil {
+			if _, err := b.Lint(lint.WithFalsePositives(ctx, build.FalsePositives(m)), x.r.Cfg, debs[0]); err != nil {
 				x.errs = append(x.errs, asReport(err, m, where))
 				continue
 			}
