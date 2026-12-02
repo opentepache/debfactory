@@ -1,8 +1,9 @@
 # debfactory
 
-Fábrica declarativa que reempaqueta herramientas de desarrollo modernas como paquetes `.deb`
-para Debian y Ubuntu (amd64 y arm64). Cada herramienta es un archivo de datos; no hay código por
-paquete. Las reglas del proyecto están en la [constitución](.specify/memory/constitution.md) y
+Fábrica declarativa que reempaqueta software libre moderno que Debian y Ubuntu no ofrecen al día
+(herramientas de línea de órdenes y de desarrollo, editores, terminales y otras aplicaciones) como
+paquetes `.deb` para Debian y Ubuntu (amd64 y arm64). Cada paquete es un archivo de datos; no hay
+código por paquete. Las reglas del proyecto están en la [constitución](.specify/memory/constitution.md) y
 el diseño de esta fase en [specs/001-manifest-deb-builder/](specs/001-manifest-deb-builder/).
 
 **Dos repositorios** ([specs/004-split-repos](specs/004-split-repos/spec.md)). Este,

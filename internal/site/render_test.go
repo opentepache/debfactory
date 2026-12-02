@@ -16,7 +16,7 @@ func TestHomePage(t *testing.T) {
 	home := read(t, out, "index.html")
 	for _, want := range []string{
 		`<html lang="en">`,
-		"<title>OpenTepache: recent developer tools for Debian and Ubuntu</title>",
+		"<title>OpenTepache: recent free software for Debian and Ubuntu</title>",
 		"7267 1CD2 2168 4BF7 FDCD  FB39 65B2 7897 5D4F E04B",
 		`data-debfactory-step="add"`, `data-debfactory-step="add-debian"`, `data-debfactory-step="add-ubuntu"`,
 		`data-debfactory-step="verify-key"`, `data-debfactory-step="remove"`,
@@ -285,5 +285,27 @@ func TestI18nKeys(t *testing.T) {
 	}
 	if verbs("a %s b %d %%") != "sd%" {
 		t.Errorf("verbs = %q", verbs("a %s b %d %%"))
+	}
+}
+
+// TestRequestAndStar: la portada y el pie de cada página invitan a pedir un
+// paquete (issue con la plantilla solicitar-paquete) y a dar una estrella al
+// repositorio de paquetes, en los dos idiomas.
+func TestRequestAndStar(t *testing.T) {
+	m := newFixture(t).load(t)
+	out := build(t, m)
+	issue := `href="` + m.Source + `/issues/new?template=solicitar-paquete.yml"`
+	for page, want := range map[string][]string{
+		"index.html":                 {issue, "Request it by opening a GitHub issue", `href="` + m.Source + `">star it on GitHub`},
+		"es/index.html":              {issue, "Pídelo abriendo un issue en GitHub", "dale una estrella en GitHub"},
+		"packages/bob/index.html":    {issue, "star it on GitHub"},
+		"es/packages/bob/index.html": {issue, "dale una estrella en GitHub"},
+	} {
+		got := read(t, out, page)
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: falta %q", page, w)
+			}
+		}
 	}
 }
