@@ -21,8 +21,10 @@ type File struct {
 
 // Install resuelve install[] del manifiesto contra el artefacto extraído en
 // root. src admite plantillas y globs (*, ?, [...]); dst terminado en "/"
-// conserva el nombre de origen y si no es la ruta completa (renombra). El modo
-// es el declarado o, si no, 0755 si el origen es ejecutable y 0644 si no.
+// conserva el nombre de origen y si no es la ruta completa (renombra). Un src
+// terminado en "/" es un directorio: se instalan todos sus archivos con su
+// estructura bajo dst. El modo es el declarado o, si no, 0755 si el origen es
+// ejecutable y 0644 si no.
 func Install(m *manifest.Manifest, arch, root string) ([]File, error) {
 	vars, err := m.SrcVars(arch)
 	if err != nil {
@@ -34,6 +36,21 @@ func Install(m *manifest.Manifest, arch, root string) ([]File, error) {
 		src, err := manifest.Render(it.Src, vars)
 		if err != nil {
 			return nil, assembleErr("%s.src: %v", field, err)
+		}
+		if manifest.IsDirSrc(src) {
+			files, err := dirFiles(root, src)
+			if err != nil {
+				return nil, assembleErr("%s.src: %v", field, err)
+			}
+			for _, rel := range files {
+				full, _ := within(root, src+rel)
+				fi, err := os.Lstat(full)
+				if err != nil {
+					return nil, assembleErr("%s.src: %v", field, err)
+				}
+				out = append(out, File{Dst: it.Dst + rel, Src: full, Mode: modeFor(fi.Mode())})
+			}
+			continue
 		}
 		matches := []string{src}
 		glob := manifest.IsGlob(src)
@@ -72,6 +89,45 @@ func Install(m *manifest.Manifest, arch, root string) ([]File, error) {
 			out = append(out, File{Dst: manifest.InstallDst(it.Dst, rel), Src: full, Mode: mode})
 		}
 	}
+	return out, nil
+}
+
+// dirFiles devuelve las rutas, relativas a dir, de todos los archivos de un
+// directorio del artefacto, en orden. Falla si el directorio no existe, está
+// vacío o contiene algo que no es un archivo regular ni un directorio (un
+// enlace simbólico podría apuntar fuera del paquete).
+func dirFiles(root, dir string) ([]string, error) {
+	full, err := within(root, strings.TrimSuffix(dir, "/"))
+	if err != nil {
+		return nil, err
+	}
+	fi, err := os.Stat(full)
+	if err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("no existe el directorio %q en el artefacto", dir)
+	}
+	var out []string
+	err = filepath.WalkDir(full, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		switch {
+		case d.IsDir():
+			return nil
+		case !d.Type().IsRegular():
+			rel, _ := filepath.Rel(root, p)
+			return fmt.Errorf("%q no es un archivo regular", filepath.ToSlash(rel))
+		}
+		rel, _ := filepath.Rel(full, p)
+		out = append(out, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("el directorio %q no tiene archivos", dir)
+	}
+	sort.Strings(out)
 	return out, nil
 }
 

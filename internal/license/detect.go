@@ -1,10 +1,31 @@
 package license
 
 import (
+	_ "embed"
 	"slices"
+	"sync"
 
 	"github.com/google/licensecheck"
 )
+
+// vimLRE es el texto de la licencia Vim de SPDX (license-list-data,
+// text/Vim.txt) como patrón de licensecheck, que no la trae. La frase del
+// mantenedor es un comodín: el texto actual de Vim la cambió por "The current
+// maintainers are listed here: …" (p. ej. en el LICENSE.txt de neovim).
+//
+//go:embed vim.lre
+var vimLRE string
+
+// extra son las licencias que se reconocen además de las de licensecheck.
+var extra = []licensecheck.License{{ID: "Vim", Type: licensecheck.Notice, LRE: vimLRE, URL: "https://spdx.org/licenses/Vim.html"}}
+
+var scanner = sync.OnceValue(func() *licensecheck.Scanner {
+	s, err := licensecheck.NewScanner(append(licensecheck.BuiltinLicenses(), extra...))
+	if err != nil {
+		panic("licencias de debfactory: " + err.Error())
+	}
+	return s
+})
 
 // Detection es el resultado de identificar un texto de licencia.
 type Detection struct {
@@ -12,9 +33,10 @@ type Detection struct {
 	Coverage float64  // porcentaje del texto cubierto por licencias conocidas
 }
 
-// Detect identifica el texto con google/licensecheck, localmente.
+// Detect identifica el texto con google/licensecheck, localmente, con sus
+// licencias más las de extra.
 func Detect(text []byte) Detection {
-	cov := licensecheck.Scan(text)
+	cov := scanner().Scan(text)
 	d := Detection{Coverage: cov.Percent}
 	for _, m := range cov.Match {
 		if m.IsURL {
@@ -25,4 +47,22 @@ func Detect(text []byte) Detection {
 		}
 	}
 	return d
+}
+
+// Span es una licencia identificada y su posición (bytes) en el texto.
+type Span struct {
+	ID         string
+	Start, End int
+}
+
+// Spans devuelve las licencias identificadas en el texto con su posición, en
+// orden de aparición (sin las que solo son una URL).
+func Spans(text []byte) []Span {
+	var out []Span
+	for _, m := range scanner().Scan(text).Match {
+		if !m.IsURL {
+			out = append(out, Span{ID: m.ID, Start: m.Start, End: m.End})
+		}
+	}
+	return out
 }

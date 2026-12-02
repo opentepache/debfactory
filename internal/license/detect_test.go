@@ -31,3 +31,16 @@ func TestDetectRealTexts(t *testing.T) {
 		}
 	}
 }
+
+// TestDetectVim: el LICENSE.txt de neovim (Apache-2.0 más la parte de Vim, con
+// el texto actual de la licencia Vim) se identifica con cobertura suficiente.
+func TestDetectVim(t *testing.T) {
+	text, err := os.ReadFile("../../testdata/licenses/neovim-v0.12.7-LICENSE.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Detect(text)
+	if !slices.Equal(d.IDs, []string{"Apache-2.0", "Vim"}) || d.Coverage < MinCoverage {
+		t.Errorf("neovim: %v", d)
+	}
+}

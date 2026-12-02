@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"debfactory/internal/assemble"
+	"debfactory/internal/license"
 	"debfactory/internal/manifest"
 )
 
@@ -30,6 +31,44 @@ var commonLicenses = map[string]struct{ file, name string }{
 	"MPL-2.0":           {"MPL-2.0", "Mozilla Public License, version 2.0"},
 }
 
+// detectedCommon son los identificadores que da el detector (licensecheck)
+// para las licencias de /usr/share/common-licenses, con la línea con que
+// empieza su texto (la coincidencia puede incluir el preámbulo de upstream).
+var detectedCommon = map[string]struct{ file, name, header string }{
+	"Apache-2.0": {"Apache-2.0", "Apache License, Version 2.0", "Apache License"},
+	"GPL-2.0":    {"GPL-2", "GNU General Public License version 2", "GNU GENERAL PUBLIC LICENSE"},
+	"GPL-3.0":    {"GPL-3", "GNU General Public License version 3", "GNU GENERAL PUBLIC LICENSE"},
+	"LGPL-2.1":   {"LGPL-2.1", "GNU Lesser General Public License version 2.1", "GNU LESSER GENERAL PUBLIC LICENSE"},
+	"LGPL-3.0":   {"LGPL-3", "GNU Lesser General Public License version 3", "GNU LESSER GENERAL PUBLIC LICENSE"},
+	"MPL-2.0":    {"MPL-2.0", "Mozilla Public License, version 2.0", "Mozilla Public License"},
+}
+
+// referCommon cambia en el texto de una licencia compuesta (p. ej. "Apache-2.0
+// AND Vim") el texto completo de cada licencia de /usr/share/common-licenses
+// por la referencia de Debian, y conserva lo demás: el preámbulo de upstream y
+// las otras licencias, completas (política de Debian §12.5; lintian da
+// copyright-not-using-common-license-*, que no se puede silenciar).
+func referCommon(text string) string {
+	spans := license.Spans([]byte(text))
+	for i := len(spans) - 1; i >= 0; i-- {
+		sp := spans[i]
+		c, ok := detectedCommon[sp.ID]
+		if !ok {
+			continue
+		}
+		start := sp.Start
+		if h := strings.Index(text[start:sp.End], c.header); h >= 0 {
+			start += h
+			if nl := strings.LastIndexByte(text[:start], '\n'); nl >= 0 {
+				start = nl + 1
+			}
+		}
+		ref := fmt.Sprintf("On Debian systems, the complete text of the %s\ncan be found in \"/usr/share/common-licenses/%s\".\n", c.name, c.file)
+		text = text[:start] + ref + text[sp.End:]
+	}
+	return text
+}
+
 // Copyright genera /usr/share/doc/<name>/copyright en formato DEP-5. Las
 // licencias de commonLicenses remiten a /usr/share/common-licenses; las demás
 // (MIT, BSD, ISC…) llevan el texto completo de la versión exacta.
@@ -46,7 +85,11 @@ func Copyright(m *manifest.Manifest, text []byte) []byte {
 			c.name, c.file)
 		return []byte(b.String())
 	}
-	lines := strings.Split(strings.ReplaceAll(string(text), "\r\n", "\n"), "\n")
+	body := strings.ReplaceAll(string(text), "\r\n", "\n")
+	if strings.Contains(m.License.SPDX, " ") { // expresión compuesta (AND, OR)
+		body = referCommon(body)
+	}
+	lines := strings.Split(body, "\n")
 	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
 		lines = lines[1:]
 	}
