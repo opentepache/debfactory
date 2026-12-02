@@ -135,7 +135,7 @@ Las órdenes y sus códigos de salida están en
 1. Copiar [example.yaml](specs/001-manifest-deb-builder/contracts/examples/example.yaml) a
    `packages/<nombre>.yaml` y ajustarlo. Antes, comprobar que la herramienta no está al día en
    Debian estable, que su autor no tiene repositorio APT y que ningún repositorio APT comunitario
-   gratuito ofrece la versión actual (constitución V).
+   gratuito y con condiciones confiables ofrece la versión actual (constitución V).
 2. `just lock <nombre> && just build <nombre> && just test <nombre>`.
 
 Para una versión nueva: cambiar `version`, volver `revision` a `1` y repetir el paso 2.
