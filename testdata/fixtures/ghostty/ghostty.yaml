@@ -15,7 +15,7 @@ upstream: ghostty-org/ghostty
 license:
   spdx: MIT
   file: {repo: LICENSE}
-value: Not in Debian or Ubuntu; upstream publishes no Linux packages; griffo-free is behind (1.3.1, amd64 only).
+value: Not in Debian or Ubuntu; upstream publishes no Linux packages; no free community APT repository ships the current release.
 source:
   url: https://release.files.ghostty.org/{{version}}/ghostty-{{version}}.tar.gz
   format: tar.gz
