@@ -99,17 +99,21 @@ cada eslabón previo es verificable.
 - MUST NOT empaquetarse software cuya versión en Debian estable esté al día con la última
   versión estable de upstream.
 - MUST NOT empaquetarse software que ya se distribuya gratis, sin registro y al día con la última
-  versión estable de upstream en un repositorio APT comunitario conocido y mantenido. Un
-  repositorio que exige pago, suscripción o registro para instalar no cuenta. La lista de
+  versión estable de upstream en un repositorio APT comunitario conocido, mantenido y **confiable
+  en sus condiciones**. Un repositorio que exige pago, suscripción o registro para instalar no
+  cuenta. Tampoco cuenta uno que haya pasado a pago, o retirado del acceso gratuito, paquetes que
+  había anunciado como gratuitos: lo que hoy sirve gratis puede dejar de estarlo. La lista de
   repositorios comunitarios conocidos se mantiene versionada en la configuración del repositorio
-  de paquetes; ampliarla no requiere enmienda.
+  de paquetes; ampliarla no requiere enmienda, y quitar un repositorio MUST justificarse en el PR
+  con el criterio de este punto que dejó de cumplir.
 - Cada manifiesto MUST documentar por qué el paquete aporta valor frente a las alternativas
   existentes, confirmando las tres comprobaciones anteriores.
 
 *Rationale*: cada paquete es mantenimiento perpetuo; solo se asume cuando nadie más lo cubre,
-sea Debian, el propio autor u otra comunidad. Un repositorio de pago o desactualizado no cubre a
-los usuarios, y ofrecer una alternativa a software libre redistribuible es legítimo si se
-construye desde upstream, sin copiar el empaquetado de terceros ni usar su marca.
+sea Debian, el propio autor u otra comunidad. Un repositorio de pago, desactualizado o que cambia
+sus condiciones sin aviso no cubre a los usuarios de forma duradera, y ofrecer una alternativa a
+software libre redistribuible es legítimo si se construye desde upstream, sin copiar el
+empaquetado de terceros ni usar su marca.
 
 ### VI. Versionado compatible con Debian
 
@@ -308,4 +312,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.14.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02
+**Version**: 1.15.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02
