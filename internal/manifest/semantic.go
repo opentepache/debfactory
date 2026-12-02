@@ -371,6 +371,18 @@ func (c *checker) paths() {
 		if hasDotDot(it.Dst) || strings.Contains(it.Dst, "//") {
 			c.add(fmt.Sprintf("install[%d].dst", i), "ruta inválida %q", it.Dst)
 		}
+		if IsDirSrc(it.Src) {
+			// Un directorio se instala entero: su destino es un directorio,
+			// sin globs y sin un modo común para todos sus archivos.
+			switch {
+			case IsGlob(it.Src):
+				c.add(fmt.Sprintf("install[%d].src", i), "un directorio (termina en \"/\") no admite globs: %q", it.Src)
+			case !strings.HasSuffix(it.Dst, "/"):
+				c.add(fmt.Sprintf("install[%d].dst", i), "src es un directorio: dst debe terminar en \"/\"")
+			case it.Mode != "":
+				c.add(fmt.Sprintf("install[%d].mode", i), "src es un directorio: cada archivo conserva su modo")
+			}
+		}
 	}
 	for _, sc := range m.Completions.List() {
 		rel("completions."+sc.Shell+".file", sc.File)
@@ -435,7 +447,7 @@ func (c *checker) destinations() {
 		dsts := map[string]bool{}
 		for i, it := range c.m.Install {
 			src, err := Render(it.Src, vars)
-			if err != nil || IsGlob(src) {
+			if err != nil || IsGlob(src) || IsDirSrc(src) {
 				continue
 			}
 			dst := InstallDst(it.Dst, src)
@@ -450,6 +462,10 @@ func (c *checker) destinations() {
 
 // IsGlob indica si una ruta tiene metacaracteres de glob.
 func IsGlob(p string) bool { return strings.ContainsAny(p, "*?[") }
+
+// IsDirSrc indica que install[].src es un directorio del artefacto (termina
+// en "/"): se instala entero, con su estructura, bajo dst.
+func IsDirSrc(p string) bool { return strings.HasSuffix(p, "/") }
 
 // InstallDst es la ruta final: si dst termina en "/", se conserva el nombre
 // de origen.

@@ -112,3 +112,30 @@ func TestLintianOverrides(t *testing.T) {
 		t.Error("la ruta no debe llevar la / inicial")
 	}
 }
+
+// TestCopyrightCompound: con una licencia compuesta (neovim, "Apache-2.0 AND
+// Vim"), el texto de Apache se cambia por la referencia a common-licenses y
+// se conservan el preámbulo de upstream y la licencia Vim completa.
+func TestCopyrightCompound(t *testing.T) {
+	text, err := os.ReadFile("../../testdata/licenses/neovim-v0.12.7-LICENSE.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &manifest.Manifest{Name: "neovim", Homepage: "https://neovim.io", Upstream: "neovim/neovim",
+		License: manifest.License{SPDX: "Apache-2.0 AND Vim"}}
+	got := string(Copyright(m, text))
+	for _, want := range []string{
+		"License: Apache-2.0 AND Vim\n",
+		" Neovim is licensed under the terms of the Apache 2.0 license, except for\n",
+		" On Debian systems, the complete text of the Apache License, Version 2.0\n can be found in \"/usr/share/common-licenses/Apache-2.0\".\n",
+		" VIM LICENSE\n",
+		"may apply to some runtime files",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("falta %q en:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "TERMS AND CONDITIONS FOR USE") {
+		t.Error("el texto completo de Apache sigue en el copyright")
+	}
+}
