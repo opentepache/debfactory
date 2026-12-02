@@ -14,7 +14,7 @@ upstream: example/bad-tag
 license:
   spdx: MIT
   file: {archive: LICENSE}
-value: Not in Debian or Ubuntu; author has no APT repository; not in griffo.
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository ships the current release.
 arch_map: {amd64: x86_64, arm64: aarch64}
 artifact:
   url: https://github.com/example/bad-tag/releases/download/{{tag}}/bad-tag-{{arch}}.tar.gz

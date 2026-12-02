@@ -60,7 +60,8 @@ versión, purga y comprueba que no quedan archivos. Escribe `dist/<…>.test.jso
 Orden: `debfactory test <pkg> [--arch A] [--suite S]` o `debfactory test --all`.
 
 **Repositorio APT**. Publica los `.deb` ya construidos y probados en un repositorio firmado
-(suites bookworm, trixie, sid, noble y resolute; componente `main`; amd64 y arm64). La fuente de
+(suites configurables, hoy bookworm, trixie, forky, sid, noble, resolute y stonking; componente
+`main`; amd64 y arm64). La fuente de
 verdad es `repo/state.yaml` del repositorio `packages`, en git: cada publicación o retiro genera con aptly un árbol completo
 y firmado, lo verifica y lo expone de golpe, así que nunca queda a medias. Conserva las últimas 3
 versiones de cada paquete para que apt pueda volver atrás. `repo sync` lo sube con rclone a un
@@ -72,15 +73,18 @@ archivos que faltan. La llave maestra vive fuera de línea; la PC solo tiene una
 `debfactory repo sync <destino>`, `debfactory repo verify [--dest D]`, `debfactory repo rebuild`,
 `debfactory repo status` ([cli.md](specs/002-signed-apt-repo/contracts/cli.md)).
 
-**Pipeline**. GitHub Actions con dos runners efímeros en la PC: `debfactory-pr` (usuario `dfci`,
-sin secretos ni red local) prueba cada pull request con los gates 1–6, y `debfactory-main`
-(usuario `dfpub`) publica lo que llega a `main`: concilia los manifiestos con el estado
-publicado, construye y prueba solo lo que falta, publica, sincroniza, verifica, deja la entrada
-en `repo/audit.jsonl` y abre un PR de estado que integra el mantenedor. Los fallos abren issues;
-cada semana se vuelven a firmar los índices (`Valid-Until` de 30 días). Desde que está en marcha
-es el único que escribe en el repositorio público. Los jobs no compilan: un lanzador de la
-imagen ejecuta la versión de la herramienta que fija `debfactory.version` en `packages`, que el
-mantenedor instala con `just tool-install` (pruebas en verde, commit embebido).
+**Pipeline**. GitHub Actions en dos niveles (fase 009). Los runners estándar gratuitos de GitHub
+(`ubuntu-24.04` y `ubuntu-24.04-arm`, sin secretos) compilan los paquetes de los dos niveles, las
+dos variantes de nivel 2 en jobs distintos, y prueban cada suite y arquitectura; cada artefacto
+lleva una atestación. Las pull requests corren enteras ahí. La PC, con el único runner propio
+(`debfactory-main`, usuario `dfpub`), verifica por su cuenta lo que llega a `main`
+(atestaciones, doble compilación, lintian, reconstrucción del nivel 1 y prueba de humo amd64) y
+solo entonces firma, publica, sincroniza, deja la entrada en `repo/audit.jsonl` y abre un PR de
+estado que integra el mantenedor. Los fallos abren issues que se cierran solos al pasar; cada
+semana se vuelven a firmar los índices (`Valid-Until` de 30 días). La versión de la herramienta
+la fija `debfactory.version` en `packages` y el mantenedor la instala con `just tool-install`
+(pruebas en verde, commit embebido). Si GitHub no está disponible, `ci main --local` hace todo en
+la PC.
 Órdenes: `debfactory ci main|pr|rebuild|retire|refresh|restore-state-pr|doctor` y
 `debfactory version`
 ([cli.md](specs/003-ci-pipeline/contracts/cli.md); [operación](docs/operacion-ci.md)).
@@ -127,7 +131,8 @@ Las órdenes y sus códigos de salida están en
 
 1. Copiar [example.yaml](specs/001-manifest-deb-builder/contracts/examples/example.yaml) a
    `packages/<nombre>.yaml` y ajustarlo. Antes, comprobar que la herramienta no está al día en
-   Debian estable, no tiene repositorio APT de su autor y no está en griffo (constitución V).
+   Debian estable, que su autor no tiene repositorio APT y que ningún repositorio APT comunitario
+   gratuito ofrece la versión actual (constitución V).
 2. `just lock <nombre> && just build <nombre> && just test <nombre>`.
 
 Para una versión nueva: cambiar `version`, volver `revision` a `1` y repetir el paso 2.

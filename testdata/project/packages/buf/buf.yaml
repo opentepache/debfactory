@@ -13,7 +13,7 @@ upstream: bufbuild/buf
 license:
   spdx: Apache-2.0
   file: {archive: buf/LICENSE}
-value: Not in Debian or Ubuntu; upstream only ships Homebrew, no APT repository; not in griffo.
+value: Not in Debian or Ubuntu; upstream only ships Homebrew, no APT repository; no free community APT repository ships the current release.
 arch_map: {amd64: x86_64, arm64: aarch64}
 artifact:
   url: https://github.com/bufbuild/buf/releases/download/{{tag}}/buf-Linux-{{arch}}.tar.gz

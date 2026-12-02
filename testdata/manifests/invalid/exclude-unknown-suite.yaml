@@ -13,7 +13,7 @@ upstream: example/exclude-unknown-suite
 license:
   spdx: MIT
   file: {archive: LICENSE}
-value: Not in Debian or Ubuntu; author has no APT repository; not in griffo.
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository ships the current release.
 arch_map: {amd64: x86_64, arm64: aarch64}
 artifact:
   url: https://github.com/example/exclude-unknown-suite/releases/download/{{tag}}/exclude-unknown-suite-{{arch}}.tar.gz
