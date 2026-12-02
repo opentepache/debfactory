@@ -1,0 +1,27 @@
+schema: 1
+name: codeberg-tool
+version: 1.0.0
+revision: 1
+level: 1
+tag: "{{version}}"
+summary: example tool hosted on Codeberg with its own download site
+description: |
+  Placeholder for an upstream on Codeberg whose binaries are published on
+  the project's own download site and signed with minisign.
+homepage: https://example.org
+upstream: example/tool
+forge: codeberg
+license:
+  spdx: MIT
+  file: {archive: "tool-{{arch}}-{{version}}/LICENSE"}
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository with reliable terms ships the current release.
+arch_map: {amd64: x86_64, arm64: aarch64}
+artifact:
+  url: https://example.org/download/{{version}}/tool-{{arch}}-{{version}}.tar.xz
+  format: tar.xz
+signing:
+  minisign:
+    key: RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U
+    file: https://example.org/download/{{version}}/tool-{{arch}}-{{version}}.tar.xz.minisig
+install:
+  - {src: "tool-{{arch}}-{{version}}/tool", dst: /usr/bin/}

@@ -37,7 +37,7 @@ func (e *Env) SupplyReview(ctx context.Context, name, from, to, token string) (s
 		if err != nil {
 			return "", fail(err)
 		}
-		url := "https://github.com/" + m.Upstream + "/archive/refs/tags/" + tag + ".tar.gz"
+		url := m.TagArchiveURL(tag)
 		tmp, _, err := e.Fetcher.Get(ctx, url, "")
 		if err != nil {
 			return "", fail(fmt.Errorf("%s: %v", url, err))
@@ -62,7 +62,7 @@ func (e *Env) SupplyReview(ctx context.Context, name, from, to, token string) (s
 	}
 	summary, _ := supply.Summarize(ctx, nil, "", token, model, det)
 	var sc *supply.Scorecard
-	if e.Scorecard != nil {
+	if e.Scorecard != nil && m.OnGitHub() {
 		sc = e.Scorecard(ctx, m.Upstream)
 	}
 	return supply.ReviewMarkdown(det, summary, sc, m.Upstream), nil

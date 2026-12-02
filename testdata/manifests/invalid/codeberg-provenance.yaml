@@ -1,0 +1,26 @@
+# want: provenance: las atestaciones solo existen con forge github
+schema: 1
+name: codeberg-provenance
+version: 1.0.0
+revision: 1
+level: 1
+summary: example Codeberg tool that asks for GitHub attestations
+description: |
+  Codeberg has no GitHub attestations, so a provenance origin makes no
+  sense for this upstream.
+homepage: https://codeberg.org/example/tool
+upstream: example/tool
+forge: codeberg
+license:
+  spdx: MIT
+  file: {archive: LICENSE}
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository with reliable terms ships the current release.
+arch_map: {amd64: x86_64, arm64: aarch64}
+artifact:
+  url: https://codeberg.org/example/tool/releases/download/{{tag}}/tool-{{arch}}.tar.gz
+  format: tar.gz
+provenance:
+  workflow: .github/workflows/release.yml
+  ref: refs/heads/main
+install:
+  - {src: tool, dst: /usr/bin/}

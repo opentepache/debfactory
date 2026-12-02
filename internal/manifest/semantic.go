@@ -28,6 +28,7 @@ func Check(m *Manifest, cfg *config.Config, lk *lock.File) error {
 			c.urls()
 		}
 	}
+	c.forge()
 	c.paths()
 	c.summary()
 	c.excludes()
@@ -151,8 +152,24 @@ func safeSegment(s string) bool {
 	return segment.MatchString(s) && !strings.Contains(s, "..")
 }
 
-// urls exige que artifact.url y checksums.url apunten a un asset de
-// https://github.com/<upstream>/releases/download/<tag>/ (constitución III).
+// forge limita la forja codeberg al nivel 1 sin provenance: allí no hay
+// atestaciones de GitHub ni el flujo de fuentes del nivel 2.
+func (c *checker) forge() {
+	if c.m.OnGitHub() {
+		return
+	}
+	if c.m.Level2() {
+		c.add("forge", "%s solo se admite en nivel 1", c.m.ForgeName())
+	}
+	if c.m.Provenance != nil {
+		c.add("provenance", "las atestaciones solo existen con forge github")
+	}
+}
+
+// urls exige que artifact.url y checksums.url apunten a un asset del release
+// <tag> de upstream en su forja (constitución III). artifact.url MAY venir
+// del dominio de homepage (el sitio de descargas oficial de upstream) solo
+// con la firma de upstream fijada, como el fuente del nivel 2 (specs/009).
 func (c *checker) urls() {
 	type u struct{ name, tmpl string }
 	list := []u{{"artifact.url", c.m.Artifact.URL}}
@@ -160,20 +177,38 @@ func (c *checker) urls() {
 		list = append(list, u{"checksums.url", c.m.Checksums.URL})
 	}
 	tag, _ := c.m.RenderedTag()
-	prefix := "https://github.com/" + c.m.Upstream + "/releases/download/" + tag + "/"
+	prefix := c.m.ReleasePrefix(tag)
 	for _, x := range list {
 		for _, arch := range c.cfg.Arches {
 			url, err := c.m.RenderURL(x.tmpl, arch)
 			if err != nil {
 				break // ya informado en templates()
 			}
-			asset, ok := strings.CutPrefix(url, prefix)
-			if !ok || !safeSegment(asset) {
-				c.add(x.name, "fuera de los releases de %s", c.m.Upstream)
-				break
+			if asset, ok := strings.CutPrefix(url, prefix); ok && safeSegment(asset) {
+				continue
 			}
+			if x.name == "artifact.url" && c.onHomepage(url) {
+				if c.m.Signing == nil {
+					c.add(x.name, "fuera de la forja: solo se admite con signing fijado")
+					break
+				}
+				continue
+			}
+			c.add(x.name, "fuera de los releases de %s", c.m.Upstream)
+			break
 		}
 	}
+}
+
+// onHomepage indica si url está en el dominio de homepage (o un subdominio),
+// cuando homepage no es la propia forja.
+func (c *checker) onHomepage(url string) bool {
+	h := homepageHost(c.m.Homepage)
+	if h == "" || h == "github.com" || h == "codeberg.org" {
+		return false
+	}
+	u := hostOf(url)
+	return u == h || strings.HasSuffix(u, "."+h)
 }
 
 // sourceURL exige que source.url sea un asset de un release o el tarball del
@@ -284,11 +319,15 @@ func (c *checker) signingURL(field string, s *Signing, upstream string) {
 		c.add(field, "%v", err)
 		return
 	}
-	prefix := "https://github.com/" + upstream + "/releases/download/" + vars["tag"] + "/"
-	if strings.HasPrefix(url, prefix) {
+	if strings.HasPrefix(url, c.m.ReleasePrefix(vars["tag"])) {
 		return
 	}
 	if c.m.Level2() && hostOf(url) == hostOf(mustRender(c.m, c.m.Source.URL)) {
+		return
+	}
+	// Nivel 1: la firma MAY salir del sitio de descargas de upstream (el
+	// dominio de homepage), como el artefacto.
+	if !c.m.Level2() && c.onHomepage(url) {
 		return
 	}
 	c.add(field, "la firma debe venir del release de %s o del mismo sitio que el fuente", upstream)

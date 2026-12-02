@@ -99,9 +99,18 @@
       "default": "devel"
     },
     "upstream": {
-      "description": "Repositorio de GitHub 'owner/repo'. Fase 1: solo GitHub.",
+      "description": "Repositorio de upstream 'owner/repo' en la forja de forge (GitHub por defecto).",
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "forge": {
+      "description": "Forja de upstream: github (por defecto) o codeberg. En codeberg solo nivel 1: las versiones y la fecha salen de los tags; sin atestaciones ni Scorecard.",
+      "type": "string",
+      "enum": [
+        "github",
+        "codeberg"
+      ],
+      "default": "github"
     },
     "tag": {
       "description": "Plantilla del tag upstream (templated: {{version}}).",
@@ -344,9 +353,9 @@
       ],
       "properties": {
         "url": {
-          "description": "URL del asset (templated). Debe empezar por https://github.com/<upstream>/releases/download/{{tag}}/.",
+          "description": "URL del asset (templated). Un asset del release {{tag}} de upstream en su forja o, solo con signing fijado, del dominio de homepage (validación semántica).",
           "type": "string",
-          "pattern": "^https://github\\.com/"
+          "pattern": "^https://"
         },
         "format": {
           "enum": [

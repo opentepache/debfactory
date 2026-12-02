@@ -338,7 +338,7 @@ func (e *Env) level2Inputs(ctx context.Context, m *manifest.Manifest, entry *loc
 			return "", nil, fail(report.Validate, err)
 		}
 		tag, _ := m.RenderedTag()
-		lp, _, err := e.Fetcher.Get(ctx, fetch.LicenseURL(m.Upstream, tag, p), entry.LicenseSHA256)
+		lp, _, err := e.Fetcher.Get(ctx, licenseFileURL(m, tag, p), entry.LicenseSHA256)
 		if err != nil {
 			return "", nil, downloadErr(err, m, "", "lock")
 		}

@@ -19,6 +19,7 @@ import (
 
 	"debfactory/internal/build"
 	"debfactory/internal/config"
+	"debfactory/internal/fetch"
 	"debfactory/internal/forge"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
@@ -396,7 +397,7 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 		w.say(m.Name, m.Version, "", "omitido (nivel 2: el detector no lo maneja todavía)")
 		return false
 	}
-	rels, err := w.releases(ctx, m.Upstream)
+	rels, err := w.upstreamReleases(ctx, m)
 	if forge.IsRateLimit(err) {
 		return true
 	}
@@ -465,6 +466,30 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 	}
 	w.propose(ctx, m, cand, pr, branch, branchVersion)
 	return false
+}
+
+// upstreamReleases son las versiones candidatas de upstream: los releases de
+// GitHub o, con forge: codeberg, los tags (sin assets ni digests; la fecha es
+// la del commit del tag).
+func (w *watcher) upstreamReleases(ctx context.Context, m *manifest.Manifest) ([]watch.Release, error) {
+	if m.OnGitHub() {
+		return w.releases(ctx, m.Upstream)
+	}
+	cb := w.Codeberg
+	if cb == nil {
+		cb = &fetch.Codeberg{}
+	}
+	tags, err := cb.Tags(ctx, m.Upstream)
+	w.queries++
+	if err != nil {
+		return nil, err
+	}
+	out := make([]watch.Release, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, watch.Release{Tag: t.Name, PublishedAt: t.Created,
+			URL: m.ForgeBase() + "src/tag/" + t.Name, Digests: map[string]string{}})
+	}
+	return out, nil
 }
 
 // releases consulta los releases de upstream con la caché de ETag.

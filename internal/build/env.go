@@ -27,7 +27,10 @@ type Env struct {
 	Cfg     *config.Config
 	Fetcher *fetch.Fetcher
 	GitHub  *fetch.GitHub
-	Out     *report.Printer
+	// Codeberg consulta los tags de upstream con forge: codeberg (nil = la
+	// API pública de codeberg.org).
+	Codeberg *fetch.Codeberg
+	Out      *report.Printer
 
 	// Lint pasa lintian a un .deb (por defecto lint.Run, en contenedor).
 	Lint func(ctx context.Context, cfg *config.Config, deb string) (*lint.Result, error)
@@ -108,4 +111,25 @@ func FalsePositives(m *manifest.Manifest) []lint.FalsePositive {
 		out = append(out, lint.FalsePositive{Tag: fp.Tag, Path: fp.Path})
 	}
 	return out
+}
+
+// upstreamRelease devuelve la fecha (SOURCE_DATE_EPOCH) y los assets del
+// release de tag en la forja de upstream; en Codeberg, la fecha del tag.
+func (e *Env) upstreamRelease(ctx context.Context, m *manifest.Manifest, tag string) (*fetch.Release, error) {
+	if m.OnGitHub() {
+		return e.GitHub.Release(ctx, m.Upstream, tag)
+	}
+	cb := e.Codeberg
+	if cb == nil {
+		cb = &fetch.Codeberg{}
+	}
+	return cb.Release(ctx, m.Upstream, tag)
+}
+
+// licenseFileURL es la URL del archivo p del repositorio de upstream al tag.
+func licenseFileURL(m *manifest.Manifest, tag, p string) string {
+	if m.OnGitHub() {
+		return fetch.LicenseURL(m.Upstream, tag, p)
+	}
+	return fetch.CodebergFileURL(m.Upstream, tag, p)
 }

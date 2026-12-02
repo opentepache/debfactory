@@ -20,6 +20,7 @@ type Manifest struct {
 	Homepage          string             `yaml:"homepage"`
 	Section           string             `yaml:"section"`
 	Upstream          string             `yaml:"upstream"`
+	Forge             string             `yaml:"forge"` // github (por defecto) | codeberg
 	Tag               string             `yaml:"tag"`
 	License           License            `yaml:"license"`
 	Value             string             `yaml:"value"`

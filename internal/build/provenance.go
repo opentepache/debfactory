@@ -33,6 +33,12 @@ type provFile struct{ path, sha string }
 func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files map[string]provFile,
 	locked map[string]string, building bool) (map[string]string, *supply.Provenance, error) {
 	fail := func(err error) error { return report.Wrap(err, report.Provenance, m.Name, m.Version, "") }
+	if !m.OnGitHub() {
+		// Fuera de GitHub no hay atestaciones: la verificación es la firma o
+		// los checksums de upstream (la validación exige signing si el
+		// artefacto no sale de un release de la forja).
+		return nil, &supply.Provenance{}, nil
+	}
 	tag, err := m.RenderedTag()
 	if err != nil {
 		return nil, nil, fail(err)
