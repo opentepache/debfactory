@@ -182,3 +182,8 @@ Las órdenes y sus códigos de salida están en
 2. `just lock <nombre> && just build <nombre> && just test <nombre>`.
 
 Para una versión nueva: cambiar `version`, volver `revision` a `1` y repetir el paso 2.
+
+## Licencia
+
+[MIT](LICENSE), la misma que [`opentepache/packages`](https://github.com/opentepache/packages).
+El software empaquetado conserva la licencia de su proyecto.
