@@ -1,25 +1,68 @@
 # debfactory
 
-Fábrica declarativa que reempaqueta software libre moderno que Debian y Ubuntu no ofrecen al día
-(herramientas de línea de órdenes y de desarrollo, editores, terminales y otras aplicaciones) como
-paquetes `.deb` para Debian y Ubuntu (amd64 y arm64). Cada paquete es un archivo de datos; no hay
-código por paquete. Las reglas del proyecto están en la [constitución](.specify/memory/constitution.md) y
-el diseño de esta fase en [specs/001-manifest-deb-builder/](specs/001-manifest-deb-builder/).
+debfactory es la herramienta que construye, prueba, firma y publica **OpenTepache**
+(<https://apt.opentepache.org/>), un repositorio APT con versiones recientes de software libre
+que Debian y Ubuntu no ofrecen al día: herramientas de línea de órdenes y de desarrollo,
+editores, terminales y otras aplicaciones, para amd64 y arm64. Cada paquete es un archivo de
+datos (un manifiesto), sin código por paquete, y sale de la versión estable oficial de su
+proyecto.
+
+*In English: debfactory builds, tests, signs and publishes OpenTepache, a signed APT repository
+of up-to-date free software for Debian and Ubuntu. The site (<https://apt.opentepache.org/>) is
+available in English; anyone can verify a published package with `debfactory verify`
+([guide, in Spanish](docs/verificar.md)).*
+
+## Usar el repositorio
+
+La portada, en inglés y en español, tiene el comando para agregarlo (detecta tu versión), el
+fingerprint de la llave y una página por paquete. La
+[guía de usuario](https://github.com/opentepache/packages/blob/main/docs/usuario.md) documenta
+los mismos pasos, cómo volver a una versión anterior y cómo quitarlo.
+
+## Verificar un paquete
+
+Cualquiera puede comprobar, sin credenciales, que un paquete publicado es el registrado en su
+página de procedencia, que se compiló en GitHub Actions y que se reconstruye igual desde su
+manifiesto:
+
+```sh
+debfactory verify atuin 18.25.1-0~tepache1 --suite trixie --arch amd64
+```
+
+La guía [Verificar un paquete](docs/verificar.md) explica qué demuestra cada paso en los
+paquetes que reempaquetan el binario oficial (nivel 1) y en los que se compilan desde el código
+(nivel 2), cómo obtener la herramienta en la versión con la que se publicó y cómo comprobarlo a
+mano.
+
+## Pedir un paquete
+
+Abre un issue con la plantilla
+[Solicitar un paquete](https://github.com/opentepache/packages/issues/new?template=solicitar-paquete.yml)
+en `opentepache/packages`. Se acepta cualquier software libre con versiones estables que Debian
+y Ubuntu no tengan al día y cuyo autor no mantenga un repositorio APT; los criterios completos
+están en la [constitución](.specify/memory/constitution.md) (principios IV, V y VII). Si el
+proyecto te es útil, dale una estrella en GitHub.
+
+## Desarrollo
+
+Las reglas del proyecto están en la [constitución](.specify/memory/constitution.md) y el diseño
+de cada fase en [specs/](specs/).
 
 **Dos repositorios** ([specs/004-split-repos](specs/004-split-repos/spec.md)). Este,
-`opentepache/debfactory` (privado), tiene la herramienta. Los manifiestos, la configuración, el
-estado publicado y los workflows viven en `opentepache/packages` (público), que se clona al lado
-en `../packages`: las recetas `just` trabajan sobre él (`DEBFACTORY_ROOT` lo cambia). Las
-pruebas usan la copia congelada `testdata/project/`.
+`opentepache/debfactory`, tiene la herramienta. Los manifiestos, la configuración, el estado
+publicado y los workflows viven en
+[`opentepache/packages`](https://github.com/opentepache/packages), que se clona al lado en
+`../packages`: las recetas `just` trabajan sobre él (`DEBFACTORY_ROOT` lo cambia). Las pruebas
+usan la copia congelada `testdata/project/`.
 
-## Requisitos
+### Requisitos
 
 Debian trixie con `trixie-backports`, `golang-1.26`, `just`, `qemu-user-binfmt` y Docker; para
 publicar, además `aptly` y `rclone` (`sudo apt install aptly rclone`). La guía
 paso a paso está en el [quickstart](specs/001-manifest-deb-builder/quickstart.md). `debfactory`
 comprueba Docker y binfmt al empezar y sale con código 3 si falta algo.
 
-## Componentes
+### Componentes
 
 **Manifiesto** (`packages/<nombre>.yaml`). Describe una herramienta: de qué release oficial se
 descarga cada arquitectura, qué archivos instala y dónde, su licencia esperada, completions, man
@@ -113,7 +156,7 @@ fallo no se duplican y se cierran solos. `just tool-install` baja de ~38 a 15 mi
 ([specs/010](specs/010-incremental-fast-pipeline/spec.md);
 [operación](docs/operacion-ci.md#11-pipeline-incremental-fase-010)).
 
-## Atajos
+### Atajos
 
 ```bash
 just lock fnm        # genera el lockfile
@@ -130,7 +173,7 @@ just sync r2         # sube el repositorio al hosting y lo verifica
 Las órdenes y sus códigos de salida están en
 [cli.md](specs/001-manifest-deb-builder/contracts/cli.md).
 
-## Agregar o actualizar una herramienta
+### Agregar o actualizar una herramienta
 
 1. Copiar [example.yaml](specs/001-manifest-deb-builder/contracts/examples/example.yaml) a
    `packages/<nombre>.yaml` y ajustarlo. Antes, comprobar que la herramienta no está al día en

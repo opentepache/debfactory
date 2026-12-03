@@ -11,7 +11,7 @@ Cómo se instala, se opera y se recupera el pipeline de construcción y publicac
 
 | Repositorio | Visibilidad | Contiene | En la PC |
 |---|---|---|---|
-| `opentepache/debfactory` | privado, sin ruleset ni runners | la herramienta, la imagen del runner, `ci/host`, pruebas, specs y esta guía | `~/Develop/debfactory` |
+| `opentepache/debfactory` | público, sin ruleset ni runners | la herramienta, la imagen del runner, `ci/host`, pruebas, specs y esta guía | `~/Develop/debfactory` |
 | `opentepache/packages` | público, ruleset en `main` | `packages/`, `config/`, `repo/`, `docs/usuario.md`, workflows y `debfactory.version` | `~/Develop/packages` |
 
 El `justfile` de la herramienta trabaja sobre `../packages` (cámbialo con `DEBFACTORY_ROOT`).
