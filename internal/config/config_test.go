@@ -26,6 +26,10 @@ func TestLoadRepoConfig(t *testing.T) {
 	if s, _ := c.Suite("forky"); s.Distro != "debian" || s.Label != "Debian 14 (testing)" || s.Version != "14" || s.Catchall {
 		t.Errorf("forky = %+v", s)
 	}
+	// Suite propia del Release (prioridad como backports).
+	if got := c.Repo.OwnSuite("trixie"); got != "trixie-opentepache" {
+		t.Errorf("OwnSuite(trixie) = %s", got)
+	}
 	if s, _ := c.Suite("sid"); !s.Catchall || s.Version != "sid" {
 		t.Errorf("sid = %+v", s)
 	}
@@ -146,6 +150,7 @@ func TestLoadRejects(t *testing.T) {
 		"level2.jobs":        {"\nlintian:", "\nlevel2: {jobs: -1}\nlintian:", "level2.jobs: debe ser al menos 1"},
 		"fail_on incorrecto": {`fail_on: error`, `fail_on: always`, "lintian.fail_on"},
 		"keep":               {`keep: 3 `, `keep: 0 `, "repo.keep: mínimo 1"},
+		"origin con espacio": {`origin: OpenTepache`, `origin: Open Tepache`, `repo.origin "Open Tepache"`},
 		"fingerprint":        {`masters: [72671CD221684BF7FDCDFB3965B278975D4FE04B]`, `masters: [abc123]`, "repo.signing.masters[0]: fingerprint inválido"},
 		"subkey":             {`subkey: 84983CE038A7C73647AF0C9A15DDD1383F3A75D5`, `subkey: "84983ce038a7c73647af0c9a15ddd1383f3a75d5"`, "repo.signing.subkey: fingerprint inválido"},
 		"nombre de destino":  {`    r2:`, `    R2:`, `repo.destinations: nombre "R2" inválido`},

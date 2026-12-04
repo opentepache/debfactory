@@ -130,6 +130,15 @@ func TestE2ESite(t *testing.T) {
 						t.Errorf("%s: instalada %q, se esperaba %q", n, got[n], v)
 					}
 				}
+				// Prioridad como backports (NotAutomatic y ButAutomaticUpgrades)
+				// y la orden de la página de cada paquete para pedirlo con -t:
+				// apt la acepta y deja instalado el del repositorio.
+				if pol, _ := c.Script(ctx, "apt-cache policy "+names[0]); !strings.Contains(pol, " 100 "+TestURL) {
+					t.Errorf("%s: el repositorio no tiene prioridad 100:\n%s", names[0], pol)
+				}
+				if out, err := c.Script(ctx, strings.TrimPrefix(site.OwnInstall(&e.Cfg.Repo, names[0]), "sudo ")+" -y"); err != nil {
+					t.Errorf("orden de la página con -t: %v\n%s", err, out)
+				}
 				out, err = c.Script(ctx, render("remove"))
 				if err != nil {
 					t.Fatalf("remove: %v", err)

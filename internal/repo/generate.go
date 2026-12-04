@@ -145,9 +145,16 @@ func Generate(ctx context.Context, cfg *config.Config, st *State, store Store, d
 		if err := aptly("snapshot", "create", snap, "from", "repo", repoName); err != nil {
 			return "", err
 		}
+		// Prioridad como backports: NotAutomatic y ButAutomaticUpgrades dejan
+		// los paquetes en 100, así que apt prefiere los de la distribución y
+		// actualiza lo que ya se instaló de aquí. La suite propia permite
+		// pedirlos (apt install -t <suite>-<origin>); el Codename es el de
+		// siempre, el que tiene sources.list.
 		if err := aptly("publish", "snapshot", "-batch", "-skip-signing",
 			"-acquire-by-hash",
 			"-origin="+cfg.Repo.Origin, "-label="+cfg.Repo.Label,
+			"-distribution="+su.Name, "-codename="+su.Name, "-suite="+cfg.Repo.OwnSuite(su.Name),
+			"-notautomatic=yes", "-butautomaticupgrades=yes",
 			"-architectures="+strings.Join(arches, ","),
 			snap, "filesystem:gen:."); err != nil {
 			return "", err

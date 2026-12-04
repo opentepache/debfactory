@@ -3,6 +3,7 @@ package site
 import (
 	"encoding/json"
 	"encoding/xml"
+	"html"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -36,6 +37,16 @@ func TestHomePage(t *testing.T) {
 	}
 	if strings.Contains(home, "version manager for Neovim") {
 		t.Error("la tabla de la portada no debe llevar descripciones (FR-004)")
+	}
+	// Seguridad y prioridad como backports, con la suite propia del Origin.
+	plain := html.UnescapeString(home)
+	for _, want := range []string{
+		`<h2 id="h-safe">Why you can trust these packages</h2>`, `<h3 id="h-frank">No FrankenDebian</h3>`,
+		"apt install -t <suite>-opentepache.",
+	} {
+		if !strings.Contains(plain, want) {
+			t.Errorf("falta %q en la portada", want)
+		}
 	}
 }
 
@@ -103,6 +114,12 @@ func TestPackagePage(t *testing.T) {
 		if !strings.Contains(bob, want) {
 			t.Errorf("falta %q en la página de bob", want)
 		}
+	}
+	// Instalar el del repositorio aunque la distribución tenga uno con el
+	// mismo nombre: -t con la suite propia, leída del .sources.
+	own := `<code id="cmd-own">sudo apt install -t "$(sed -n 's/^Suites: //p' /etc/apt/sources.list.d/debfactory.sources)-opentepache" bob</code>`
+	if plain := html.UnescapeString(bob); !strings.Contains(plain, own) || !strings.Contains(plain, "ask for its suite, <suite>-opentepache") {
+		t.Errorf("falta la orden para instalar el del repositorio (%s) en la página de bob", own)
 	}
 	if strings.Contains(read(t, out, "packages/aqua/index.html"), "PREVIOUS VERSIONS") {
 		t.Error("aqua no tiene versiones anteriores")

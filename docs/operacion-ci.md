@@ -719,3 +719,21 @@ de `pr.yml` sigue haciendo checkout del código de la herramienta: compara la ve
 | Un job falla con `no hay release tool-<commit>` | El commit de `debfactory.version` no pasó por `main` de `debfactory` o su workflow `tool` falló. Relánzalo (*Run workflow* sobre `main` publica el `HEAD`); un commit que ya no es el `HEAD` necesita un push nuevo a `main` y fijar ese commit. |
 | `tool-install` dice que el release no es idéntico | No fijes ese commit. Compara `go version -m` de los dos binarios (versión de Go, `vcs.modified`, ajustes) y abre un issue: algo en la receta dejó de ser reproducible. |
 
+
+## 13. Prioridad como backports
+
+Cada `Release` lleva `NotAutomatic: yes` y `ButAutomaticUpgrades: yes`, como backports: apt da
+prioridad 100 a los paquetes del repositorio, así que si la distribución tiene un paquete con el
+mismo nombre (hoy atuin, fzf, lazygit, neovim y uv en alguna suite) instala el suyo, y lo que se
+instaló de aquí se sigue actualizando desde aquí. Así el repositorio no reemplaza por su cuenta
+nada de la distribución (sin frankendebian).
+
+Para pedir el de OpenTepache, cada suite publica `Suite: <suite>-<origin en minúsculas>`
+(`trixie-opentepache`) con el `Codename` de siempre (`trixie`): la línea de `sources.list` de los
+usuarios no cambia, y `apt install -t trixie-opentepache neovim` instala el del repositorio. La
+página de cada paquete da la orden con la suite leída del archivo `.sources`, y la portada explica
+la prioridad en "Why you can trust these packages". `repo verify` exige los cuatro campos.
+
+Al instalar la versión de la herramienta que lo introduce, los `Release` servidos no cambian hasta
+la siguiente generación: tras integrar el PR de `packages` que la fija, lanza `refresh` (Actions →
+main → Run workflow) para regenerar, firmar, sincronizar y subir el sitio.

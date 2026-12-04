@@ -23,7 +23,8 @@ import (
 // VerifyTree comprueba una generación contra el estado: firmas de cada
 // suite con el keyring publicado y la subllave configurada, índices contra
 // sus hashes, paquetes y versiones exactos por suite y arquitectura con el
-// sha256 del estado, Origin y Label configurados, y un Valid-Until posterior
+// sha256 del estado, Origin y Label configurados, la suite propia con
+// NotAutomatic y ButAutomaticUpgrades, y un Valid-Until posterior
 // a now (FR-004; FR-030 de la fase 003, que sustituye a FR-004a).
 func VerifyTree(ctx context.Context, cfg *config.Config, st *State, genDir string, now time.Time) error {
 	var errs report.Errors
@@ -74,6 +75,13 @@ func VerifyTree(ctx context.Context, cfg *config.Config, st *State, genDir strin
 		if fields["Origin"] != cfg.Repo.Origin || fields["Label"] != cfg.Repo.Label {
 			fail(su.Name, "Release con Origin %q y Label %q; se esperaba %q (constitución, alcance)",
 				fields["Origin"], fields["Label"], cfg.Repo.Origin)
+		}
+		if fields["Suite"] != cfg.Repo.OwnSuite(su.Name) || fields["Codename"] != su.Name {
+			fail(su.Name, "Release con Suite %q y Codename %q; se esperaba %q y %q",
+				fields["Suite"], fields["Codename"], cfg.Repo.OwnSuite(su.Name), su.Name)
+		}
+		if fields["NotAutomatic"] != "yes" || fields["ButAutomaticUpgrades"] != "yes" {
+			fail(su.Name, "Release sin NotAutomatic: yes y ButAutomaticUpgrades: yes (prioridad como backports)")
 		}
 		for path, sha := range sums {
 			got, err := fetch.SHA256File(filepath.Join(dists, path))
