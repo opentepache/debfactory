@@ -68,6 +68,26 @@ go build -o debfactory ./cmd/debfactory
 La versión Debian (`18.25.1-0~tepache1`) aparece en la página del paquete y en
 `apt-cache policy <paquete>`.
 
+En vez de compilarla, puedes bajar el binario que publicó GitHub para ese commit (desde que existe
+el workflow `tool.yml`; las versiones anteriores solo se compilan) y verificar su atestación:
+
+```sh
+gh release download "tool-$tool" --repo opentepache/debfactory --pattern debfactory-linux-amd64
+gh attestation verify debfactory-linux-amd64 --repo opentepache/debfactory \
+  --signer-workflow opentepache/debfactory/.github/workflows/tool.yml \
+  --source-digest "$tool" --source-ref refs/heads/main --deny-self-hosted-runners
+install -m 755 debfactory-linux-amd64 debfactory
+```
+
+Para no depender de GitHub, compílalo tú con la misma receta y compara: el resultado es idéntico
+byte a byte.
+
+```sh
+GOTOOLCHAIN=go$(sed -n 's/^go //p' go.mod) CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+  go build -trimpath -ldflags "-X debfactory/internal/version.Commit=$tool" -o repro ./cmd/debfactory
+cmp repro debfactory-linux-amd64 && echo idéntico
+```
+
 ## Ejecutar la verificación
 
 ```sh

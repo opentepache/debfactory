@@ -1,0 +1,10 @@
+# espera: debfactory no se compila en los jobs
+name: main
+on: push
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    steps:
+      - name: compilar debfactory
+        run: go build -C .tool -o "$RUNNER_TEMP/bin/debfactory" ./cmd/debfactory

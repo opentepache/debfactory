@@ -1,0 +1,16 @@
+# espera: el binario de debfactory MUST verificarse con --source-digest "$TOOL_SHA"
+name: main
+on: push
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    permissions: {contents: read}
+    steps:
+      - name: herramienta (debfactory.version)
+        run: echo "TOOL_SHA=$(cat debfactory.version)" >> "$GITHUB_ENV"
+      - name: debfactory publicado
+        run: |
+          gh release download "tool-$TOOL_SHA" --repo opentepache/debfactory --pattern debfactory-linux-amd64
+          gh attestation verify debfactory-linux-amd64 --repo opentepache/debfactory \
+            --signer-workflow opentepache/debfactory/.github/workflows/tool.yml \
+            --source-ref refs/heads/main --deny-self-hosted-runners
