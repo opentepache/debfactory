@@ -132,12 +132,18 @@ func TestE2ESite(t *testing.T) {
 				}
 				// Prioridad como backports (NotAutomatic y ButAutomaticUpgrades)
 				// y la orden de la página de cada paquete para pedirlo con -t:
-				// apt la acepta y deja instalado el del repositorio.
+				// apt la acepta y deja instalado el del repositorio. La fila que
+				// copia el usuario es la de la suite de su .sources (en sid, la
+				// detección escribe la de testing), como explica la página.
 				if pol, _ := c.Script(ctx, "apt-cache policy "+names[0]); !strings.Contains(pol, " 100 "+TestURL) {
 					t.Errorf("%s: el repositorio no tiene prioridad 100:\n%s", names[0], pol)
 				}
-				if out, err := c.Script(ctx, strings.TrimPrefix(site.OwnInstall(&e.Cfg.Repo, names[0]), "sudo ")+" -y"); err != nil {
-					t.Errorf("orden de la página con -t: %v\n%s", err, out)
+				suite, err := c.Script(ctx, "sed -n 's/^Suites: //p' "+site.SourcesFile)
+				if suite = strings.TrimSpace(suite); err != nil || suite == "" {
+					t.Fatalf("suite del .sources: %q (%v)", suite, err)
+				}
+				if out, err := c.Script(ctx, strings.TrimPrefix(site.OwnInstall(&e.Cfg.Repo, suite, names[0]), "sudo ")+" -y"); err != nil {
+					t.Errorf("orden de la página con -t (%s): %v\n%s", suite, err, out)
 				}
 				out, err = c.Script(ctx, render("remove"))
 				if err != nil {

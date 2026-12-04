@@ -51,7 +51,7 @@ frank_title: No FrankenDebian
 frank_intro: "Mixing repositories can leave a system halfway between releases, what Debian calls a FrankenDebian. This repository is built not to cause one:"
 frank_apps: "Applications only: it publishes no libraries and replaces no base packages. Its packages depend only on what your Debian or Ubuntu release already ships, and they are tested by installing them that way."
 frank_source: "What is compiled from source is compiled for each release, against that release's own libraries and only with packages from its official archive."
-frank_priority: "Your distribution comes first: like backports, the repository has a low priority (NotAutomatic and ButAutomaticUpgrades). If your distribution also has a package, apt installs its own, and the one from this repository only when you ask for it with apt install -t <suite>-%s. What you install from here keeps updating from here."
+frank_priority: "Your distribution comes first: like backports, the repository has a low priority (NotAutomatic and ButAutomaticUpgrades). If your distribution also has a package, apt installs its own, and the one from this repository only when you ask for it, for example with apt install -t trixie-%s on Debian 13; each package page has the command for every version. What you install from here keeps updating from here."
 frank_remove: "Reversible: removing the repository touches nothing else on your system, and what you installed from here is removed with apt."
 remove_intro: This removes the repository and its key. Packages you already installed stay installed; remove them with apt if you no longer need them.
 breadcrumb: Breadcrumb
@@ -60,8 +60,9 @@ pkg_signed: signed .deb package
 man_synopsis: SYNOPSIS
 install_note_before: With the repository added
 install_note_link: (how to add it)
-pkg_own_intro: "If your distribution also has a %s package, apt installs its own, because its packages come first (as with backports). To install the %s one, ask for its suite, <suite>-%s; this command reads it from your .sources file:"
+pkg_own_intro: "If your distribution also has a %s package, apt installs its own, because its packages come first (as with backports). To install the %s one, copy the command for your version:"
 pkg_own_note: "Install the %s one"
+pkg_own_which: "Your version is the one in the Suites: line of %s. On Debian sid, if you added the repository with automatic detection, it is the testing one; on derivatives (Linux Mint, Pop!_OS…), the one they are based on."
 man_description: DESCRIPTION
 pkg_built: "Built from the official %s release of %s, checked with lintian and tested by installing it on %s before it is published."
 man_availability: AVAILABILITY

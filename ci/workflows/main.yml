@@ -204,7 +204,10 @@ jobs:
 
   test:
     needs: [plan, l1-build, l2-build]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.test != '[]' }}
+    # En una corrida manual (refresh, rebuild, retire) plan se omite y sus
+    # salidas quedan vacías: sin needs.plan.result, '' != '[]' arrancaría test
+    # y fromJSON('') haría fallar la corrida aunque publish termine bien.
+    if: ${{ !cancelled() && !failure() && needs.plan.result == 'success' && needs.plan.outputs.test != '[]' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
