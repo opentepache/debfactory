@@ -84,7 +84,7 @@ func newWatchFixture(t *testing.T, pkgs ...string) *watchFixture {
 	f.vars = map[string]string{
 		"GITHUB_ACTIONS": "true", "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main",
 		"GITHUB_REPOSITORY": citest.Repo, "GITHUB_RUN_ID": "77", "GITHUB_SHA": "0123456789abcdef",
-		"GITHUB_API_URL": f.gh.URL, "RUNNER_TEMP": f.temp, "RUNNER_LABELS": "self-hosted,debfactory-pr",
+		"GITHUB_API_URL": f.gh.URL, "RUNNER_TEMP": f.temp, "RUNNER_ENVIRONMENT": "github-hosted",
 		"GITHUB_TOKEN": jobToken, "DEBFACTORY_APP_TOKEN": appToken, "DEBFACTORY_APP_SLUG": appSlug,
 	}
 	f.release(bobRepo, "4.3.0", 24*30, nil)
@@ -714,7 +714,8 @@ func TestWatchBarrier(t *testing.T) {
 	f.release(bobRepo, "4.4.0", 60, nil)
 	cases := map[string]struct{ key, val, want string }{
 		"fuera de Actions":    {"GITHUB_ACTIONS", "", "en local usa --dry-run"},
-		"runner pub":          {"RUNNER_LABELS", "self-hosted,debfactory-main", "nunca en el que tiene la llave"},
+		"runner pub":          {"RUNNER_LABELS", "self-hosted,debfactory-main", "el que tiene la llave"},
+		"runner propio":       {"RUNNER_ENVIRONMENT", "self-hosted", "solo corre en un runner de GitHub"},
 		"evento push":         {"GITHUB_EVENT_NAME", "push", "solo corre con workflow_dispatch"},
 		"otra rama":           {"GITHUB_REF", "refs/heads/x", "solo corre sobre refs/heads/main"},
 		"sin token de App":    {"DEBFACTORY_APP_TOKEN", "", "falta DEBFACTORY_APP_TOKEN"},

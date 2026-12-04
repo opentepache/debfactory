@@ -30,6 +30,7 @@ type Env struct {
 	StepSummary string // GITHUB_STEP_SUMMARY
 	RunnerTemp  string // RUNNER_TEMP
 	Trust       string // "ci", "pub" o "" según RUNNER_LABELS
+	Hosted      bool   // RUNNER_ENVIRONMENT=github-hosted: runner de GitHub
 	Actions     bool   // GITHUB_ACTIONS=true: corre dentro de un job
 
 	Token string // GITHUB_TOKEN
@@ -54,6 +55,7 @@ type Env struct {
 var envKeys = []string{
 	"GITHUB_EVENT_NAME", "GITHUB_REF", "GITHUB_SHA", "GITHUB_WORKFLOW_REF", "GITHUB_REPOSITORY", "GITHUB_RUN_ID",
 	"GITHUB_SERVER_URL", "GITHUB_API_URL", "GITHUB_STEP_SUMMARY", "RUNNER_TEMP", "RUNNER_LABELS",
+	"RUNNER_ENVIRONMENT",
 	"GITHUB_TOKEN", "GITHUB_ACTIONS", "INPUT_ACTION", "INPUT_PACKAGE", "INPUT_VERSION", "INPUT_REASON", "INPUT_LAST",
 	"INPUT_FORCE", "DEBFACTORY_APP_TOKEN", "DEBFACTORY_APP_SLUG", "DEBFACTORY_TOOL_DIR", "PR_LABELS",
 }
@@ -110,6 +112,7 @@ func newEnv(cfg *config.Config, vars map[string]string) *Env {
 		ToolDir:     vars["DEBFACTORY_TOOL_DIR"],
 		PRLabels:    vars["PR_LABELS"],
 		Actions:     vars["GITHUB_ACTIONS"] == "true",
+		Hosted:      vars["RUNNER_ENVIRONMENT"] == "github-hosted",
 		vars:        vars,
 	}
 	if e.ServerURL == "" {
@@ -171,9 +174,11 @@ func (e *Env) RequireWriter(cfg *config.Config) error {
 }
 
 // RequireWatcher es la barrera de `ci watch` (specs/005-upstream-release-watch,
-// contracts/cli.md): solo en un job del runner ci (nunca en el pub, que tiene
-// <data> y la llave: FR-012), con workflow_dispatch sobre main del
-// repositorio configurado y con el token de la App. Si no, código 3.
+// contracts/cli.md): nunca en el runner pub, que tiene <data> y la llave
+// (FR-012); sí en un runner de GitHub o en el runner ci (retirado en la fase
+// 009, salvo que se reinstale con setup.sh --with-ci); con workflow_dispatch
+// sobre main del repositorio configurado y con el token de la App. Si no,
+// código 3.
 func (e *Env) RequireWatcher(cfg *config.Config) error {
 	if cfg.CI.Repository == "" {
 		return &report.EnvError{Cause: "ci.repository está vacío en " + config.MainFile}
@@ -181,8 +186,10 @@ func (e *Env) RequireWatcher(cfg *config.Config) error {
 	switch {
 	case !e.Actions:
 		return &report.EnvError{Cause: "ci watch solo escribe dentro de un job de GitHub Actions; en local usa --dry-run"}
-	case e.Trust != "ci":
-		return &report.EnvError{Cause: fmt.Sprintf("ci watch solo corre en el runner %s (nivel ci), nunca en el que tiene la llave (FR-012); RUNNER_LABELS no lo cumple", cfg.CI.Labels.CI)}
+	case e.Trust == "pub":
+		return &report.EnvError{Cause: fmt.Sprintf("ci watch nunca corre en el runner %s, el que tiene la llave (FR-012)", cfg.CI.Labels.Pub)}
+	case !e.Hosted && e.Trust != "ci":
+		return &report.EnvError{Cause: fmt.Sprintf("ci watch solo corre en un runner de GitHub (RUNNER_ENVIRONMENT=github-hosted) o en el runner %s (nivel ci)", cfg.CI.Labels.CI)}
 	case e.EventName != "workflow_dispatch":
 		return &report.EnvError{Cause: fmt.Sprintf("evento %q: ci watch solo corre con workflow_dispatch", e.EventName)}
 	case e.Ref != "refs/heads/main":
