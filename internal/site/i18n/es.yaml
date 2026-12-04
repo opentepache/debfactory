@@ -51,7 +51,7 @@ frank_title: Sin frankendebian
 frank_intro: "Mezclar repositorios puede dejar un sistema a medio camino entre versiones, lo que en Debian se llama un frankendebian. Este repositorio está hecho para no provocarlo:"
 frank_apps: "Solo aplicaciones: no publica bibliotecas ni reemplaza paquetes base. Sus paquetes dependen solo de lo que ya trae tu versión de Debian o Ubuntu, y se prueban instalándolos así."
 frank_source: "Lo que se compila desde el código fuente se compila para cada versión, contra sus propias bibliotecas y solo con paquetes de su archivo oficial."
-frank_priority: "Tu distribución va primero: como backports, el repositorio tiene prioridad baja (NotAutomatic y ButAutomaticUpgrades). Si tu distribución también tiene un paquete, apt instala el suyo, y el de este repositorio solo si lo pides con apt install -t <suite>-%s. Lo que instales de aquí se sigue actualizando desde aquí."
+frank_priority: "Tu distribución va primero: como backports, el repositorio tiene prioridad baja (NotAutomatic y ButAutomaticUpgrades). Si tu distribución también tiene un paquete, apt instala el suyo, y el de este repositorio solo si lo pides, por ejemplo con apt install -t trixie-%s en Debian 13; la página de cada paquete tiene la orden de cada versión. Lo que instales de aquí se sigue actualizando desde aquí."
 frank_remove: "Reversible: quitar el repositorio no toca nada más de tu sistema, y lo que instalaste de aquí se quita con apt."
 remove_intro: Esto quita el repositorio y su llave. Los paquetes que ya instalaste siguen instalados; quítalos con apt si ya no los necesitas.
 breadcrumb: Ruta
@@ -60,8 +60,9 @@ pkg_signed: paquete .deb firmado
 man_synopsis: SINOPSIS
 install_note_before: Con el repositorio agregado
 install_note_link: (cómo agregarlo)
-pkg_own_intro: "Si tu distribución también tiene un paquete %s, apt instala el suyo, porque sus paquetes van primero (como con backports). Para instalar el de %s, pide su suite, <suite>-%s; esta orden la toma de tu archivo .sources:"
+pkg_own_intro: "Si tu distribución también tiene un paquete %s, apt instala el suyo, porque sus paquetes van primero (como con backports). Para instalar el de %s, copia la orden de tu versión:"
 pkg_own_note: "Instalar el de %s"
+pkg_own_which: "Tu versión es la de la línea Suites: de %s. En Debian sid, si agregaste el repositorio con la detección automática, es la de testing; en las derivadas (Linux Mint, Pop!_OS…), la de la versión de la que parten."
 man_description: DESCRIPCIÓN
 pkg_built: "Construido desde la versión oficial %s de %s, revisado con lintian y probado instalándolo en %s antes de publicarse."
 man_availability: DISPONIBILIDAD

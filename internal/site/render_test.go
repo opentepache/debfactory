@@ -42,7 +42,7 @@ func TestHomePage(t *testing.T) {
 	plain := html.UnescapeString(home)
 	for _, want := range []string{
 		`<h2 id="h-safe">Why you can trust these packages</h2>`, `<h3 id="h-frank">No FrankenDebian</h3>`,
-		"apt install -t <suite>-opentepache.",
+		"apt install -t trixie-opentepache on Debian 13; each package page has the command for every version.",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("falta %q en la portada", want)
@@ -116,10 +116,21 @@ func TestPackagePage(t *testing.T) {
 		}
 	}
 	// Instalar el del repositorio aunque la distribución tenga uno con el
-	// mismo nombre: -t con la suite propia, leída del .sources.
-	own := `<code id="cmd-own">sudo apt install -t "$(sed -n 's/^Suites: //p' /etc/apt/sources.list.d/debfactory.sources)-opentepache" bob</code>`
-	if plain := html.UnescapeString(bob); !strings.Contains(plain, own) || !strings.Contains(plain, "ask for its suite, <suite>-opentepache") {
-		t.Errorf("falta la orden para instalar el del repositorio (%s) en la página de bob", own)
+	// mismo nombre: -t con la suite propia, una orden literal por versión de
+	// la distribución, solo donde la versión actual está publicada.
+	for _, want := range []string{
+		`<p>Debian 13 <span class="when">(trixie)</span></p>`,
+		`<code id="cmd-own-trixie">sudo apt install -t trixie-opentepache bob</code>`,
+		`<code id="cmd-own-noble">sudo apt install -t noble-opentepache bob</code>`,
+		"To install the OpenTepache one, copy the command for your version:",
+		"Your version is the one in the Suites: line of /etc/apt/sources.list.d/debfactory.sources. On Debian sid, if you added the repository with automatic detection, it is the testing one",
+	} {
+		if !strings.Contains(html.UnescapeString(bob), want) {
+			t.Errorf("falta %q en la página de bob", want)
+		}
+	}
+	if strings.Contains(bob, "cmd-own-bookworm") || strings.Contains(bob, "sed -n") {
+		t.Error("la página de bob da una orden -t para bookworm (sin bob) o la orden con sed")
 	}
 	if strings.Contains(read(t, out, "packages/aqua/index.html"), "PREVIOUS VERSIONS") {
 		t.Error("aqua no tiene versiones anteriores")

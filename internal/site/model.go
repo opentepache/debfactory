@@ -89,8 +89,8 @@ type Package struct {
 	ExcludedArches []ArchExclusion `json:"excluded_arches,omitempty"`
 	Install        string          `json:"install"`
 	// InstallOwn instala el del repositorio aunque la distribución tenga un
-	// paquete con el mismo nombre (OwnInstall).
-	InstallOwn string    `json:"install_own"`
+	// paquete con el mismo nombre: una orden por suite (OwnInstall).
+	InstallOwn []OwnCmd  `json:"install_own"`
 	Versions   []Version `json:"versions"` // de mayor a menor; la primera es la actual
 }
 
@@ -160,11 +160,34 @@ const (
 	SourcesFile      = "/etc/apt/sources.list.d/debfactory.sources"
 )
 
-// OwnInstall es la orden que instala <name> de este repositorio aunque la
-// distribución tenga un paquete con el mismo nombre: -t con la suite propia
-// (<suite>-<sufijo>), con la suite que la portada escribió en SourcesFile.
-func OwnInstall(r *config.RepoConfig, name string) string {
-	return `sudo apt install -t "` + r.OwnSuite(`$(sed -n 's/^Suites: //p' `+SourcesFile+`)`) + `" ` + name
+// OwnInstall es la orden que instala <name> de este repositorio en <suite>
+// aunque la distribución tenga un paquete con el mismo nombre: -t con la
+// suite propia (<suite>-<sufijo>). Es corta y literal, una por versión de la
+// distribución, para que se lea sin saber shell.
+func OwnInstall(r *config.RepoConfig, suite, name string) string {
+	return "sudo apt install -t " + r.OwnSuite(suite) + " " + name
+}
+
+// OwnCmd es la orden de OwnInstall para una suite, con su nombre visible.
+type OwnCmd struct {
+	Suite string `json:"suite"`
+	Label string `json:"label"` // "Debian 13", "Ubuntu 24.04"
+	Cmd   string `json:"cmd"`
+}
+
+// ownInstalls da una OwnCmd por cada suite en la que está publicada la
+// versión actual, en el orden de la configuración.
+func ownInstalls(r *config.RepoConfig, suites []Suite, p Package) []OwnCmd {
+	out := []OwnCmd{}
+	if len(p.Versions) == 0 {
+		return out
+	}
+	for _, s := range suites {
+		if slices.Contains(p.Versions[0].Suites, s.Name) {
+			out = append(out, OwnCmd{Suite: s.Name, Label: s.Label, Cmd: OwnInstall(r, s.Name, p.Name)})
+		}
+	}
+	return out
 }
 
 // distroName es el nombre visible de una distribución: "debian" → "Debian".
@@ -239,6 +262,7 @@ func Load(cfg *config.Config, root string, st *repo.State, gen *repo.GenInfo, wa
 		if err != nil {
 			return nil, err
 		}
+		p.InstallOwn = ownInstalls(&cfg.Repo, m.Repo.Suites, p)
 		for i := range p.Versions {
 			p.Versions[i].Available, p.Versions[i].Missing = availability(m.Repo.Suites, p.Versions[i].Suites)
 			if p.Versions[i].Published > m.Updated {
@@ -251,8 +275,7 @@ func Load(cfg *config.Config, root string, st *repo.State, gen *repo.GenInfo, wa
 }
 
 func loadPackage(cfg *config.Config, root, name string, published []repo.Published, warn func(string)) (Package, error) {
-	p := Package{Name: name, Excluded: []Exclusion{}, Install: "sudo apt install " + name,
-		InstallOwn: OwnInstall(&cfg.Repo, name)}
+	p := Package{Name: name, Excluded: []Exclusion{}, Install: "sudo apt install " + name}
 	if _, err := os.Stat(filepath.Join(root, manifest.PathIn(root, name))); errors.Is(err, fs.ErrNotExist) {
 		if warn != nil {
 			warn(fmt.Sprintf("site: %s está publicado pero no tiene manifiesto; se muestra sin descripción", name))

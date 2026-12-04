@@ -14,11 +14,12 @@
 <div class="panel-head"><p>{{t .T "install_note_before"}} <a href="{{.Home}}#add">{{t .T "install_note_link"}}</a></p><button class="copy" type="button" hidden data-copy="cmd-install" data-done="{{t .T "copied"}}">{{t .T "copy"}}</button></div>
 <pre class="cmd" tabindex="0" aria-label="{{t .T "man_synopsis"}}"><code id="cmd-install">{{$p.Install}}</code></pre>
 </div>
-<p class="hint">{{tf .T "pkg_own_intro" $p.Name .M.Name .M.Repo.OwnSuffix}}</p>
-<div class="block">
-<div class="panel-head"><p>{{tf .T "pkg_own_note" .M.Name}}</p><button class="copy" type="button" hidden data-copy="cmd-own" data-done="{{t .T "copied"}}">{{t .T "copy"}}</button></div>
-<pre class="cmd" tabindex="0" aria-label="{{tf .T "pkg_own_note" .M.Name}}"><code id="cmd-own">{{$p.InstallOwn}}</code></pre>
+{{if $p.InstallOwn}}<p class="hint">{{tf .T "pkg_own_intro" $p.Name .M.Name}}</p>
+<div class="block own">{{range $p.InstallOwn}}
+<div class="panel-head"><p>{{.Label}} <span class="when">({{.Suite}})</span></p><button class="copy" type="button" hidden data-copy="cmd-own-{{.Suite}}" data-done="{{t $.T "copied"}}">{{t $.T "copy"}}</button></div>
+<pre class="cmd" tabindex="0" aria-label="{{tf $.T "pkg_own_note" $.M.Name}}: {{.Label}}"><code id="cmd-own-{{.Suite}}">{{.Cmd}}</code></pre>{{end}}
 </div>
+<p class="hint">{{tf .T "pkg_own_which" sourcesFile}}</p>{{end}}
 </div>
 </section>
 
