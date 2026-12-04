@@ -151,6 +151,9 @@ func TestAcceptLevel1(t *testing.T) {
 			f.testJSON("example", s.Name, arch, debSHA[arch])
 		}
 	}
+	// La carpeta de trabajo no existe todavía, como $RUNNER_TEMP/debfactory en
+	// el job publish del runner pub: accept la crea.
+	f.r.Workdir = filepath.Join(t.TempDir(), "runner-temp", "debfactory")
 	shas, err := f.r.AcceptPackage(ctx, f.root, "example", f.accept(), nil)
 	if err != nil {
 		t.Fatal(err)
