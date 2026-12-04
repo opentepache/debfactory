@@ -19,6 +19,15 @@ fingerprint de la llave y una página por paquete. La
 [guía de usuario](https://github.com/opentepache/packages/blob/main/docs/usuario.md) documenta
 los mismos pasos, cómo volver a una versión anterior y cómo quitarlo.
 
+Como backports, el repositorio tiene prioridad baja (`NotAutomatic` y `ButAutomaticUpgrades`):
+si tu distribución también tiene un paquete, `apt` instala el suyo. El de OpenTepache se pide con
+su suite propia, `<suite>-opentepache` (`Codename` es el de siempre, así que la línea de
+`sources.list` no cambia), y lo que se instala de aquí se sigue actualizando desde aquí:
+
+```sh
+sudo apt install -t trixie-opentepache neovim
+```
+
 ## Verificar un paquete
 
 Cualquiera puede comprobar, sin credenciales, que un paquete publicado es el registrado en su

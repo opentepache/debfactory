@@ -85,6 +85,24 @@
 <pre class="pipeline">{{t .T "how_pipeline"}}</pre>
 </section>
 
+<section class="section" id="safe" aria-labelledby="h-safe">
+<h2 id="h-safe">{{t .T "safe_title"}}</h2>
+<ul>
+<li>{{t .T "safe_upstream"}}</li>
+<li>{{t .T "safe_build"}}</li>
+<li>{{t .T "safe_tested"}}</li>
+<li>{{t .T "safe_signed"}}</li>
+</ul>
+<h3 id="h-frank">{{t .T "frank_title"}}</h3>
+<p class="hint">{{t .T "frank_intro"}}</p>
+<ul>
+<li>{{t .T "frank_apps"}}</li>
+<li>{{t .T "frank_source"}}</li>
+<li>{{tf .T "frank_priority" .M.Repo.OwnSuffix}}</li>
+<li>{{t .T "frank_remove"}}</li>
+</ul>
+</section>
+
 <section class="section" id="remove" aria-labelledby="h-remove">
 <h2 id="h-remove">{{t .T "remove_title"}}</h2>
 <p class="hint">{{t .T "remove_intro"}}</p>

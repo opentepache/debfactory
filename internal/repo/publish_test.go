@@ -88,6 +88,20 @@ func TestPublish(t *testing.T) {
 	if err := VerifyTree(ctx, e.Cfg, st, cur.Dir(e.DataDir), time.Now()); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
+	// Prioridad como backports con la suite propia; el Codename es el de
+	// sources.list.
+	rel, _ := os.ReadFile(filepath.Join(cur.Dir(e.DataDir), "dists/bookworm/Release"))
+	for _, want := range []string{"Suite: bookworm-" + strings.ToLower(e.Cfg.Repo.Origin) + "\n",
+		"Codename: bookworm\n", "NotAutomatic: yes\n", "ButAutomaticUpgrades: yes\n"} {
+		if !strings.Contains(string(rel), want) {
+			t.Errorf("Release sin %q:\n%s", want, rel)
+		}
+	}
+	other := *e.Cfg
+	other.Repo.Origin, other.Repo.Label = "Otro", "Otro"
+	if err := VerifyTree(ctx, &other, st, cur.Dir(e.DataDir), time.Now()); err == nil || !strings.Contains(err.Error(), `"bookworm-otro"`) {
+		t.Errorf("verify con otra suite propia: %v", err)
+	}
 	if err := CheckConsistent(e.Root, e.DataDir, st); err != nil {
 		t.Fatalf("consistencia: %v", err)
 	}

@@ -398,8 +398,24 @@ type CacheControl struct {
 var (
 	fingerprintRe = regexp.MustCompile(`^[0-9A-F]{40}$`)
 	destNameRe    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	credentialRe  = regexp.MustCompile(`(?i)@|password|key=|secret`)
+	// El Origin da nombre a la suite propia (<suite>-<origin>): caracteres
+	// válidos en un nombre de suite de apt.
+	originRe     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.+-]*$`)
+	credentialRe = regexp.MustCompile(`(?i)@|password|key=|secret`)
 )
+
+// OwnSuite es el campo Suite del Release de una suite: <suite>-<origin en
+// minúsculas>, por ejemplo trixie-opentepache. El Codename sigue siendo el
+// nombre de la suite, así que la línea de sources.list no cambia; con
+// NotAutomatic y ButAutomaticUpgrades (como backports) apt prefiere los
+// paquetes de la distribución y este nombre permite pedir los del repositorio:
+// apt install -t trixie-opentepache <paquete>.
+func (r *RepoConfig) OwnSuite(suite string) string {
+	return suite + "-" + r.OwnSuffix()
+}
+
+// OwnSuffix es el sufijo de la suite propia: el Origin en minúsculas.
+func (r *RepoConfig) OwnSuffix() string { return strings.ToLower(r.Origin) }
 
 func (r *RepoConfig) validate() error {
 	if r.Keep < 1 {
@@ -407,6 +423,9 @@ func (r *RepoConfig) validate() error {
 	}
 	if r.Origin == "" || r.Label == "" || r.Component == "" {
 		return errors.New("repo: origin, label y component no pueden estar vacíos")
+	}
+	if !originRe.MatchString(r.Origin) {
+		return fmt.Errorf("repo.origin %q: solo letras, números, '.', '+' y '-' (da nombre a la suite <suite>-%s)", r.Origin, strings.ToLower(r.Origin))
 	}
 	for i, f := range r.Signing.Masters {
 		if !fingerprintRe.MatchString(f) {

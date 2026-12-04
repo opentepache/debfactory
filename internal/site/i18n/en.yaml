@@ -42,6 +42,17 @@ fingerprint_label: Primary key fingerprint
 verify_note: If the fingerprints do not match, remove the repository and do not install anything from it.
 how_title: How every package is built
 how_pipeline: "official stable release → sha256 verified → license approved → .deb → lintian\n  → apt install on every release × architecture → GPG signature → published\n\nEvery published .deb has an entry in repo/audit.jsonl with the commit that produced it."
+safe_title: Why you can trust these packages
+safe_upstream: "From the official release: every package comes from the stable release the project publishes, with its sha256 checked and, when the project publishes them, its signature and SLSA provenance verified."
+safe_build: "Built in the open: on disposable GitHub runners, with an attestation for every file. The provenance page of each version says where it came from and what was checked, and anyone can check it with the public tool."
+safe_tested: "Tested before publishing: lintian and a real installation in a clean container of every Debian and Ubuntu release, on every architecture."
+safe_signed: "Signed: every repository index is signed with GPG and expires (Valid-Until), so nobody can serve you a stale copy without apt noticing. The key is only trusted for this repository (Signed-By)."
+frank_title: No FrankenDebian
+frank_intro: "Mixing repositories can leave a system halfway between releases, what Debian calls a FrankenDebian. This repository is built not to cause one:"
+frank_apps: "Applications only: it publishes no libraries and replaces no base packages. Its packages depend only on what your Debian or Ubuntu release already ships, and they are tested by installing them that way."
+frank_source: "What is compiled from source is compiled for each release, against that release's own libraries and only with packages from its official archive."
+frank_priority: "Your distribution comes first: like backports, the repository has a low priority (NotAutomatic and ButAutomaticUpgrades). If your distribution also has a package, apt installs its own, and the one from this repository only when you ask for it with apt install -t <suite>-%s. What you install from here keeps updating from here."
+frank_remove: "Reversible: removing the repository touches nothing else on your system, and what you installed from here is removed with apt."
 remove_intro: This removes the repository and its key. Packages you already installed stay installed; remove them with apt if you no longer need them.
 breadcrumb: Breadcrumb
 pkg_h1: "Install %s on Debian and Ubuntu"
@@ -49,6 +60,8 @@ pkg_signed: signed .deb package
 man_synopsis: SYNOPSIS
 install_note_before: With the repository added
 install_note_link: (how to add it)
+pkg_own_intro: "If your distribution also has a %s package, apt installs its own, because its packages come first (as with backports). To install the %s one, ask for its suite, <suite>-%s; this command reads it from your .sources file:"
+pkg_own_note: "Install the %s one"
 man_description: DESCRIPTION
 pkg_built: "Built from the official %s release of %s, checked with lintian and tested by installing it on %s before it is published."
 man_availability: AVAILABILITY

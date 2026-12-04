@@ -42,6 +42,17 @@ fingerprint_label: Fingerprint de la llave maestra
 verify_note: Si los fingerprints no coinciden, quita el repositorio y no instales nada de él.
 how_title: Cómo se construye cada paquete
 how_pipeline: "versión estable oficial → sha256 verificado → licencia aprobada → .deb → lintian\n  → apt install en cada versión × arquitectura → firma GPG → publicado\n\nCada .deb publicado tiene su entrada en repo/audit.jsonl con el commit que lo produjo."
+safe_title: Por qué puedes confiar en estos paquetes
+safe_upstream: "Desde la versión oficial: cada paquete sale de la versión estable que publica el proyecto, con su sha256 comprobado y, cuando el proyecto las publica, su firma y su procedencia SLSA verificadas."
+safe_build: "Construidos a la vista: en runners desechables de GitHub, con una atestación de cada archivo. La página de procedencia de cada versión dice de dónde salió y qué se comprobó, y cualquiera puede comprobarlo con la herramienta pública."
+safe_tested: "Probados antes de publicarse: lintian y una instalación real en un contenedor limpio de cada versión de Debian y Ubuntu, en cada arquitectura."
+safe_signed: "Firmados: cada índice del repositorio va firmado con GPG y caduca (Valid-Until), así que nadie puede servirte una copia vieja sin que apt lo note. La llave solo vale para este repositorio (Signed-By)."
+frank_title: Sin frankendebian
+frank_intro: "Mezclar repositorios puede dejar un sistema a medio camino entre versiones, lo que en Debian se llama un frankendebian. Este repositorio está hecho para no provocarlo:"
+frank_apps: "Solo aplicaciones: no publica bibliotecas ni reemplaza paquetes base. Sus paquetes dependen solo de lo que ya trae tu versión de Debian o Ubuntu, y se prueban instalándolos así."
+frank_source: "Lo que se compila desde el código fuente se compila para cada versión, contra sus propias bibliotecas y solo con paquetes de su archivo oficial."
+frank_priority: "Tu distribución va primero: como backports, el repositorio tiene prioridad baja (NotAutomatic y ButAutomaticUpgrades). Si tu distribución también tiene un paquete, apt instala el suyo, y el de este repositorio solo si lo pides con apt install -t <suite>-%s. Lo que instales de aquí se sigue actualizando desde aquí."
+frank_remove: "Reversible: quitar el repositorio no toca nada más de tu sistema, y lo que instalaste de aquí se quita con apt."
 remove_intro: Esto quita el repositorio y su llave. Los paquetes que ya instalaste siguen instalados; quítalos con apt si ya no los necesitas.
 breadcrumb: Ruta
 pkg_h1: "Instalar %s en Debian y Ubuntu"
@@ -49,6 +60,8 @@ pkg_signed: paquete .deb firmado
 man_synopsis: SINOPSIS
 install_note_before: Con el repositorio agregado
 install_note_link: (cómo agregarlo)
+pkg_own_intro: "Si tu distribución también tiene un paquete %s, apt instala el suyo, porque sus paquetes van primero (como con backports). Para instalar el de %s, pide su suite, <suite>-%s; esta orden la toma de tu archivo .sources:"
+pkg_own_note: "Instalar el de %s"
 man_description: DESCRIPCIÓN
 pkg_built: "Construido desde la versión oficial %s de %s, revisado con lintian y probado instalándolo en %s antes de publicarse."
 man_availability: DISPONIBILIDAD

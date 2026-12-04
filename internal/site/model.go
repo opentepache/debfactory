@@ -37,6 +37,10 @@ type Repo struct {
 	Architectures []string `json:"architectures"`
 	Component     string   `json:"component"`
 	Keyring       Keyring  `json:"keyring"`
+	// OwnSuffix da nombre a la suite propia de cada suite (<suite>-<sufijo>),
+	// con la que se piden los paquetes del repositorio frente a los de la
+	// distribución (prioridad como backports).
+	OwnSuffix string `json:"own_suffix"`
 }
 
 // Suite es una suite soportada, tal como la describe la configuración
@@ -84,7 +88,10 @@ type Package struct {
 	// motivo (specs/009, constitución 1.9.0).
 	ExcludedArches []ArchExclusion `json:"excluded_arches,omitempty"`
 	Install        string          `json:"install"`
-	Versions       []Version       `json:"versions"` // de mayor a menor; la primera es la actual
+	// InstallOwn instala el del repositorio aunque la distribución tenga un
+	// paquete con el mismo nombre (OwnInstall).
+	InstallOwn string    `json:"install_own"`
+	Versions   []Version `json:"versions"` // de mayor a menor; la primera es la actual
 }
 
 // Text es un texto en inglés con su traducción opcional al español.
@@ -153,6 +160,13 @@ const (
 	SourcesFile      = "/etc/apt/sources.list.d/debfactory.sources"
 )
 
+// OwnInstall es la orden que instala <name> de este repositorio aunque la
+// distribución tenga un paquete con el mismo nombre: -t con la suite propia
+// (<suite>-<sufijo>), con la suite que la portada escribió en SourcesFile.
+func OwnInstall(r *config.RepoConfig, name string) string {
+	return `sudo apt install -t "` + r.OwnSuite(`$(sed -n 's/^Suites: //p' `+SourcesFile+`)`) + `" ` + name
+}
+
 // distroName es el nombre visible de una distribución: "debian" → "Debian".
 func distroName(id string) string {
 	if id == "" {
@@ -195,6 +209,7 @@ func Load(cfg *config.Config, root string, st *repo.State, gen *repo.GenInfo, wa
 			Architectures: slices.Clone(cfg.Arches),
 			Component:     cfg.Repo.Component,
 			Keyring:       Keyring{Path: KeyringFile, InstalledAs: KeyringInstalled},
+			OwnSuffix:     cfg.Repo.OwnSuffix(),
 		},
 		Packages: []Package{},
 	}
@@ -236,7 +251,8 @@ func Load(cfg *config.Config, root string, st *repo.State, gen *repo.GenInfo, wa
 }
 
 func loadPackage(cfg *config.Config, root, name string, published []repo.Published, warn func(string)) (Package, error) {
-	p := Package{Name: name, Excluded: []Exclusion{}, Install: "sudo apt install " + name}
+	p := Package{Name: name, Excluded: []Exclusion{}, Install: "sudo apt install " + name,
+		InstallOwn: OwnInstall(&cfg.Repo, name)}
 	if _, err := os.Stat(filepath.Join(root, manifest.PathIn(root, name))); errors.Is(err, fs.ErrNotExist) {
 		if warn != nil {
 			warn(fmt.Sprintf("site: %s está publicado pero no tiene manifiesto; se muestra sin descripción", name))
