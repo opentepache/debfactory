@@ -1,0 +1,87 @@
+# Publica el binario de debfactory de cada commit de main (release tool-<sha>)
+# para que los jobs de packages lo bajen en vez de compilarlo: cada compilación
+# bajaba otra vez Go y sus módulos. Esos jobs verifican la atestación (este
+# workflow, en main, desde el commit exacto de debfactory.version y en un runner
+# de GitHub) antes de usarlo. Cualquiera puede reproducir el binario: Go de
+# go.mod, CGO_ENABLED=0, -trimpath y el commit en -ldflags (docs/verificar.md).
+name: tool
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tool-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  # Compila y atesta, sin escritura del repositorio.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # Fuera del checkout: un archivo nuevo en el árbol haría que el siguiente
+      # go build grabe vcs.modified=true y el binario ya no sería reproducible.
+      - name: compilar (amd64 y arm64)
+        run: |
+          out="$RUNNER_TEMP/out"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-X debfactory/internal/version.Commit=$GITHUB_SHA" \
+              -o "$out/debfactory-linux-$arch" ./cmd/debfactory
+          done
+          test -z "$(git status --porcelain)"
+          go version -m "$out/debfactory-linux-arm64" | grep -qx '.build.vcs.modified=false'
+          test "$("$out/debfactory-linux-amd64" version)" = "$GITHUB_SHA"
+          cd "$out" && sha256sum debfactory-linux-* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/out/debfactory-linux-*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+          if-no-files-found: error
+
+  # Solo publica lo atestado; no ejecuta código del repositorio.
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tool
+          path: out
+      - name: release tool-<sha>
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # Un release publicado no se reemplaza: los jobs de packages ya
+        # pueden haber verificado y usado sus binarios.
+        run: |
+          tag="tool-$GITHUB_SHA"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag ya existe; no se reemplaza"
+            exit 0
+          fi
+          gh release create "$tag" out/debfactory-linux-amd64 out/debfactory-linux-arm64 out/SHA256SUMS \
+            --target "$GITHUB_SHA" --latest=false --title "debfactory ${GITHUB_SHA:0:12}" \
+            --notes "Binarios de debfactory del commit $GITHUB_SHA (linux amd64 y arm64), compilados y atestados por el workflow tool.yml. Verificación: gh attestation verify debfactory-linux-amd64 --repo $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/tool.yml --source-digest $GITHUB_SHA"

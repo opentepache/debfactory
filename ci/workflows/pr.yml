@@ -50,28 +50,37 @@ jobs:
           persist-credentials: false
       - &tool-checkout
         name: herramienta (debfactory.version)
-        run: echo "TOOL_SHA=$(cat debfactory.version)" >> "$GITHUB_ENV"
+        run: |
+          sha=$(cat debfactory.version)
+          echo "$sha" | grep -Eqx '[0-9a-f]{40}' || { echo "debfactory.version no es un commit: $sha" >&2; exit 1; }
+          echo "TOOL_SHA=$sha" >> "$GITHUB_ENV"
       # Historia completa: la decisión de reconstrucción compara la versión
       # anterior de debfactory.version con esta (specs/010, D3).
-      - &tool-source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: opentepache/debfactory
           ref: ${{ env.TOOL_SHA }}
           path: .tool
           fetch-depth: 0
           persist-credentials: false
-      - &tool-go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: 1.26.4
-          cache: false
-      - &tool-build
-        name: compilar debfactory
+      # debfactory no se compila en cada job: se baja el binario que publicó el
+      # workflow tool.yml de debfactory para este commit (release tool-<sha>) y
+      # se verifica su atestación: ese workflow, en main, desde el commit exacto
+      # de debfactory.version y en un runner de GitHub.
+      - &tool-bin
+        name: debfactory publicado y verificado
+        env:
+          GH_TOKEN: ${{ github.token }} # solo lectura: release y atestación públicos
         run: |
-          test "$(git -C .tool rev-parse HEAD)" = "$TOOL_SHA"
-          go build -C .tool -trimpath -ldflags "-X debfactory/internal/version.Commit=$TOOL_SHA" \
-            -o "$RUNNER_TEMP/bin/debfactory" ./cmd/debfactory
+          case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) echo "arquitectura no soportada: $RUNNER_ARCH" >&2; exit 1 ;; esac
+          f="$RUNNER_TEMP/debfactory-linux-$arch"
+          gh release download "tool-$TOOL_SHA" --repo opentepache/debfactory --pattern "debfactory-linux-$arch" --dir "$RUNNER_TEMP" ||
+            { echo "::error::no hay release tool-$TOOL_SHA en opentepache/debfactory (lo publica su workflow tool.yml al llegar el commit a main)"; exit 1; }
+          gh attestation verify "$f" --repo opentepache/debfactory \
+            --signer-workflow opentepache/debfactory/.github/workflows/tool.yml \
+            --source-digest "$TOOL_SHA" --source-ref refs/heads/main --deny-self-hosted-runners
+          install -D -m 755 "$f" "$RUNNER_TEMP/bin/debfactory"
+          test "$("$RUNNER_TEMP/bin/debfactory" version)" = "$TOOL_SHA"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       # La base es el commit fijo del evento, no origin/main.
       - id: matrix
@@ -97,9 +106,7 @@ jobs:
         with:
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       - name: build
         env:
           GITHUB_TOKEN: ${{ github.token }} # solo lectura: API de atestaciones de upstream
@@ -134,9 +141,7 @@ jobs:
         with:
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       - name: level2 source
         env:
           GITHUB_TOKEN: ${{ github.token }} # solo lectura: API de GitHub
@@ -172,9 +177,7 @@ jobs:
         with:
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: source-${{ matrix.package }}
@@ -216,9 +219,7 @@ jobs:
         with:
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       # El .deb a probar: el de nivel 1 de la arquitectura o la variante 0 de
       # la suite y arquitectura (accept comprueba que las dos son iguales). Una
       # ampliación de nivel 1 a una suite nueva (matrix.published) prueba el
@@ -274,9 +275,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ${{ runner.temp }}/artifacts
@@ -302,9 +301,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - *tool-checkout
-      - *tool-source
-      - *tool-go
-      - *tool-build
+      - *tool-bin
       - name: ci review
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

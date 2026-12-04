@@ -143,6 +143,22 @@ tool-install:
     fi
     sudo install -D -m 755 -o root -g root "$out/debfactory" "$dst"
     echo "tool-install: instalada $dst"
+    # Los jobs de packages usan el binario que publica .github/workflows/tool.yml
+    # (release tool-<sha>): la PC lo reproduce con la misma receta y exige que
+    # sea idéntico byte a byte.
+    if gh release download "tool-$commit" --repo opentepache/debfactory --pattern debfactory-linux-amd64 --dir "$out" 2>/dev/null; then
+        gov=$(sed -n 's/^go //p' go.mod)
+        GOTOOLCHAIN=go$gov CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+            -ldflags "-X debfactory/internal/version.Commit=$commit" -o "$out/repro" ./cmd/debfactory
+        if ! cmp -s "$out/repro" "$out/debfactory-linux-amd64"; then
+            echo "tool-install: el release tool-$commit no es idéntico al binario reproducido en la PC" >&2
+            exit 1
+        fi
+        echo "tool-install: release tool-$commit reproducido en la PC (idéntico)"
+    else
+        echo "tool-install: aviso: aún no hay release tool-$commit; lo publica el workflow tool.yml" >&2
+        echo "  al llegar el commit a main, y sin él los jobs de packages fallan. Repite tool-install después." >&2
+    fi
     echo "para usarla, en packages: echo $commit > debfactory.version  (y abre un PR)"
 
 # Comprueba la configuración de GitHub y de la PC (GH_TOKEN del mantenedor).

@@ -103,6 +103,7 @@ func LintWorkflow(name string, data []byte) []string {
 		}
 	}
 	out = append(out, matrixContract(name, rawJobs.Jobs)...)
+	out = append(out, toolContract(name, rawJobs.Jobs)...)
 	if len(selfHosted) > 1 {
 		out = append(out, fmt.Sprintf("%s: más de un job en runner propio: %v", name, selfHosted))
 	}
@@ -125,6 +126,49 @@ func runsOn(v any) []string {
 		return out
 	}
 	return nil
+}
+
+// toolVerify son las condiciones con las que un job verifica el binario de
+// debfactory que baja: lo publicó el workflow tool.yml de debfactory, en main,
+// desde el commit exacto de debfactory.version y en un runner de GitHub.
+var toolVerify = []string{
+	"gh attestation verify",
+	"--repo opentepache/debfactory",
+	"--signer-workflow opentepache/debfactory/.github/workflows/tool.yml",
+	`--source-digest "$TOOL_SHA"`,
+	"--source-ref refs/heads/main",
+	"--deny-self-hosted-runners",
+}
+
+// toolContract: ningún job compila debfactory (cada compilación baja el
+// toolchain y los módulos de Go otra vez); el que usa la versión de
+// debfactory.version baja el binario publicado y verifica su atestación.
+func toolContract(name string, jobs map[string]any) []string {
+	var out []string
+	names := make([]string, 0, len(jobs))
+	for j := range jobs {
+		names = append(names, j)
+	}
+	sort.Strings(names)
+	for _, j := range names {
+		b, err := yaml.Marshal(jobs[j])
+		if err != nil {
+			continue
+		}
+		text := string(b)
+		if strings.Contains(text, "go build") || strings.Contains(text, "actions/setup-go@") {
+			out = append(out, fmt.Sprintf("%s: job %s: debfactory no se compila en los jobs: se baja el release tool-<sha> y se verifica", name, j))
+		}
+		if !strings.Contains(text, "debfactory.version") {
+			continue
+		}
+		for _, want := range toolVerify {
+			if !strings.Contains(text, want) {
+				out = append(out, fmt.Sprintf("%s: job %s: el binario de debfactory MUST verificarse con %s", name, j, want))
+			}
+		}
+	}
+	return out
 }
 
 // matrixContract comprueba que los jobs de la matriz usen los campos que emite

@@ -11,7 +11,7 @@ Cómo se instala, se opera y se recupera el pipeline de construcción y publicac
 
 | Repositorio | Visibilidad | Contiene | En la PC |
 |---|---|---|---|
-| `opentepache/debfactory` | público, sin ruleset ni runners | la herramienta, la imagen del runner, `ci/host`, pruebas, specs y esta guía | `~/Develop/debfactory` |
+| `opentepache/debfactory` | público, sin ruleset ni runners propios; su workflow `tool.yml` publica el binario | la herramienta, la imagen del runner, `ci/host`, pruebas, specs y esta guía | `~/Develop/debfactory` |
 | `opentepache/packages` | público, ruleset en `main` | `packages/`, `config/`, `repo/`, `docs/usuario.md`, workflows y `debfactory.version` | `~/Develop/packages` |
 
 El `justfile` de la herramienta trabaja sobre `../packages` (cámbialo con `DEBFACTORY_ROOT`).
@@ -24,6 +24,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | `pr.yml` | `packages`, runner `debfactory-pr` (usuario `dfci`) | Check de cada PR: gates 1–6, sin secretos ni publicación |
 | `main.yml` | `packages`, runner `debfactory-main` (usuario `dfpub`) | Push a `main`, ejecuciones manuales y refirmado |
 | `debfactory.version` | `packages` | Commit de la herramienta que usan los jobs; cambia solo por PR |
+| `tool.yml` y release `tool-<commit>` | `debfactory` | Binario de cada commit de `main` (amd64 y arm64, atestado) que bajan los jobs hospedados (§12) |
 | `/srv/debfactory/tools/<commit>/` | PC, de root | Cada versión instalada con `just tool-install`; montado de solo lectura en los dos runners |
 | lanzador `debfactory` | imagen del runner | Ejecuta la versión que fija `debfactory.version`, o falla nombrando la que falta |
 | `debfactory-runner@{ci,pub}` | PC, systemd | Un contenedor nuevo por job, con configuración JIT de un solo uso |
@@ -126,8 +127,11 @@ Para una instalación nueva:
 
 ## 3. Actualizar la herramienta
 
-1. En `~/Develop/debfactory`, integra los cambios en `main` y ejecuta `just tool-install`. Se
-   niega si hay cambios sin commit o alguna prueba falla. La versión anterior sigue instalada.
+1. En `~/Develop/debfactory`, integra los cambios en `main`, espera a que el workflow `tool`
+   publique el release `tool-<commit>` (un par de minutos) y ejecuta `just tool-install`. Se
+   niega si hay cambios sin commit, si alguna prueba falla o si el binario del release no es
+   idéntico al que reproduce la PC (§12); si el release aún no existe, avisa. La versión
+   anterior sigue instalada.
 2. En `~/Develop/packages`, en una rama: `echo <commit> > debfactory.version`, commit, PR.
 3. El check reconstruye todos los paquetes publicados con la versión nueva y compara los sha256;
    su resumen empieza con el enlace a las diferencias entre las dos versiones. Si un `.deb`
@@ -676,3 +680,38 @@ lintian_false_positives:
   verdad) no se silencia: ante la duda, el paquete no se publica.
 - `debfactory lint` suelto (sin manifiesto) no conoce los falsos positivos, así que sobre un
   paquete que los declara falla igual que antes.
+
+## 12. Binario publicado de la herramienta
+
+Los jobs hospedados de `packages` ya no compilan debfactory: cada compilación bajaba otra vez Go
+y unos 100 MB de módulos, en cada uno de los decenas de jobs de una ejecución (y un corte del
+proxy de Go tumbaba un job). Ahora bajan el binario de su arquitectura del release
+`tool-<commit>` de `opentepache/debfactory` y, antes de usarlo, verifican su atestación con
+`gh attestation verify`:
+
+- firmada por el workflow `opentepache/debfactory/.github/workflows/tool.yml`;
+- desde el commit exacto de `debfactory.version` (`--source-digest`) y en `main`
+  (`--source-ref refs/heads/main`);
+- en un runner de GitHub (`--deny-self-hosted-runners`).
+
+El workflow `tool.yml` corre en cada push a `main` de `debfactory` (y a mano con *Run workflow*).
+Su job `build`, sin escritura del repositorio, compila para amd64 y arm64 con la versión de Go de
+`go.mod`, `CGO_ENABLED=0`, `-trimpath` y el commit en `-ldflags`, y atesta los dos binarios. El
+job `release`, que no hace checkout, los publica con un `SHA256SUMS`. Un release publicado no se
+reemplaza.
+
+La receta es reproducible: `just tool-install` baja el binario amd64 del release, lo vuelve a
+compilar en la PC con la misma receta (`GOTOOLCHAIN` con la versión de `go.mod`, aunque la PC
+tenga otra) y falla si no es idéntico byte a byte. Así la PC no confía solo en GitHub.
+
+`ci-lint` exige en las plantillas que ningún job compile (`go build` o `actions/setup-go`) y que
+todo job que lea `debfactory.version` verifique el binario con esas condiciones. Solo el `plan`
+de `pr.yml` sigue haciendo checkout del código de la herramienta: compara la versión anterior de
+`debfactory.version` con la nueva (§11). El runner propio no cambia: usa la versión instalada en
+`/srv/debfactory/tools/<commit>/`.
+
+| Situación | Qué hacer |
+|---|---|
+| Un job falla con `no hay release tool-<commit>` | El commit de `debfactory.version` no pasó por `main` de `debfactory` o su workflow `tool` falló. Relánzalo (*Run workflow* sobre `main` publica el `HEAD`); un commit que ya no es el `HEAD` necesita un push nuevo a `main` y fijar ese commit. |
+| `tool-install` dice que el release no es idéntico | No fijes ese commit. Compara `go version -m` de los dos binarios (versión de Go, `vcs.modified`, ajustes) y abre un issue: algo en la receta dejó de ser reproducible. |
+
