@@ -300,6 +300,12 @@ func (x *accepter) level1(ctx context.Context) {
 		if deb == "" {
 			continue
 		}
+		// La carpeta de trabajo ($RUNNER_TEMP/debfactory en el job publish) no
+		// existe al empezar el job: sin ella, MkdirTemp falla con "stat".
+		if err := os.MkdirAll(x.r.Workdir, 0o700); err != nil {
+			x.fail(report.Build, arch, "%v", err)
+			continue
+		}
 		local, err := os.MkdirTemp(x.r.Workdir, m.Name+"-accept-")
 		if err != nil {
 			x.fail(report.Build, arch, "%v", err)
