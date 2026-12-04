@@ -30,7 +30,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | `debfactory-runner@{ci,pub}` | PC, systemd | Un contenedor nuevo por job, con configuración JIT de un solo uso |
 | `trusted-gate.sh` | imagen `pub` | Rechaza en el runner confiable todo lo que no sea `main.yml` en `main` de `packages` |
 | `debfactory-refresh.timer` | PC, systemd | Lanza cada semana `refresh` (vuelve a firmar `Valid-Until`) |
-| `watch.yml` | `packages`, runner `debfactory-pr` (usuario `dfci`) | Detector de versiones: propone cada versión estable nueva como PR (§ 6) |
+| `watch.yml` | `packages`, runner de GitHub | Detector de versiones: propone cada versión estable nueva como PR (§ 6) |
 | `debfactory-watch.timer` | PC, systemd | Lanza `watch.yml` cada hora; el ciclo completo corre cada `watch.interval` (24 h) |
 | GitHub App `opentepache-updates` | organización `opentepache` | Identidad del detector: sus PR disparan `verify` sin aprobación y su merge dispara `main.yml` |
 | `/srv/debfactory/data` | PC, dueño `dfpub` | Llavero de la subllave, almacén, generaciones y la copia del pipeline (`ci/`) |
@@ -174,7 +174,9 @@ Para una instalación nueva:
 
 Revisa una vez al día los releases de cada paquete y propone las versiones estables nuevas como
 PR, que valida el check `verify` como cualquier otro (specs/005-upstream-release-watch). No firma
-ni publica: corre en el runner `ci`, sin `<data>` ni la llave.
+ni publica: corre en un runner de GitHub, sin `<data>` ni la llave. Usa el binario publicado de
+la herramienta, verificado como en los demás jobs hospedados (§12). `ci watch` se niega a correr
+en el runner `pub` y en cualquier runner propio que no sea el `ci` (retirado en la fase 009).
 
 ### Instalación (una vez)
 
@@ -490,6 +492,8 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
   nuevo, porque el viejo lo necesita y las PR se quedarían esperando el check `verify`. Borra el servicio, el usuario `dfci`, su Docker
   rootless, `/srv/debfactory/ci` y la regla de nftables.
 - `ci doctor` deja de exigirlo y avisa mientras siga instalado.
+- `watch.yml` también usaba el runner `ci` y no se movió en la fase 009: desde el retiro, sus
+  ejecuciones se quedaban en cola sin runner. Ahora corre en un runner de GitHub (§6).
 
 **Acciones del mantenedor:**
 
