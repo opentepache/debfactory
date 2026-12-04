@@ -180,7 +180,7 @@ tbody th a { font-weight: 700; }
 @media (max-width: 48rem) {
   .hero .wrap { grid-template-columns: 1fr; padding-top: 2.5rem; }
   .ascii { display: none; }
-  .man { grid-template-columns: 1fr; }
+  .man { grid-template-columns: minmax(0, 1fr); }
   .man .body { margin-left: 0; }
 }
 @media print {
