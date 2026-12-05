@@ -1,5 +1,7 @@
 # Verificar un paquete
 
+*Español · [English](verify.md)*
+
 Cómo comprobar por tu cuenta, sin credenciales, que un paquete de `https://apt.opentepache.org`
 es el que dice su página de procedencia y que sale del código o del binario declarado.
 

@@ -1,16 +1,13 @@
 # debfactory
 
+*Español · [English](README.en.md)*
+
 debfactory es la herramienta que construye, prueba, firma y publica **OpenTepache**
 (<https://apt.opentepache.org/>), un repositorio APT con versiones recientes de software libre
 que Debian y Ubuntu no ofrecen al día: herramientas de línea de órdenes y de desarrollo,
 editores, terminales y otras aplicaciones, para amd64 y arm64. Cada paquete es un archivo de
 datos (un manifiesto), sin código por paquete, y sale de la versión estable oficial de su
 proyecto.
-
-*In English: debfactory builds, tests, signs and publishes OpenTepache, a signed APT repository
-of up-to-date free software for Debian and Ubuntu. The site (<https://apt.opentepache.org/>) is
-available in English; anyone can verify a published package with `debfactory verify`
-([guide, in Spanish](docs/verificar.md)).*
 
 ## Usar el repositorio
 
@@ -73,7 +70,7 @@ comprueba Docker y binfmt al empezar y sale con código 3 si falta algo.
 
 ### Componentes
 
-**Manifiesto** (`packages/<nombre>.yaml`). Describe una herramienta: de qué release oficial se
+**Manifiesto** (`packages/<nombre>/<nombre>.yaml`). Describe una herramienta: de qué release oficial se
 descarga cada arquitectura, qué archivos instala y dónde, su licencia esperada, completions, man
 pages, relaciones y suites excluidas. Lo valida un JSON Schema
 ([manifest.v1.schema.json](specs/001-manifest-deb-builder/contracts/manifest.v1.schema.json))
@@ -81,7 +78,7 @@ más reglas semánticas; los errores dicen archivo, campo y regla. Ejemplos en
 [contracts/examples/](specs/001-manifest-deb-builder/contracts/examples/).
 Orden: `debfactory validate [pkg…]`.
 
-**Lockfile** (`packages/<nombre>.lock.yaml`). Guarda, por versión, el sha256 de cada artefacto,
+**Lockfile** (`packages/<nombre>/<nombre>.lock.yaml`). Guarda, por versión, el sha256 de cada artefacto,
 del texto de licencia y del archivo de checksums upstream, y la fecha del release. Solo lo
 escribe `lock`, que verifica contra los checksums upstream y pasa el gate de licencias antes de
 escribir; el build nunca lo toca. Su diff se revisa en git.
@@ -153,7 +150,7 @@ mayor ni cambios de licencia
 El **sitio web** (`debfactory site`, fase 006) es la portada del repositorio en
 `https://apt.opentepache.org/`: comandos para agregarlo, fingerprint y una página por paquete,
 en inglés y en español (`/es/`), sin JavaScript. Se genera desde lo publicado y se sube al final
-de cada `ci main`, `retire` y `refresh`; `just site-serve` muestra una vista previa
+de cada `ci main`, `retire`, `refresh` y `site`; `just site-serve` muestra una vista previa
 ([specs/006](specs/006-repo-website/spec.md); [operación](docs/operacion-ci.md#7-sitio-web-fase-006)).
 
 El **pipeline incremental** (fase 010) amplía una versión publicada a una suite o arquitectura
@@ -168,15 +165,16 @@ fallo no se duplican y se cierran solos. `just tool-install` baja de ~38 a 15 mi
 ### Atajos
 
 ```bash
-just lock fnm        # genera el lockfile
-just build fnm       # construye amd64 y arm64
-just test fnm        # prueba en las 5 suites × 2 arquitecturas
-just build-all       # todos los paquetes
-just check           # gofmt, vet, pruebas unitarias e integración, ci-lint y validate (<= 4 min)
-just e2e             # E2E: compila el canario bob y el sintético tepache-tiny y prueba repo, sitio y nivel 2
-just tool-install    # instala esta versión para los runners (árbol limpio y todas las pruebas)
-just publish fnm     # publica en el repositorio APT local
-just sync r2         # sube el repositorio al hosting y lo verifica
+just lock fnm                    # genera el lockfile
+just build fnm                   # construye amd64 y arm64
+just test fnm                    # prueba en todas las suites × 2 arquitecturas
+just build-all                   # todos los paquetes
+just check                       # gofmt, vet, pruebas unitarias e integración, ci-lint y validate (<= 4 min)
+just e2e                         # E2E: compila el canario bob y el sintético tepache-tiny y prueba repo, sitio y nivel 2
+just tool-install                # instala esta versión para los runners (árbol limpio y todas las pruebas)
+just tool-install skip-tests     # lo mismo sin just check ni just e2e
+just publish fnm                 # publica en el repositorio APT local
+just sync r2                     # sube el repositorio al hosting y lo verifica
 ```
 
 Las órdenes y sus códigos de salida están en
@@ -185,7 +183,7 @@ Las órdenes y sus códigos de salida están en
 ### Agregar o actualizar una herramienta
 
 1. Copiar [example.yaml](specs/001-manifest-deb-builder/contracts/examples/example.yaml) a
-   `packages/<nombre>.yaml` y ajustarlo. Antes, comprobar que la herramienta no está al día en
+   `packages/<nombre>/<nombre>.yaml` y ajustarlo. Antes, comprobar que la herramienta no está al día en
    Debian estable, que su autor no tiene repositorio APT y que ningún repositorio APT comunitario
    gratuito y con condiciones confiables ofrece la versión actual (constitución V).
 2. `just lock <nombre> && just build <nombre> && just test <nombre>`.
