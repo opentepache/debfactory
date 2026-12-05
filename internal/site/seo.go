@@ -5,18 +5,19 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // homeSEO devuelve el título, la meta descripción y el JSON-LD de la portada
 // (FR-025).
 func homeSEO(m *Model, t Strings, lang string) (title, desc string, ld template.JS) {
-	names := make([]string, 0, len(m.Packages))
-	for _, p := range m.Packages {
-		names = append(names, p.Name)
-	}
 	title = fmt.Sprintf(t["seo_home_title"], m.Name)
-	desc = fmt.Sprintf(t["seo_home_desc"], strings.Join(names, ", "))
+	// Lo que distingue al repositorio, en lo que muestra un buscador (~155
+	// caracteres); los nombres de los paquetes van en el ItemList.
+	desc = t["seo_home_desc"]
 	site := map[string]any{
 		"@type":               "WebSite",
 		"name":                m.Name,
@@ -43,13 +44,23 @@ func packageSEO(m *Model, p *Package, t Strings, lang string) (title, desc strin
 	cur := p.Versions[0]
 	title = fmt.Sprintf(t["seo_pkg_title"], p.Name, cur.Upstream, m.Name)
 	summary := p.Summary.EN
-	if lang == "es" && p.Summary.ES != nil {
-		summary = *p.Summary.ES
+	if lang != Langs[0] {
+		// Sin traducción, la descripción va sin resumen: no mezcla idiomas.
+		summary = ""
+		if p.Summary.ES != nil {
+			summary = *p.Summary.ES
+		}
+	}
+	// Lo que se busca primero (nombre, versión y dónde está) y el resumen al
+	// final: si el buscador corta, se pierde lo menos importante.
+	desc = fmt.Sprintf(t["seo_pkg_desc"], p.Name, cur.Upstream, compactSuites(m, cur.Suites, t["seo_and"]),
+		strings.Join(cur.Architectures, ", "))
+	if s := sentence(summary); s != "" {
+		desc += " " + s
 	}
 	if summary == "" {
 		summary = p.Name
 	}
-	desc = fmt.Sprintf(t["seo_pkg_desc"], p.Name, summary, cur.Available)
 	var oses []string
 	for _, s := range m.Repo.Suites {
 		for _, in := range cur.Suites {
@@ -85,6 +96,63 @@ func packageSEO(m *Model, p *Package, t Strings, lang string) (title, desc strin
 	}
 	ld = jsonLD(map[string]any{"@context": "https://schema.org", "@graph": []any{app, crumbs}})
 	return title, desc, ld
+}
+
+// compactSuites resume en qué versiones está una versión publicada, por
+// distribución y en el orden de la configuración: un tramo seguido de 3 o
+// más versiones va como rango ("Debian 12–sid"), si no se listan ("Ubuntu
+// 26.04, 26.10"). Las distribuciones se unen con and.
+func compactSuites(m *Model, published []string, and string) string {
+	var distros []string
+	byDistro := map[string][]Suite{}
+	for _, s := range m.Repo.Suites {
+		if _, ok := byDistro[s.Distro]; !ok {
+			distros = append(distros, s.Distro)
+		}
+		byDistro[s.Distro] = append(byDistro[s.Distro], s)
+	}
+	var parts []string
+	for _, d := range distros {
+		var idx []int
+		for i, s := range byDistro[d] {
+			if slices.Contains(published, s.Name) {
+				idx = append(idx, i)
+			}
+		}
+		if len(idx) == 0 {
+			continue
+		}
+		suites := byDistro[d]
+		// "Debian 14 (testing)" → "Debian": la primera palabra de la etiqueta.
+		name := d
+		if f := strings.Fields(suites[0].Label); len(f) > 0 {
+			name = f[0]
+		}
+		if len(idx) >= 3 && idx[len(idx)-1]-idx[0] == len(idx)-1 {
+			parts = append(parts, name+" "+suites[idx[0]].Version+"–"+suites[idx[len(idx)-1]].Version)
+			continue
+		}
+		var vs []string
+		for _, i := range idx {
+			vs = append(vs, suites[i].Version)
+		}
+		parts = append(parts, name+" "+strings.Join(vs, ", "))
+	}
+	return strings.Join(parts, and)
+}
+
+// sentence pone un resumen como frase: mayúscula inicial y punto final.
+func sentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	r, n := utf8.DecodeRuneInString(s)
+	s = string(unicode.ToUpper(r)) + s[n:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 // jsonLD serializa los datos estructurados. encoding/json escapa <, > y &,
