@@ -56,7 +56,11 @@ func TestE2ESite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []string{"add", "add-debian", "add-ubuntu", "verify-key", "remove"} {
+	steps := []string{"add", "verify-key", "remove"}
+	for _, s := range e.Cfg.Suites {
+		steps = append(steps, "add-"+s.Name)
+	}
+	for _, step := range steps {
 		if blocks[step] == "" {
 			t.Fatalf("falta el bloque %s en la portada", step)
 		}
@@ -94,9 +98,14 @@ func TestE2ESite(t *testing.T) {
 				if s, ok := e.Cfg.Suite(strings.TrimSpace(codename)); ok && !s.Catchall {
 					want = s.Name
 				}
-				// El bloque de la distribución y después el universal (el que
-				// se muestra primero): los dos eligen la misma suite.
-				for _, step := range []string{"add-" + cb.suite.Distro, "add"} {
+				// El bloque de la versión del contenedor (escribe su suite tal
+				// cual) y después el universal (el que se muestra primero, que
+				// en sid elige testing).
+				for _, step := range []string{"add-" + cb.suite.Name, "add"} {
+					want := want
+					if step != "add" {
+						want = cb.suite.Name
+					}
 					out, err := c.Script(ctx, render(step))
 					if err != nil {
 						t.Fatalf("%s: %v", step, err)

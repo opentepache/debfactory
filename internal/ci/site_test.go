@@ -104,6 +104,27 @@ func TestCISite(t *testing.T) {
 	if page("index.html") == "" {
 		t.Error("refresh no repuso el sitio")
 	}
+
+	// site sube solo el sitio: la generación, InRelease, state.yaml y la
+	// auditoría no cambian.
+	os.Remove(filepath.Join(remote, "index.html"))
+	os.Remove(reposync.SiteRecordPath(f.data, "ci-local"))
+	inRelease := page("dists/trixie/InRelease")
+	serial := f.state().Serial
+	state, _ := os.ReadFile(filepath.Join(f.data, "ci", "state.yaml"))
+	audit, _ := os.ReadFile(filepath.Join(f.data, "ci", "audit.jsonl"))
+	if err := f.dispatch("site", Options{}, time.Time{}); err != nil {
+		t.Fatalf("site: %v\n%s", err, f.out.String())
+	}
+	if page("index.html") == "" {
+		t.Error("site no repuso el sitio")
+	}
+	state2, _ := os.ReadFile(filepath.Join(f.data, "ci", "state.yaml"))
+	audit2, _ := os.ReadFile(filepath.Join(f.data, "ci", "audit.jsonl"))
+	if page("dists/trixie/InRelease") != inRelease || f.state().Serial != serial ||
+		string(state) != string(state2) || string(audit) != string(audit2) {
+		t.Error("site cambió la generación, los índices, state.yaml o la auditoría")
+	}
 }
 
 // siteIssue indica si hay un issue abierto de la etapa site.

@@ -225,7 +225,7 @@ type Inputs struct {
 var (
 	pkgNameRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9+.-]+$`)
 	debVersion  = regexp.MustCompile(`^[0-9][A-Za-z0-9.+~-]*$`)
-	validAction = []string{"rebuild", "retire", "refresh", "restore-state-pr"}
+	validAction = []string{"rebuild", "retire", "refresh", "site", "restore-state-pr"}
 )
 
 // Inputs lee y valida los INPUT_*. Una acción vacía es una ejecución de

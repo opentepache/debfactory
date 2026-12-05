@@ -35,7 +35,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | GitHub App `opentepache-updates` | organización `opentepache` | Identidad del detector: sus PR disparan `verify` sin aprobación y su merge dispara `main.yml` |
 | `/srv/debfactory/data` | PC, dueño `dfpub` | Llavero de la subllave, almacén, generaciones y la copia del pipeline (`ci/`) |
 | PR de estado | rama `debfactory/state` de `packages` | `repo/state.yaml` y `repo/audit.jsonl` tras cada publicación; lo integras tú |
-| paso `site` | `ci main`, `retire` y `refresh` | Genera el sitio web desde la generación vigente y lo sube a `ci.destination` (§ 7) |
+| paso `site` | `ci main`, `retire`, `refresh` y `site` | Genera el sitio web desde la generación vigente y lo sube a `ci.destination` (§ 7) |
 | regla de reescritura | zona de Cloudflare `opentepache.org` | Hace que `…/` sirva `…/index.html`; sin ella la raíz del sitio da 404 (§ 7) |
 | Issues `pipeline-failure` | `packages` (públicos) | Un issue por paquete, versión y etapa que falla; se cierran solos |
 
@@ -123,6 +123,7 @@ Para una instalación nueva:
   | `rebuild` | paquete, versión | Construye y prueba desde el commit que la declaró, con la herramienta que fija hoy `main`; si está publicada compara los sha256 y no publica |
   | `retire` | paquete, versión, motivo, `last` | Retira, sincroniza, verifica y deja el retiro en la auditoría |
   | `refresh` | — | Vuelve a firmar con `Valid-Until` nuevo, sincroniza y verifica |
+  | `site` | — | Solo vuelve a generar y subir el sitio web; no firma, no sincroniza y no toca los paquetes, los índices, el estado ni la auditoría |
   | `restore-state-pr` | — | Vuelve a crear el PR de estado desde la copia del pipeline |
 
 ## 3. Actualizar la herramienta
@@ -133,11 +134,16 @@ Para una instalación nueva:
    idéntico al que reproduce la PC (§12); si el release aún no existe, avisa. La versión
    anterior sigue instalada.
 2. En `~/Develop/packages`, en una rama: `echo <commit> > debfactory.version`, commit, PR.
-3. El check reconstruye todos los paquetes publicados con la versión nueva y compara los sha256;
-   su resumen empieza con el enlace a las diferencias entre las dos versiones. Si un `.deb`
+3. Si el diff entre las dos versiones toca alguna ruta de `build-paths.txt`, el check reconstruye
+   todos los paquetes publicados con la versión nueva y compara los sha256; si no (p. ej. un
+   cambio que solo toca el sitio, `internal/site/`), no reconstruye nada. Su resumen empieza con
+   el enlace a las diferencias entre las dos versiones. Si un `.deb`
    publicado cambia, falla nombrando el paquete: sube su `revision` en el mismo PR o corrige la
    herramienta.
-4. Integra. Hasta ese momento, `main` sigue usando la versión anterior sin fallar.
+4. Integra. Hasta ese momento, `main` sigue usando la versión anterior sin fallar. El push a
+   `main` sube el sitio con la versión nueva; si solo cambió el sitio, no publica nada más.
+   Para volver a subirlo sin un push (p. ej. tras un fallo del paso `site`), lanza la acción
+   `site`.
 5. **Podar versiones viejas.** `ci doctor` avisa de las instaladas que `main` no fija. Antes de
    borrar una, comprueba que ningún PR abierto la fija (el aviso no lo consulta):
    `sudo rm -r /srv/debfactory/tools/<commit>`.
@@ -296,7 +302,10 @@ manifiestos y la configuración, y nunca se edita a mano (specs/006-repo-website
 - **Subir a mano a un destino** (p. ej. el de pruebas):
   `debfactory site sync --root ../packages --data /srv/debfactory/data --dest r2test`, como `dfpub`
   o con las credenciales de rclone del destino. `--dry-run` muestra qué subiría y borraría.
-- **En cada `main`, `retire` y `refresh`** el log termina con
+- **Solo el sitio:** la acción manual `site` lo genera de nuevo desde la generación vigente y lo
+  sube, sin firmar ni sincronizar nada. Úsala para un cambio de la herramienta que solo toca la
+  página, o para reparar un sitio atrasado sin cambiar el `Date` de los índices.
+- **En cada `main`, `retire`, `refresh` y `site`** el log termina con
   `site: serial N, P páginas, K KB la mayor; r2: subidas S, borradas B`, o con
   `site: serial N sin cambios; nada que subir`. Las páginas se ven al día en 1–2 minutos
   (`Cache-Control` mutable de 60 s).
@@ -307,7 +316,7 @@ manifiestos y la configuración, y nunca se edita a mano (specs/006-repo-website
 
 | Issue | Qué pasó | Qué hacer |
 |---|---|---|
-| `fallo: pipeline - en site` | No se pudo generar o subir el sitio: el estado no coincide con la generación, una página supera 100 KB, rclone falló | Los paquetes ya están publicados y cada página en línea sigue completa. Mira el log; la siguiente ejecución de `main.yml` (o `refresh`) vuelve a intentarlo y cierra el issue. |
+| `fallo: pipeline - en site` | No se pudo generar o subir el sitio: el estado no coincide con la generación, una página supera 100 KB, rclone falló | Los paquetes ya están publicados y cada página en línea sigue completa. Mira el log; la siguiente ejecución de `main.yml` (o la acción `site`) vuelve a intentarlo y cierra el issue. |
 
 ## 8. Agregar una suite (fase 007)
 

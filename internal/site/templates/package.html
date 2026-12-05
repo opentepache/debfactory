@@ -19,7 +19,8 @@
 <div class="panel-head"><p>{{.Label}} <span class="when">({{.Suite}})</span></p><button class="copy" type="button" hidden data-copy="cmd-own-{{.Suite}}" data-done="{{t $.T "copied"}}">{{t $.T "copy"}}</button></div>
 <pre class="cmd" tabindex="0" aria-label="{{tf $.T "pkg_own_note" $.M.Name}}: {{.Label}}"><code id="cmd-own-{{.Suite}}">{{.Cmd}}</code></pre>{{end}}
 </div>
-<p class="hint">{{tf .T "pkg_own_which" sourcesFile}}</p>{{end}}
+<p class="hint">{{t .T "pkg_own_which"}} <code>grep Suites: {{sourcesFile}}</code></p>
+<p class="hint">{{t .T "pkg_own_why"}}</p>{{end}}
 </div>
 </section>
 

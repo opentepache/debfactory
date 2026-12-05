@@ -124,7 +124,8 @@ p { margin: .5rem 0 1rem; max-width: 72ch; }
 .cmd code { white-space: pre; font: inherit; }
 .block { border: 1px solid var(--line); background: var(--surface); margin: .5rem 0 1rem; }
 /* Una orden por versión de la distribución, separadas */
-.own .cmd + .panel-head { border-top: 1px solid var(--line); }
+.own .cmd + .panel-head, .panel .cmd + .panel-head { border-top: 1px solid var(--line); }
+.version-note { margin: 0; padding: .6rem 1.25rem; border-bottom: 1px dashed var(--line); }
 button.copy { background: transparent; border: 1px solid var(--link); color: var(--link); padding: .3rem .8rem; min-height: 2rem; font-size: .8125rem; }
 code { font: inherit; }
 

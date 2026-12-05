@@ -63,10 +63,19 @@ type Keyring struct {
 // Commands son los bloques que el visitante copia (research D8).
 type Commands struct {
 	Detect Command `json:"detect"` // detecta la suite (FR-002)
-	Debian Command `json:"debian"`
-	Ubuntu Command `json:"ubuntu"`
-	Verify Command `json:"verify"`
-	Remove Command `json:"remove"`
+	// Suites tiene una orden por suite, con la suite escrita tal cual, en el
+	// orden de la configuración: se lee sin saber shell.
+	Suites []SuiteCommand `json:"suites"`
+	Verify Command        `json:"verify"`
+	Remove Command        `json:"remove"`
+}
+
+// SuiteCommand agrega el repositorio para una suite concreta.
+type SuiteCommand struct {
+	Suite  string `json:"suite"`
+	Distro string `json:"distro"`
+	Label  string `json:"label"` // "Debian 13", "Ubuntu 24.04"
+	Command
 }
 
 // Command es un bloque de comandos; Step es su data-debfactory-step.

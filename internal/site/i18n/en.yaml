@@ -22,6 +22,7 @@ add_intro: Copy the block and paste it into a terminal. It downloads the reposit
 distro_label: Distribution
 tab_detect: Detect
 detect_note: Detects your release from /etc/os-release
+version_note: Copy the block for your version. On Linux Mint, Pop!_OS and other derivatives, pick the Ubuntu or Debian release they are based on, or use Detect.
 copy: copy
 copied: copied
 add_note: "The key is only trusted for this repository (Signed-By); it does not change how apt trusts your distribution's own repositories. To undo it:"
@@ -62,7 +63,8 @@ install_note_before: With the repository added
 install_note_link: (how to add it)
 pkg_own_intro: "If your distribution also has a %s package, apt installs its own, because its packages come first (as with backports). To install the %s one, copy the command for your version:"
 pkg_own_note: "Install the %s one"
-pkg_own_which: "Your version is the one in the Suites: line of %s. On Debian sid, if you added the repository with automatic detection, it is the testing one; on derivatives (Linux Mint, Pop!_OS…), the one they are based on."
+pkg_own_which: "Which is your version? The one set when you added the repository. To see it:"
+pkg_own_why: "It may not be the one your system reports: on Debian sid, if you used Detect, it is the testing one; on Linux Mint, Pop!_OS and other derivatives, the Ubuntu or Debian release they are based on."
 man_description: DESCRIPTION
 pkg_built: "Built from the official %s release of %s, checked with lintian and tested by installing it on %s before it is published."
 man_availability: AVAILABILITY

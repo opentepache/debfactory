@@ -44,3 +44,30 @@ func (r *Runner) Refresh(ctx context.Context, o Options) error {
 	r.summary("### debfactory ci refresh\n\nÍndices firmados de nuevo, sincronizados y verificados.")
 	return x.errs.Err()
 }
+
+// Site es `ci site`: vuelve a generar el sitio web desde la generación
+// vigente y lo sube, sin firmar, sincronizar ni tocar los paquetes, los
+// índices, state.yaml ni la auditoría. Sirve para publicar los cambios de una
+// versión de la herramienta que solo tocan la página.
+func (r *Runner) Site(ctx context.Context, o Options) error {
+	if err := r.Env.RequireWriter(r.Cfg); err != nil {
+		return err
+	}
+	x, err := r.newRun(ctx)
+	if err != nil {
+		return err
+	}
+	release, err := r.ciLock()
+	if err != nil {
+		return err
+	}
+	defer release()
+	r.Out.Line("ci: site (ejecución %s)", r.Env.RunID)
+	if _, _, err := x.prepare(ctx); err != nil {
+		x.failErr(ctx, err, report.State, "", "")
+		return x.errs
+	}
+	x.site(ctx)
+	r.summary("### debfactory ci site\n\nSitio web generado de nuevo y subido; los paquetes y los índices no cambian.")
+	return x.errs.Err()
+}

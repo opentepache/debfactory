@@ -38,14 +38,11 @@
 <div class="panel-head"><p>{{t .T "detect_note"}}</p><button class="copy" type="button" hidden data-copy="cmd-add" data-done="{{t .T "copied"}}">{{t .T "copy"}}</button></div>
 <pre class="cmd" tabindex="0" aria-label="{{t .T "tab_detect"}}"><code id="cmd-add" data-debfactory-step="{{.M.Commands.Detect.Step}}">{{.M.Commands.Detect.Script}}</code></pre>
 </div>
-<div class="panel p-debian">
-<div class="panel-head"><p>{{range $i, $s := .M.Repo.Suites}}{{if eq $s.Distro "debian"}}{{$s.Label}} ({{$s.Name}}) {{end}}{{end}}</p><button class="copy" type="button" hidden data-copy="cmd-debian" data-done="{{t .T "copied"}}">{{t .T "copy"}}</button></div>
-<pre class="cmd" tabindex="0" aria-label="Debian"><code id="cmd-debian" data-debfactory-step="{{.M.Commands.Debian.Step}}">{{.M.Commands.Debian.Script}}</code></pre>
-</div>
-<div class="panel p-ubuntu">
-<div class="panel-head"><p>{{range $i, $s := .M.Repo.Suites}}{{if eq $s.Distro "ubuntu"}}{{$s.Label}} LTS ({{$s.Name}}) {{end}}{{end}}</p><button class="copy" type="button" hidden data-copy="cmd-ubuntu" data-done="{{t .T "copied"}}">{{t .T "copy"}}</button></div>
-<pre class="cmd" tabindex="0" aria-label="Ubuntu"><code id="cmd-ubuntu" data-debfactory-step="{{.M.Commands.Ubuntu.Step}}">{{.M.Commands.Ubuntu.Script}}</code></pre>
-</div>
+{{range $d := list "debian" "ubuntu"}}<div class="panel p-{{$d}}">
+<p class="hint version-note">{{t $.T "version_note"}}</p>{{range $.M.Commands.Suites}}{{if eq .Distro $d}}
+<div class="panel-head version"><p>{{.Label}} <span class="when">({{.Suite}})</span></p><button class="copy" type="button" hidden data-copy="cmd-add-{{.Suite}}" data-done="{{t $.T "copied"}}">{{t $.T "copy"}}</button></div>
+<pre class="cmd" tabindex="0" aria-label="{{.Label}}"><code id="cmd-add-{{.Suite}}" data-debfactory-step="{{.Step}}">{{.Script}}</code></pre>{{end}}{{end}}
+</div>{{end}}
 </div>
 <p class="hint">{{t .T "add_note"}} <a href="#remove">{{t .T "remove_title"}}</a>.</p>
 </section>
