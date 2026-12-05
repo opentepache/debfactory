@@ -10,9 +10,10 @@ nav_key: key
 nav_source: source
 theme_toggle: Switch between light and dark theme
 seo_home_title: "%s: recent free software for Debian and Ubuntu"
-seo_home_desc: "APT repository with signed .deb packages of %s for Debian and Ubuntu, built from official stable releases and tested on every supported release."
+seo_home_desc: "Free APT repository with recent versions of free software for Debian and Ubuntu: signed .deb packages, built from official releases and tested on every release."
 seo_pkg_title: "Install %s %s on Debian and Ubuntu (.deb) | %s"
-seo_pkg_desc: "Signed .deb of %s (%s) for %s. amd64 and arm64; updates arrive with apt upgrade."
+seo_pkg_desc: "%s %s for %s: free signed .deb (%s), updated with apt upgrade."
+seo_and: " and "
 status_line: "repository online · %d packages · signed with GPG · free"
 home_title: Recent free software for Debian and Ubuntu, with
 home_lede: Signed .deb packages for amd64 and arm64. Every version is built from the project's official stable release, checked with lintian and installed in a clean container of each supported release before it is published.

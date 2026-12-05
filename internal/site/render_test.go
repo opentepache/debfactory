@@ -9,7 +9,48 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
+
+// TestCompactSuites: un tramo seguido de 3 o más versiones es un rango; si
+// no, una lista; las distribuciones sin la versión no aparecen.
+func TestCompactSuites(t *testing.T) {
+	m := newFixture(t).load(t)
+	for _, tc := range []struct {
+		suites []string
+		want   string
+	}{
+		{[]string{"bookworm", "trixie", "forky", "sid", "noble", "resolute"}, "Debian 12–sid and Ubuntu 24.04, 26.04"},
+		{[]string{"trixie", "forky", "sid"}, "Debian 13–sid"},
+		{[]string{"bookworm", "forky", "sid"}, "Debian 12, 14, sid"},
+		{[]string{"trixie", "forky", "resolute"}, "Debian 13, 14 and Ubuntu 26.04"},
+		{[]string{"forky", "sid"}, "Debian 14, sid"}, // la etiqueta es "Debian 14 (testing)"
+	} {
+		if got := compactSuites(m, tc.suites, " and "); got != tc.want {
+			t.Errorf("%v: %q, se esperaba %q", tc.suites, got, tc.want)
+		}
+	}
+	if got := sentence("recursive search tool"); got != "Recursive search tool." {
+		t.Errorf("sentence = %q", got)
+	}
+}
+
+// TestSpanishSummaryDesc: con resumen en español (i18n.es.summary), la
+// descripción española lo lleva como frase al final.
+func TestSpanishSummaryDesc(t *testing.T) {
+	m := newFixture(t).load(t)
+	es := "gestor de versiones de Neovim"
+	for i := range m.Packages {
+		if m.Packages[i].Name == "bob" {
+			m.Packages[i].Summary.ES = &es
+		}
+	}
+	out := build(t, m)
+	want := `<meta name="description" content="bob 4.3.0 para Debian 13–sid y Ubuntu 24.04, 26.04: .deb firmado y gratuito (amd64, arm64), se actualiza con apt upgrade. Gestor de versiones de Neovim.">`
+	if !strings.Contains(read(t, out, "es/packages/bob/index.html"), want) {
+		t.Errorf("falta %s", want)
+	}
+}
 
 func TestHomePage(t *testing.T) {
 	m := newFixture(t).load(t)
@@ -107,7 +148,7 @@ func TestPackagePage(t *testing.T) {
 	bob := read(t, out, "packages/bob/index.html")
 	for _, want := range []string{
 		"<title>Install bob 4.3.0 on Debian and Ubuntu (.deb) | OpenTepache</title>",
-		`<meta name="description" content="Signed .deb of bob (version manager for Neovim) for Debian 13, 14, sid · Ubuntu 24.04, 26.04.`,
+		`<meta name="description" content="bob 4.3.0 for Debian 13–sid and Ubuntu 24.04, 26.04: free signed .deb (amd64, arm64), updated with apt upgrade. Version manager for Neovim.">`,
 		"<h1>Install bob on Debian and Ubuntu</h1>",
 		`<span>version manager for Neovim</span>`,
 		`<dd class="ver">4.3.0</dd>`, "<code>4.3.0-0~tepache1</code>", `<time datetime="2026-11-13">2026-11-13</time>`,
@@ -233,6 +274,26 @@ func TestSEO(t *testing.T) {
 	}
 	if read(t, out, "favicon.ico") != string(faviconICO) || read(t, out, "apple-touch-icon.png") != string(appleTouchPNG) {
 		t.Error("favicon.ico o apple-touch-icon.png no están en la raíz")
+	}
+
+	// Meta descripciones: lo que distingue al repositorio y, en cada paquete,
+	// versión y dónde está primero; caben en lo que muestra un buscador. Sin
+	// resumen en español, la española no mezcla el inglés.
+	desc := regexp.MustCompile(`<meta name="description" content="([^"]*)">`)
+	for _, n := range []string{"index.html", "es/index.html", "packages/bob/index.html", "es/packages/bob/index.html"} {
+		d := desc.FindStringSubmatch(read(t, out, n))
+		if d == nil {
+			t.Fatalf("%s sin meta descripción", n)
+		}
+		if l := utf8.RuneCountInString(html.UnescapeString(d[1])); l > 170 {
+			t.Errorf("%s: descripción de %d caracteres: %s", n, l, d[1])
+		}
+	}
+	if d := desc.FindStringSubmatch(home)[1]; !strings.HasPrefix(d, "Repositorio APT gratuito con versiones recientes") {
+		t.Errorf("descripción de la portada: %s", d)
+	}
+	if d := desc.FindStringSubmatch(bob)[1]; d != "bob 4.3.0 para Debian 13–sid y Ubuntu 24.04, 26.04: .deb firmado y gratuito (amd64, arm64), se actualiza con apt upgrade." {
+		t.Errorf("descripción de es/packages/bob: %s", d)
 	}
 
 	// llms.txt: para agentes de IA, todo lo necesario en Markdown.

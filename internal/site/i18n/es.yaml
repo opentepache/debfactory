@@ -10,9 +10,10 @@ nav_key: llave
 nav_source: código
 theme_toggle: Cambiar entre tema claro y oscuro
 seo_home_title: "%s: software libre reciente para Debian y Ubuntu"
-seo_home_desc: "Repositorio APT con paquetes .deb firmados de %s para Debian y Ubuntu, construidos desde las versiones estables oficiales y probados en cada versión soportada."
+seo_home_desc: "Repositorio APT gratuito con versiones recientes de software libre para Debian y Ubuntu: .deb firmados, de las versiones oficiales y probados en cada versión."
 seo_pkg_title: "Instalar %s %s en Debian y Ubuntu (.deb) | %s"
-seo_pkg_desc: "Paquete .deb firmado de %s (%s) para %s. amd64 y arm64; las actualizaciones llegan con apt upgrade."
+seo_pkg_desc: "%s %s para %s: .deb firmado y gratuito (%s), se actualiza con apt upgrade."
+seo_and: " y "
 status_line: "repositorio en línea · %d paquetes · firmado con GPG · gratis"
 home_title: Software libre reciente para Debian y Ubuntu, con
 home_lede: Paquetes .deb firmados para amd64 y arm64. Cada versión se construye desde la versión estable oficial del proyecto, pasa lintian y se instala en un contenedor limpio de cada versión soportada antes de publicarse.
