@@ -34,6 +34,11 @@ func TestHomePage(t *testing.T) {
 		`<td>Debian 12, 13, 14, sid · Ubuntu 24.04, 26.04</td>`,
 		`<button class="copy" type="button" hidden data-copy="cmd-add"`,
 		`<button class="theme" type="button" hidden`,
+		// Gratis, para siempre: en la línea de estado y en su propia sección.
+		"signed with GPG · free</p>",
+		`<h2 id="h-free">Free, for good</h2>`,
+		"It aims to stay free forever.",
+		"Supporting the project will never be a requirement to use it.",
 	} {
 		if !strings.Contains(home, want) {
 			t.Errorf("falta %q en la portada", want)

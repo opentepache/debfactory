@@ -61,6 +61,12 @@
 {{if .M.Source}}<p class="hint request">{{t .T "request_text"}} <a href="{{.M.Source}}/issues/new?template=solicitar-paquete.yml">{{t .T "request_link"}}</a>. {{t .T "star_text"}} <a href="{{.M.Source}}">{{t .T "star_link"}}</a>.</p>{{end}}
 </section>
 
+<section class="section" id="free" aria-labelledby="h-free">
+<h2 id="h-free">{{t .T "free_title"}}</h2>
+<p>{{t .T "free_now"}}</p>
+<p>{{t .T "free_costs"}}</p>
+</section>
+
 <section class="section" id="key" aria-labelledby="h-key">
 <h2 id="h-key">{{t .T "verify_title"}}</h2>
 <p class="hint">{{t .T "verify_intro"}}</p>
