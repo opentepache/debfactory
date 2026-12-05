@@ -46,6 +46,9 @@ func (e *Env) Build(ctx context.Context, name string, o Options) error {
 	if err != nil {
 		return report.Wrap(err, report.Lock, m.Name, m.Version, "")
 	}
+	// Orígenes fuera de GitHub que declara el manifiesto (sitio de descargas
+	// de upstream, firma): sin esto, con la caché vacía la descarga falla.
+	e = e.forManifest(m)
 	if m.Level2() {
 		return e.buildLevel2(ctx, m, lk, o)
 	}

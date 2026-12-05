@@ -386,6 +386,13 @@ func (m *Manifest) ExtraHosts() []string {
 	}
 	if m.Level2() {
 		add(m.Source.URL)
+	} else {
+		// Nivel 1: el artefacto y sus checksums pueden venir del sitio de
+		// descargas de upstream (dominio de homepage, con firma fijada).
+		add(m.Artifact.URL)
+	}
+	if m.Checksums != nil {
+		add(m.Checksums.URL)
 	}
 	if m.Signing != nil {
 		add(m.Signing.URL())

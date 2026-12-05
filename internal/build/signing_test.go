@@ -9,10 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/blake2b"
 
+	"debfactory/internal/fetch"
 	"debfactory/internal/lock"
+	"debfactory/internal/testutil"
 )
 
 const exampleSigTmpl = "https://github.com/example/example/releases/download/{{tag}}/example-{{arch}}.tar.gz.minisig"
@@ -81,5 +84,37 @@ func TestLockAndBuildSigned(t *testing.T) {
 	}
 	if d := other.distFiles(); len(d) != 0 {
 		t.Errorf("dist/ = %v", d)
+	}
+}
+
+// TestBuildHomepageArtifactFreshCache: un artefacto del sitio de descargas de
+// upstream (dominio de homepage, con firma fijada, como zig en ziglang.org) se
+// descarga también al construir con la caché vacía, como en un runner de CI
+// (antes solo lock admitía ese host y el build fallaba con "destino no
+// permitido").
+func TestBuildHomepageArtifactFreshCache(t *testing.T) {
+	ctx := context.Background()
+	key := newMinisignKey(1)
+	h := newHarness(t)
+	h.loadSigned(key, key)
+	p := filepath.Join(h.root, "packages/example.yaml")
+	m, _ := os.ReadFile(p)
+	site := "https://dl.example.org/example/1.0.0/example-"
+	m = []byte(strings.NewReplacer(
+		"https://github.com/example/example/releases/download/{{tag}}/example-", "https://dl.example.org/example/{{version}}/example-",
+	).Replace(string(m)))
+	m = []byte(strings.Replace(string(m), "homepage: https://github.com/example/example", "homepage: https://example.org", 1))
+	os.WriteFile(p, m, 0o644)
+	for _, token := range []string{"x86_64", "aarch64"} {
+		data, _ := os.ReadFile(filepath.Join(repo, "testdata/fixtures/ok/example-"+token+".tar.gz"))
+		h.serve(site+token+".tar.gz", data)
+		h.serve(site+token+".tar.gz.minisig", key.sign(data))
+	}
+	if err := h.env.Lock(ctx, "example", true); err != nil {
+		t.Fatalf("lock: %v\n%s", err, h.errb.String())
+	}
+	h.env.Fetcher = fetch.New(t.TempDir(), time.Minute, testutil.Redirect{Server: h.srv})
+	if err := h.env.Build(ctx, "example", Options{}); err != nil {
+		t.Fatalf("build con la caché vacía: %v\n%s", err, h.errb.String())
 	}
 }
