@@ -496,8 +496,9 @@ type provView struct {
 			OK   bool   `json:"ok"`
 		} `json:"signature"`
 		Provenance struct {
-			Present bool `json:"present"`
-			OK      bool `json:"ok"`
+			Present bool     `json:"present"`
+			OK      bool     `json:"ok"`
+			Kinds   []string `json:"kinds"` // slsa, release (vacío en informes anteriores)
 		} `json:"provenance"`
 		TarballVsTag *struct {
 			Extra []string `json:"extra"`

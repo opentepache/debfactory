@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"debfactory/internal/fetch"
@@ -14,7 +15,7 @@ import (
 )
 
 // ProvenanceVerified es el valor del lockfile para un archivo con procedencia
-// SLSA de upstream verificada.
+// de upstream verificada (cada tipo publicado: SLSA y release de GitHub).
 const ProvenanceVerified = "verified"
 
 // provFile es un archivo de upstream ya descargado y verificado por sha256.
@@ -45,7 +46,7 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 	}
 	want := supply.TagOrigin(tag)
 	if o := m.Provenance; o != nil {
-		want = supply.AttestOrigin{Ref: o.Ref, Workflow: o.Workflow}
+		want = supply.AttestOrigin{Tag: tag, Ref: o.Ref, Workflow: o.Workflow}
 	}
 	check := e.Provenance
 	if check == nil {
@@ -53,7 +54,7 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 		if gh == nil {
 			gh = &fetch.GitHub{} // API pública, sin token
 		}
-		a := &supply.Attestor{List: gh.Attestations}
+		a := &supply.Attestor{List: gh.Attestations, RepoID: gh.RepoID}
 		check = a.Check
 	}
 	urls := make([]string, 0, len(files))
@@ -77,6 +78,7 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 		if p.Present {
 			sum.Present = true
 			sum.Count += p.Count
+			sum.Kinds = mergeKinds(sum.Kinds, p.Kinds)
 		}
 		if p.OK {
 			out[u] = ProvenanceVerified
@@ -89,6 +91,18 @@ func (e *Env) checkProvenance(ctx context.Context, m *manifest.Manifest, files m
 		out = nil
 	}
 	return out, sum, nil
+}
+
+// mergeKinds une los tipos de procedencia verificados, sin repetir y en el
+// orden de supply (slsa, release).
+func mergeKinds(have, add []string) []string {
+	var out []string
+	for _, k := range []string{supply.KindSLSA, supply.KindRelease} {
+		if slices.Contains(have, k) || slices.Contains(add, k) {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // newSupplyReport arranca el informe de cadena de suministro (data-model §7)

@@ -180,7 +180,8 @@ func CosignBlobArgs(s *manifest.SigstoreSig, o Origin) []string {
 	return args
 }
 
-// runCosign ejecuta cosign <args> --bundle /in/bundle /in/file.
+// runCosign ejecuta cosign <args> --bundle /in/bundle /in/file; la raíz de
+// confianza de GitHub queda en githubTrustedRootIn.
 func runCosign(ctx context.Context, file, bundle string, args []string) error {
 	if err := container.EnsureImage(ctx, CosignImageTag,
 		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates cosign && rm -rf /var/lib/apt/lists/*\n",
@@ -200,6 +201,10 @@ func runCosign(ctx context.Context, file, bundle string, args []string) error {
 		if err := os.WriteFile(filepath.Join(dir, dst), data, 0o644); err != nil {
 			return err
 		}
+	}
+	// La raíz de confianza de GitHub (atestaciones de release) va siempre.
+	if err := os.WriteFile(filepath.Join(dir, filepath.Base(githubTrustedRootIn)), githubTrustedRoot, 0o644); err != nil {
+		return err
 	}
 	cmd := append([]string{"cosign"}, args...)
 	cmd = append(cmd, "--bundle", "/in/bundle", "/in/file")

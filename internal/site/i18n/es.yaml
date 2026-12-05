@@ -111,8 +111,10 @@ prov_extend: Ampliaciones (registro de auditoría)
 prov_signature: Firma de upstream
 prov_sig_none: upstream no firma sus versiones
 prov_sig_ok: verificada con la llave fijada
-prov_slsa: Procedencia de upstream (SLSA)
+prov_slsa: Procedencia de upstream
 prov_slsa_ok: verificada (repositorio y tag)
+prov_kind_slsa: atestación SLSA
+prov_kind_release: atestación de release de GitHub
 prov_slsa_absent: upstream no la publica
 prov_tag: Tarball de release contra el tag de git
 prov_tag_same: idénticos

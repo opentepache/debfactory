@@ -19,7 +19,7 @@
 </div>
 <dl>{{range $pv.Supply}}{{if .Arch}}<dt>{{.Arch}}</dt><dd></dd>{{end}}
 <dt>{{t $.T "prov_signature"}}</dt><dd>{{if eq .Signature.Type "none"}}{{t $.T "prov_sig_none"}}{{else}}{{.Signature.Type}}: {{t $.T "prov_sig_ok"}}{{end}}</dd>
-<dt>{{t $.T "prov_slsa"}}</dt><dd>{{if .Provenance.OK}}{{t $.T "prov_slsa_ok"}}{{else}}{{t $.T "prov_slsa_absent"}}{{end}}</dd>
+<dt>{{t $.T "prov_slsa"}}</dt><dd>{{if .Provenance.OK}}{{t $.T "prov_slsa_ok"}}{{with .Provenance.Kinds}}: {{range $i, $k := .}}{{if $i}}, {{end}}{{t $.T (printf "prov_kind_%s" $k)}}{{end}}{{end}}{{else}}{{t $.T "prov_slsa_absent"}}{{end}}</dd>
 {{with .TarballVsTag}}<dt>{{t $.T "prov_tag"}}</dt><dd>{{if .Extra}}{{t $.T "prov_tag_extra"}} <code>{{join .Extra ", "}}</code>{{else}}{{t $.T "prov_tag_same"}}{{end}}</dd>{{end}}
 {{with .Toolchain}}<dt>{{t $.T "prov_toolchain"}}</dt><dd>{{.Name}} {{.Version}}: {{t $.T "prov_sig_ok"}}</dd>{{end}}
 {{with .Deps}}<dt>{{t $.T "prov_deps"}}</dt><dd>{{tf $.T "prov_deps_count" .Count}}</dd>{{end}}{{end}}

@@ -111,8 +111,10 @@ prov_extend: Extensions (audit log)
 prov_signature: Upstream signature
 prov_sig_none: upstream does not sign its releases
 prov_sig_ok: verified with the pinned key
-prov_slsa: Upstream provenance (SLSA)
+prov_slsa: Upstream provenance
 prov_slsa_ok: verified (repository and tag)
+prov_kind_slsa: SLSA attestation
+prov_kind_release: GitHub release attestation
 prov_slsa_absent: not published by upstream
 prov_tag: Release tarball vs git tag
 prov_tag_same: identical

@@ -132,6 +132,14 @@ attestations, you can check them on the file whose sha256 the lockfile pins, for
 gh attestation verify atuin-x86_64-unknown-linux-musl.tar.gz --repo atuinsh/atuin
 ```
 
+If the upstream release is immutable, GitHub also signs a release attestation that ties each file
+to the repository and the tag. The tool verifies it like the SLSA one (with GitHub's trust root),
+and the provenance page says which kinds were verified. To check it yourself:
+
+```sh
+gh release verify-asset v3.15.0 shfmt_v3.15.0_linux_amd64 --repo mvdan/sh
+```
+
 If upstream only publishes checksums or signs its releases, that is what the lockfile verified;
 there is no way to tie its binary to its source code without building it, which is what level 2
 does.

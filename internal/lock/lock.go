@@ -40,8 +40,9 @@ type Entry struct {
 	Toolchain        map[string]string `yaml:"toolchain,omitempty"`          // arch -> sha256
 	Deps             []Dep             `yaml:"deps,omitempty"`               // ordenadas por hash
 	ZigdepsSHA256    string            `yaml:"zigdeps_sha256,omitempty"`     // componente .orig-zigdeps
-	// Provenance: URL -> "verified" para los archivos con procedencia SLSA de
-	// upstream verificada (specs/009, FR-016); un build no la puede perder.
+	// Provenance: URL -> "verified" para los archivos con procedencia de
+	// upstream verificada, SLSA o release de GitHub (specs/009, FR-016); un
+	// build no la puede perder.
 	Provenance map[string]string `yaml:"provenance,omitempty"`
 	Signatures map[string]string `yaml:"signatures,omitempty"` // URL de la firma -> sha256
 }
