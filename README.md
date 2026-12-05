@@ -103,7 +103,10 @@ Orden: `debfactory build <pkg> [--arch A] [--check-reproducible]` o `debfactory 
 declarado en el manifiesto hace fallar el build. Los overrides de seguridad, licencia o copyright
 están prohibidos por la configuración; la única salida para una etiqueta de seguridad es declarar
 un falso positivo verificado (`lintian_false_positives`, solo para las etiquetas de
-`lintian.false_positive_tags`, con ruta, motivo y evidencia; constitución 1.13.0).
+`lintian.false_positive_tags`, con ruta, motivo y evidencia; constitución 1.13.0). En nivel 1,
+un paquete MAY declarar una copia embebida real de una biblioteca de
+`lintian.embedded_libraries` (`embedded_libraries`, con versión, ruta y motivo; constitución
+1.16.0): el build verifica la versión en el binario y el sitio la muestra.
 Orden: `debfactory lint <deb…>` (el build ya lo ejecuta).
 
 **Pruebas de instalación**. Para cada suite no excluida y la arquitectura del `.deb` (arm64 por

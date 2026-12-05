@@ -161,6 +161,7 @@ tbody th a { font-weight: 700; }
 .facts dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .4rem 1rem; margin: .5rem 0 0; font-size: .875rem; }
 .facts dt { color: var(--dim); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
+.embedded-note { display: block; color: var(--dim); font-size: .85em; }
 .yes { color: var(--ok); font-weight: 600; }
 .no { color: var(--dim); }
 

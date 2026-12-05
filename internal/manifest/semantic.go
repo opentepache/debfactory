@@ -439,6 +439,24 @@ func (c *checker) overrides() {
 				"%q no admite la excepción de falso positivo (lintian.false_positive_tags)", fp.Tag)
 		}
 	}
+	seen := map[string]bool{}
+	for i, e := range c.m.EmbeddedLibraries {
+		field := fmt.Sprintf("embedded_libraries[%d]", i)
+		if c.m.Level != 1 {
+			c.add(field, "solo en nivel 1: en nivel 2 se enlaza la biblioteca del sistema (constitución VII)")
+		}
+		if _, ok := c.cfg.Lintian.EmbeddedPattern(e.Library); !ok {
+			c.add(field+".library", "%q no admite la excepción de biblioteca embebida (lintian.embedded_libraries)", e.Library)
+		}
+		if !strings.HasPrefix(e.Path, "/") || strings.HasSuffix(e.Path, "/") {
+			c.add(field+".path", "debe ser la ruta absoluta de un archivo del paquete")
+		}
+		key := e.Library + " " + e.Path
+		if seen[key] {
+			c.add(field, "%s en %s está declarada dos veces", e.Library, e.Path)
+		}
+		seen[key] = true
+	}
 }
 
 // destinations exige destinos literales únicos; los que salen de globs se

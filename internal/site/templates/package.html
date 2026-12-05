@@ -88,7 +88,8 @@
 {{if $p.License}}<dt>{{t .T "license"}}</dt><dd>{{$p.License}}</dd>{{end}}
 {{if $p.Homepage}}<dt>{{t .T "upstream"}}</dt><dd><a href="{{$p.Homepage}}" rel="noopener">{{if $p.Upstream}}{{$p.Upstream}}{{else}}{{$p.Homepage}}{{end}}</a></dd>{{end}}
 <dt>{{t .T "col_arch"}}</dt><dd>{{join $cur.Architectures ", "}}</dd>
-</dl>
+{{range $p.EmbeddedIn $cur.Upstream}}<dt>{{t $.T "embedded"}}</dt><dd>{{.Library}} {{.Version}} <span class="embedded-note">{{t $.T "embedded_note"}}</span></dd>
+{{end}}</dl>
 </aside>
 </div>
 </div>

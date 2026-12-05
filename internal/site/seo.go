@@ -254,6 +254,9 @@ func llms(m *Model, t Strings) []byte {
 		if p.License != "" {
 			w(" License: %s.", p.License)
 		}
+		for _, e := range p.EmbeddedIn(cur.Upstream) {
+			w(" Embeds its own copy of %s %s (official binary; system security updates do not reach it).", e.Library, e.Version)
+		}
 		if p.Homepage != "" {
 			w(" Project: %s", p.Homepage)
 		}

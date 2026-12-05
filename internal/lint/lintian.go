@@ -71,6 +71,24 @@ func falsePositives(ctx context.Context) []FalsePositive {
 	return fps
 }
 
+// Embedded es una biblioteca embebida declarada en el manifiesto (nombre que
+// da lintian y ruta del archivo; constitución VII, 1.16.0).
+type Embedded struct{ Library, Path string }
+
+type embKey struct{}
+
+// WithEmbedded lleva en ctx las bibliotecas embebidas declaradas del paquete:
+// evaluate acepta silenciar embedded-library solo para esa biblioteca (de
+// lintian.embedded_libraries) en esa ruta.
+func WithEmbedded(ctx context.Context, es []Embedded) context.Context {
+	return context.WithValue(ctx, embKey{}, es)
+}
+
+func embedded(ctx context.Context) []Embedded {
+	es, _ := ctx.Value(embKey{}).([]Embedded)
+	return es
+}
+
 func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 	if err := container.EnsureImage(ctx, Image, dockerfile(cfg.Lintian.Image), "", imageMaxAge); err != nil {
 		return nil, report.Newf(report.Lintian, "no se pudo preparar la imagen de lintian: %v", err)
@@ -99,7 +117,7 @@ func Run(ctx context.Context, cfg *config.Config, deb string) (*Result, error) {
 			limit, filepath.Base(abs))
 	}
 	r := parse(res.Stdout)
-	if err := evaluate(cfg, r, falsePositives(ctx)); err != nil {
+	if err := evaluate(cfg, r, falsePositives(ctx), embedded(ctx)); err != nil {
 		return r, err
 	}
 	if res.ExitCode == 0 {
@@ -148,12 +166,14 @@ func Tag(line string) string {
 // etiqueta de seguridad, licencia o copyright silenciada por un override, en
 // un .deb o en un paquete fuente, sigue fallando (el override se ignora),
 // salvo un falso positivo verificado: etiqueta de lintian.false_positive_tags
-// declarada en el manifiesto para esa misma ruta (constitución 1.13.0).
-func evaluate(cfg *config.Config, r *Result, fps []FalsePositive) error {
+// declarada en el manifiesto para esa misma ruta (constitución 1.13.0), o
+// una biblioteca embebida declarada: embedded-library de una biblioteca de
+// lintian.embedded_libraries en la ruta declarada (constitución 1.16.0).
+func evaluate(cfg *config.Config, r *Result, fps []FalsePositive, es []Embedded) error {
 	var bad []string
 	for _, l := range r.Overrides {
 		t := Tag(l)
-		if t == "" || cfg.Lintian.Overridable(t) || verifiedFalsePositive(cfg, l, t, fps) {
+		if t == "" || cfg.Lintian.Overridable(t) || verifiedFalsePositive(cfg, l, t, fps) || declaredEmbedded(cfg, l, t, es) {
 			continue
 		}
 		bad = append(bad, l)
@@ -175,6 +195,24 @@ func verifiedFalsePositive(cfg *config.Config, line, tag string, fps []FalsePosi
 	}
 	for _, fp := range fps {
 		if fp.Tag == tag && strings.Contains(line, "["+strings.TrimPrefix(fp.Path, "/")+"]") {
+			return true
+		}
+	}
+	return false
+}
+
+// declaredEmbedded indica que la línea O: es una biblioteca embebida declarada:
+// "embedded-library <biblioteca> [<ruta>]" con la biblioteca en
+// lintian.embedded_libraries y la misma biblioteca y ruta del manifiesto.
+func declaredEmbedded(cfg *config.Config, line, tag string, es []Embedded) bool {
+	if tag != "embedded-library" {
+		return false
+	}
+	for _, e := range es {
+		if _, ok := cfg.Lintian.EmbeddedPattern(e.Library); !ok {
+			continue
+		}
+		if strings.Contains(line, " embedded-library "+e.Library+" ["+strings.TrimPrefix(e.Path, "/")+"]") {
 			return true
 		}
 	}
