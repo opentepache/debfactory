@@ -213,6 +213,48 @@ func TestSEO(t *testing.T) {
 	if !strings.Contains(robots, "Sitemap: https://apt.opentepache.org/sitemap.xml") || !strings.Contains(robots, "Disallow: /pool/") {
 		t.Errorf("robots.txt:\n%s", robots)
 	}
+
+	// Gratis y el catálogo en los datos estructurados; idioma para Open
+	// Graph; favicon declarado y en la raíz; las páginas normales se indexan.
+	home := read(t, out, "es/index.html")
+	for _, want := range []string{
+		`"isAccessibleForFree":true`, `"@type":"ItemList"`, `"numberOfItems":4`,
+		`{"@type":"ListItem","name":"bob","position":2,"url":"https://apt.opentepache.org/es/packages/bob/"}`,
+		`<meta property="og:locale" content="es_MX">`, `<meta property="og:locale:alternate" content="en_US">`,
+		`<link rel="icon" href="/favicon.ico" sizes="32x32">`, `<link rel="icon" href="/assets/favicon.`,
+		`<link rel="apple-touch-icon" href="/apple-touch-icon.png">`, `<meta name="theme-color" content="#12161c">`,
+	} {
+		if !strings.Contains(home, want) {
+			t.Errorf("falta %q en es/index.html", want)
+		}
+	}
+	if !strings.Contains(bob, `"isAccessibleForFree":true`) || strings.Contains(home+bob, `name="robots"`) {
+		t.Error("bob: falta isAccessibleForFree o una página normal lleva meta robots")
+	}
+	if read(t, out, "favicon.ico") != string(faviconICO) || read(t, out, "apple-touch-icon.png") != string(appleTouchPNG) {
+		t.Error("favicon.ico o apple-touch-icon.png no están en la raíz")
+	}
+
+	// llms.txt: para agentes de IA, todo lo necesario en Markdown.
+	llms := read(t, out, "llms.txt")
+	for _, want := range []string{
+		"# OpenTepache\n\n> Free, signed APT repository",
+		"Signing key (master key) fingerprint: `7267 1CD2 2168 4BF7 FDCD  FB39 65B2 7897 5D4F E04B`",
+		"| Debian 13 | `trixie` |", "| Ubuntu 24.04 | `noble` |",
+		"\nSuites: <suite>\n", "sudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg",
+		"sudo apt install -t <suite>-opentepache <package>",
+		"- [bob](https://apt.opentepache.org/packages/bob/): version manager for Neovim. Version 4.3.0 (2026-11-13). " +
+			"Available on Debian 13, 14, sid · Ubuntu 24.04, 26.04; not on Debian 12. License: MIT.",
+		"It aims to stay free forever.",
+		"sudo rm -f /etc/apt/sources.list.d/debfactory.sources",
+	} {
+		if !strings.Contains(llms, want) {
+			t.Errorf("falta %q en llms.txt:\n%s", want, llms)
+		}
+	}
+	if strings.Contains(llms, "Suites: bookworm") || strings.Contains(llms, "](https://apt.opentepache.org/packages/<") {
+		t.Errorf("llms.txt con una suite concreta o un enlace con marcador:\n%s", llms)
+	}
 }
 
 func TestBuildRejects(t *testing.T) {

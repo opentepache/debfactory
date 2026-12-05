@@ -6,11 +6,19 @@
 <title>{{.Title}}</title>
 <meta name="description" content="{{.Desc}}">
 <meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#12161c">
+{{if .NoIndex}}<meta name="robots" content="noindex, follow">
+{{end}}<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="{{.Icon}}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="{{.M.URL}}{{.Self}}">
 {{range .Alt}}<link rel="alternate" hreflang="{{.Lang}}" href="{{$.M.URL}}{{.Href}}">
 {{end}}{{with index .Alt 0}}<link rel="alternate" hreflang="x-default" href="{{$.M.URL}}{{.Href}}">
 {{end}}<meta property="og:type" content="website">
 <meta property="og:site_name" content="{{.M.Name}}">
+<meta property="og:locale" content="{{ogLocale .Lang}}">
+{{range .Alt}}{{if not .Current}}<meta property="og:locale:alternate" content="{{ogLocale .Lang}}">
+{{end}}{{end}}
 <meta property="og:title" content="{{.Title}}">
 <meta property="og:description" content="{{.Desc}}">
 <meta property="og:url" content="{{.M.URL}}{{.Self}}">

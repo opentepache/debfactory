@@ -13,6 +13,9 @@ import (
 // demás bajo /<código>/ (FR-016).
 var Langs = []string{"en", "es"}
 
+// ogLocales es el og:locale (idioma_TERRITORIO) de cada idioma del sitio.
+var ogLocales = map[string]string{"en": "en_US", "es": "es_MX"}
+
 // Strings son los textos fijos de un idioma (i18n/<código>.yaml).
 type Strings map[string]string
 

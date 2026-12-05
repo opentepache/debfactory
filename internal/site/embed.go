@@ -22,5 +22,18 @@ var scriptJS []byte
 //go:embed assets/og.png
 var ogPNG []byte
 
+// Favicon: favicon.ico y apple-touch-icon.png van en la raíz, donde los piden
+// los navegadores y los buscadores aunque la página no los declare; el SVG va
+// con hash en assets/.
+//
+//go:embed assets/favicon.ico
+var faviconICO []byte
+
+//go:embed assets/apple-touch-icon.png
+var appleTouchPNG []byte
+
+//go:embed assets/favicon.svg
+var faviconSVG []byte
+
 //go:embed i18n/*.yaml
 var i18nFS embed.FS

@@ -47,6 +47,8 @@ func TestProvenancePage(t *testing.T) {
 		"https://github.com/opentepache/packages/actions/runs/7", `href="https://search.sigstore.dev/?hash=bb22"`,
 		"Built and tested on GitHub", "the maintainer&#39;s machine rebuilt the .deb", "debfactory verify bob " + v,
 		`<a href="provenance.json">`, "#12",
+		// Una por versión: fuera de los resultados de búsqueda, enlaces sí.
+		`<meta name="robots" content="noindex, follow">`,
 	} {
 		if !strings.Contains(en, want) {
 			t.Errorf("falta %q en la página de procedencia", want)
