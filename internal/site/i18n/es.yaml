@@ -83,6 +83,8 @@ published: publicado
 published_version: versión
 debian_version: paquete
 published_date: publicada
+embedded: "Copia embebida"
+embedded_note: "el binario oficial trae su propia copia; las actualizaciones de seguridad del sistema no la alcanzan"
 license: licencia
 upstream: upstream
 footer_build: Cada paquete se construye, se revisa con lintian y se instala en un contenedor limpio de cada versión antes de firmarse y publicarse.

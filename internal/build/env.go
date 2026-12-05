@@ -94,10 +94,14 @@ func downloadErr(err error, m *manifest.Manifest, arch, origin string) error {
 	return report.Wrap(err, report.Fetch, m.Name, m.Version, arch)
 }
 
-// lintCtx lleva a lintian los falsos positivos verificados del manifiesto
-// (constitución VII, 1.13.0).
+// lintCtx lleva a lintian los falsos positivos verificados (constitución VII,
+// 1.13.0) y las bibliotecas embebidas declaradas (1.16.0) del manifiesto.
 func lintCtx(ctx context.Context, m *manifest.Manifest) context.Context {
-	return lint.WithFalsePositives(ctx, FalsePositives(m))
+	var es []lint.Embedded
+	for _, e := range m.EmbeddedLibraries {
+		es = append(es, lint.Embedded{Library: e.Library, Path: e.Path})
+	}
+	return lint.WithEmbedded(lint.WithFalsePositives(ctx, FalsePositives(m)), es)
 }
 
 // FalsePositives son los falsos positivos verificados del manifiesto, para

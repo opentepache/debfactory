@@ -83,6 +83,8 @@ published: published
 published_version: version
 debian_version: package
 published_date: published
+embedded: "Embedded copy"
+embedded_note: "the official binary carries its own copy; system security updates do not reach it"
 license: license
 upstream: upstream
 footer_build: Every package is built, checked with lintian and installed in a clean container of each release before it is signed and published.

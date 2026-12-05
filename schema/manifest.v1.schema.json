@@ -548,6 +548,40 @@
         }
       }
     },
+    "embedded_libraries": {
+      "description": "Copias embebidas reales de una biblioteca en el binario oficial (solo nivel 1; constitución VII, 1.16.0). La biblioteca MUST estar en lintian.embedded_libraries de la configuración; la versión se verifica en el binario en cada construcción y se muestra en el sitio.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "library",
+          "version",
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "library": {
+            "description": "Nombre que da lintian en embedded-library (p. ej. 'zlib').",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9+._-]*$"
+          },
+          "version": {
+            "description": "Versión de la copia embebida, tal como la extrae el patrón de la configuración.",
+            "type": "string",
+            "pattern": "^[0-9][0-9A-Za-z.+~-]*$"
+          },
+          "path": {
+            "$ref": "#/$defs/absPath"
+          },
+          "reason": {
+            "description": "Por qué no hay alternativa (p. ej. upstream no publica un binario que enlace la biblioteca del sistema).",
+            "type": "string",
+            "minLength": 20
+          }
+        }
+      }
+    },
     "lintian_overrides": {
       "type": "array",
       "items": {

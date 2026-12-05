@@ -157,6 +157,9 @@ func OverrideLines(m *manifest.Manifest) []string {
 		}
 		out = append(out, line+" ["+strings.TrimPrefix(fp.Path, "/")+"]")
 	}
+	for _, e := range m.EmbeddedLibraries {
+		out = append(out, "embedded-library "+e.Library+" ["+strings.TrimPrefix(e.Path, "/")+"]")
+	}
 	return out
 }
 
@@ -174,6 +177,10 @@ func LintianOverrides(m *manifest.Manifest) []byte {
 	for i, fp := range m.LintianFalsePositives {
 		fmt.Fprintf(&b, "# Falso positivo verificado: %s\n# Evidencia: %s\n%s: %s\n", strings.TrimSpace(fp.Reason),
 			strings.TrimSpace(fp.Evidence), m.Name, lines[len(m.LintianOverrides)+i])
+	}
+	for i, e := range m.EmbeddedLibraries {
+		fmt.Fprintf(&b, "# Copia embebida declarada de %s %s (verificada en el binario): %s\n%s: %s\n", e.Library,
+			e.Version, strings.TrimSpace(e.Reason), m.Name, lines[len(m.LintianOverrides)+len(m.LintianFalsePositives)+i])
 	}
 	return []byte(b.String())
 }

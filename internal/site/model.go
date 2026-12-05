@@ -101,6 +101,30 @@ type Package struct {
 	// paquete con el mismo nombre: una orden por suite (OwnInstall).
 	InstallOwn []OwnCmd  `json:"install_own"`
 	Versions   []Version `json:"versions"` // de mayor a menor; la primera es la actual
+	// Embedded son las copias embebidas declaradas en el manifiesto
+	// (constitución VII, 1.16.0): el sitio MUST mostrarlas.
+	Embedded []Embedded `json:"embedded,omitempty"`
+}
+
+// Embedded es una copia embebida de una biblioteca en el binario oficial: la
+// biblioteca, su versión y la versión upstream del manifiesto que la declara
+// (solo se muestra si es la publicada).
+type Embedded struct {
+	Library  string `json:"library"`
+	Version  string `json:"version"`
+	Upstream string `json:"upstream"`
+}
+
+// EmbeddedIn devuelve las copias embebidas declaradas para la versión
+// upstream dada.
+func (p Package) EmbeddedIn(upstream string) []Embedded {
+	var out []Embedded
+	for _, e := range p.Embedded {
+		if e.Upstream == upstream {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Text es un texto en inglés con su traducción opcional al español.
@@ -298,6 +322,9 @@ func loadPackage(cfg *config.Config, root, name string, published []repo.Publish
 		p.License = mf.License.SPDX
 		p.Homepage = mf.Homepage
 		p.Upstream = mf.Upstream
+		for _, e := range mf.EmbeddedLibraries {
+			p.Embedded = append(p.Embedded, Embedded{Library: e.Library, Version: e.Version, Upstream: mf.Version})
+		}
 		if es := mf.I18n.ES; es != nil {
 			if es.Summary != "" {
 				s := es.Summary

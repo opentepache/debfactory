@@ -158,3 +158,18 @@ func TestLintianOverridesFalsePositive(t *testing.T) {
 		t.Errorf("OverrideLines = %v", lines)
 	}
 }
+
+// TestLintianOverridesEmbedded (constitución 1.16.0): la copia embebida
+// declarada va al archivo de overrides con biblioteca, versión y motivo.
+func TestLintianOverridesEmbedded(t *testing.T) {
+	m := &manifest.Manifest{Name: "zig",
+		LintianOverrides: []manifest.LintianOverride{{Tag: "statically-linked-binary", Reason: "static build"}},
+		EmbeddedLibraries: []manifest.EmbeddedLibrary{{Library: "zlib", Version: "1.3.1", Path: "/usr/bin/zig",
+			Reason: "LLVM is linked statically with zlib"}}}
+	want := "# static build\nzig: statically-linked-binary\n" +
+		"# Copia embebida declarada de zlib 1.3.1 (verificada en el binario): LLVM is linked statically with zlib\n" +
+		"zig: embedded-library zlib [usr/bin/zig]\n"
+	if got := string(LintianOverrides(m)); got != want {
+		t.Errorf("overrides =\n%s\nse esperaba\n%s", got, want)
+	}
+}

@@ -450,3 +450,31 @@ func TestRequestAndStar(t *testing.T) {
 		}
 	}
 }
+
+// TestEmbeddedShown (constitución 1.16.0): la página del paquete y llms.txt
+// dicen que el binario trae una copia embebida y su versión, solo si el
+// manifiesto que la declara es el de la versión publicada.
+func TestEmbeddedShown(t *testing.T) {
+	m := newFixture(t).load(t)
+	for i := range m.Packages {
+		if m.Packages[i].Name == "bob" {
+			m.Packages[i].Embedded = []Embedded{{Library: "zlib", Version: "1.3.1", Upstream: "4.3.0"}}
+		}
+		if m.Packages[i].Name == "fnm" {
+			m.Packages[i].Embedded = []Embedded{{Library: "zlib", Version: "1.3.2", Upstream: "9.9.9"}}
+		}
+	}
+	out := build(t, m)
+	for page, want := range map[string]string{
+		"packages/bob/index.html":    `<dt>Embedded copy</dt><dd>zlib 1.3.1 <span class="embedded-note">the official binary carries its own copy`,
+		"es/packages/bob/index.html": `<dt>Copia embebida</dt><dd>zlib 1.3.1 <span class="embedded-note">el binario oficial trae su propia copia`,
+		"llms.txt":                   "License: MIT. Embeds its own copy of zlib 1.3.1 (official binary; system security updates do not reach it).",
+	} {
+		if !strings.Contains(read(t, out, page), want) {
+			t.Errorf("falta en %s: %s", page, want)
+		}
+	}
+	if strings.Contains(read(t, out, "packages/fnm/index.html"), "Embedded copy") || strings.Contains(read(t, out, "llms.txt"), "zlib 1.3.2") {
+		t.Error("una copia declarada para otra versión upstream no se muestra")
+	}
+}

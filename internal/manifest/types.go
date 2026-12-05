@@ -48,8 +48,11 @@ type Manifest struct {
 	// LintianFalsePositives son falsos positivos verificados de etiquetas de
 	// seguridad que no admiten override (constitución 1.13.0, principio VII).
 	LintianFalsePositives []LintianFalsePositive `yaml:"lintian_false_positives"`
-	Watch                 Watch                  `yaml:"watch"`
-	I18n                  I18n                   `yaml:"i18n"`
+	// EmbeddedLibraries son copias embebidas reales declaradas en un binario
+	// oficial de nivel 1 (constitución 1.16.0, principio VII).
+	EmbeddedLibraries []EmbeddedLibrary `yaml:"embedded_libraries"`
+	Watch             Watch             `yaml:"watch"`
+	I18n              I18n              `yaml:"i18n"`
 
 	// File es la ruta del manifiesto relativa a la raíz (packages/<name>.yaml).
 	File string `yaml:"-"`
@@ -325,6 +328,16 @@ type LintianFalsePositive struct {
 	Context  string `yaml:"context"`
 	Reason   string `yaml:"reason"`
 	Evidence string `yaml:"evidence"`
+}
+
+// EmbeddedLibrary es una copia embebida real de una biblioteca en un binario
+// oficial de nivel 1: la biblioteca (el nombre que da lintian), su versión,
+// la ruta exacta del archivo en el paquete y el motivo (constitución VII).
+type EmbeddedLibrary struct {
+	Library string `yaml:"library"`
+	Version string `yaml:"version"`
+	Path    string `yaml:"path"`
+	Reason  string `yaml:"reason"`
 }
 
 // ExtraHosts son los orígenes fuera de GitHub que declara el manifiesto: el

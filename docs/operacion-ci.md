@@ -696,6 +696,45 @@ lintian_false_positives:
 - `debfactory lint` suelto (sin manifiesto) no conoce los falsos positivos, así que sobre un
   paquete que los declara falla igual que antes.
 
+### Bibliotecas embebidas declaradas (constitución 1.16.0)
+
+Un hallazgo real de `embedded-library` en un binario oficial de **nivel 1** se puede aceptar
+por paquete, cuando upstream no publica un binario que enlace la biblioteca del sistema (caso:
+zig, cuyo binario oficial enlaza LLVM con zlib estático). Las etiquetas de licencia o copyright
+siguen sin poder silenciarse nunca.
+
+La configuración (`config/debfactory.yaml`) lista las bibliotecas que admiten la excepción, cada
+una con el patrón que extrae su versión del binario (exactamente un grupo de captura):
+
+```yaml
+lintian:
+  embedded_libraries:
+    zlib: '(?:deflate|inflate) ([0-9]+\.[0-9]+(?:\.[0-9]+)*) Copyright'
+```
+
+El manifiesto la declara así:
+
+```yaml
+embedded_libraries:
+  - library: zlib             # el nombre que da lintian: embedded-library zlib [usr/bin/zig]
+    version: 1.3.1
+    path: /usr/bin/zig
+    reason: The official binary links LLVM statically with zlib; upstream publishes no build linked against the system zlib.
+```
+
+- La validación exige nivel 1, una biblioteca de `lintian.embedded_libraries` y la ruta absoluta
+  de un archivo. Una biblioteca sin patrón en la configuración no se puede declarar.
+- En cada construcción, la herramienta busca el patrón en ese archivo del paquete: si no
+  encuentra la biblioteca, o encuentra otra versión, la versión falla. Una actualización de
+  upstream que cambie la copia embebida obliga a actualizar el manifiesto en una PR.
+- El override va al paquete con la biblioteca, la versión y el motivo como comentario. El chequeo
+  de overrides prohibidos lo acepta solo para `embedded-library` de esa biblioteca en esa ruta.
+- La página del paquete muestra "Copia embebida: zlib 1.3.1" en sus datos, y `llms.txt` lo dice
+  en la línea del paquete, mientras la versión publicada sea la del manifiesto.
+- **Si se publica una vulnerabilidad** de la versión embebida que afecte al paquete, la versión
+  publicada se retira (`debfactory retire <pkg> <versión> --reason …`) hasta que upstream publique
+  un binario corregido.
+
 ## 12. Binario publicado de la herramienta
 
 Los jobs hospedados de `packages` ya no compilan debfactory: cada compilación bajaba otra vez Go

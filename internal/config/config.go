@@ -79,11 +79,23 @@ type Lintian struct {
 	// silenciar como falso positivo verificado, con ruta, motivo y evidencia
 	// (constitución 1.13.0, principio VII). Nunca de licencia ni copyright.
 	FalsePositiveTags []string `yaml:"false_positive_tags"`
+	// EmbeddedLibraries son las bibliotecas que un manifiesto de nivel 1 MAY
+	// declarar como copia embebida real (constitución 1.16.0, principio VII),
+	// con el patrón que extrae su versión del binario: un grupo de captura.
+	EmbeddedLibraries map[string]string `yaml:"embedded_libraries"`
 	// Timeout de una ejecución de lintian; 0 = 30 minutos. Al superarlo,
 	// falla cerrado (specs/009: un XML malicioso del fuente lo colgaba).
 	Timeout Duration `yaml:"timeout"`
 
 	neverOverride []*regexp.Regexp
+	embedded      map[string]*regexp.Regexp
+}
+
+// EmbeddedPattern devuelve el patrón de versión de una biblioteca que admite
+// la excepción de biblioteca embebida declarada (lintian.embedded_libraries).
+func (l *Lintian) EmbeddedPattern(library string) (*regexp.Regexp, bool) {
+	re, ok := l.embedded[library]
+	return re, ok
 }
 
 // licenseTag reconoce las etiquetas de licencia o copyright, que nunca admiten
@@ -661,6 +673,20 @@ func (c *Config) validate() error {
 		case licenseTag.MatchString(tag):
 			return fmt.Errorf("lintian.false_positive_tags[%d]: %q es de licencia o copyright: nunca admite la excepción (constitución VII)", i, tag)
 		}
+	}
+	c.Lintian.embedded = map[string]*regexp.Regexp{}
+	for lib, p := range c.Lintian.EmbeddedLibraries {
+		if !regexp.MustCompile(`^[a-z0-9][a-z0-9+._-]*$`).MatchString(lib) {
+			return fmt.Errorf("lintian.embedded_libraries: %q no es un nombre de biblioteca de lintian", lib)
+		}
+		re, err := regexp.Compile(p)
+		if err != nil {
+			return fmt.Errorf("lintian.embedded_libraries.%s: regex inválida: %v", lib, err)
+		}
+		if re.NumSubexp() != 1 {
+			return fmt.Errorf("lintian.embedded_libraries.%s: el patrón necesita exactamente un grupo de captura (la versión)", lib)
+		}
+		c.Lintian.embedded[lib] = re
 	}
 	c.Lintian.neverOverride = nil
 	for i, p := range c.Lintian.NeverOverridePatterns {

@@ -99,7 +99,10 @@ Command: `debfactory build <pkg> [--arch A] [--check-reproducible]` or `debfacto
 override declared in the manifest fails the build. Security, license or copyright overrides are
 forbidden by the configuration; the only way out for a security tag is to declare a verified
 false positive (`lintian_false_positives`, only for the tags in `lintian.false_positive_tags`,
-with path, reason and evidence; constitution 1.13.0).
+with path, reason and evidence; constitution 1.13.0). At level 1, a package MAY declare a real
+embedded copy of a library listed in `lintian.embedded_libraries` (`embedded_libraries`, with
+version, path and reason; constitution 1.16.0): the build checks the version in the binary and
+the site shows it.
 Command: `debfactory lint <deb…>` (the build already runs it).
 
 **Installation tests**. For each non-excluded suite and the `.deb`'s architecture (arm64 through

@@ -26,6 +26,8 @@ lintian:
     - "^non-standard-executable-perm$"
   false_positive_tags:       # constitución VII (1.13.0): solo como falso positivo verificado, con evidencia
     - embedded-library
+  embedded_libraries:        # constitución VII (1.16.0): copia embebida real en nivel 1; patrón de la versión
+    zlib: '(?:deflate|inflate) ([0-9]+\.[0-9]+(?:\.[0-9]+)*) Copyright'
 
 elf_dependencies:          # NEEDED -> paquete; {glibc} se reemplaza por la GLIBC_x.y máxima
   libc.so.6:       "libc6 (>= {glibc})"

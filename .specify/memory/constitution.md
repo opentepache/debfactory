@@ -155,8 +155,25 @@ la confianza de APT.
   que el hallazgo no es real (p. ej. la dependencia que contiene los textos que lintian reconoce
   y que no incluye la biblioteca señalada), y se revisa en el PR como cualquier cambio de
   manifiesto. Las etiquetas de licencia o copyright MUST NOT entrar en esa lista. Un hallazgo
-  real (p. ej. una copia embebida de una biblioteca) MUST NOT silenciarse; ante la duda, no se
-  publica.
+  real (p. ej. una copia embebida de una biblioteca) MUST NOT silenciarse, salvo la excepción
+  siguiente; ante la duda, no se publica.
+- **Bibliotecas embebidas declaradas (nivel 1)**: un paquete MAY optar por silenciar
+  `embedded-library` aunque el hallazgo sea real, solo si se cumplen todas estas condiciones:
+  - es de nivel 1 (el binario oficial de upstream, sin recompilar) y upstream no publica un
+    binario que enlace la biblioteca del sistema;
+  - la biblioteca está en la lista de bibliotecas que admiten esta excepción, versionada en la
+    configuración compartida junto con el patrón que extrae su versión del binario; una
+    biblioteca sin patrón MUST NOT declararse;
+  - el manifiesto declara la biblioteca, su versión, la ruta exacta del archivo y el motivo, y se
+    revisa en el PR como cualquier cambio de manifiesto;
+  - la herramienta MUST verificar en cada construcción que la versión embebida en ese archivo
+    coincide con la declarada; si no coincide o no la encuentra, la versión MUST fallar;
+  - la página del paquete en el sitio MUST indicar que incluye una copia embebida de la
+    biblioteca y su versión;
+  - si se publica una vulnerabilidad de la versión embebida que afecte al paquete, la versión
+    publicada MUST retirarse hasta que upstream publique un binario corregido.
+
+  Las etiquetas de licencia o copyright MUST NOT silenciarse nunca, tampoco con esta excepción.
 - Todo paquete MUST pasar una prueba de instalación real en un contenedor limpio de cada suite
   soportada no excluida y de cada arquitectura soportada no excluida antes de publicarse.
 - Si la prueba falla en cualquier suite o arquitectura no excluida, el paquete MUST NOT
@@ -172,7 +189,11 @@ la confianza de APT.
 *Rationale*: un repositorio parcialmente roto es peor que una actualización retrasada, y la
 confianza en un repositorio de terceros solo es legítima si cualquiera puede comprobarlo. Un
 falso positivo verificado no protege a nadie: bloquearlo solo deja fuera software legítimo
-(p. ej. una reimplementación en Rust puro que copia los mensajes de una biblioteca de C).
+(p. ej. una reimplementación en Rust puro que copia los mensajes de una biblioteca de C). Una
+copia embebida real sí tiene un costo: no recibe las actualizaciones de seguridad de la
+distribución. Se acepta solo por paquete, cuando upstream no ofrece otra cosa (p. ej. zig, cuyo
+binario oficial enlaza LLVM con zlib estático), con la versión verificada en cada construcción,
+visible para el usuario y con la obligación de retirarla si esa versión resulta vulnerable.
 
 ### VIII. Automatización sin humanos en el camino feliz
 
@@ -312,4 +333,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.15.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-02
+**Version**: 1.16.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-04

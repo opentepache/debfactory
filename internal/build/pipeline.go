@@ -302,6 +302,17 @@ func (e *Env) assembleAndPackage(ctx context.Context, m *manifest.Manifest, entr
 	if err != nil {
 		return nil, fail(report.Assemble, err)
 	}
+	// Copias embebidas declaradas: la versión del binario MUST ser la del
+	// manifiesto en cada construcción (constitución VII, 1.16.0).
+	for _, emb := range m.EmbeddedLibraries {
+		re, ok := e.Cfg.Lintian.EmbeddedPattern(emb.Library)
+		if !ok {
+			return nil, fail(report.Assemble, fmt.Errorf("embedded_libraries: %q no está en lintian.embedded_libraries", emb.Library))
+		}
+		if err := assemble.CheckEmbedded(files, emb.Library, emb.Version, emb.Path, re); err != nil {
+			return nil, fail(report.Assemble, err)
+		}
+	}
 	man, err := assemble.Man(m, arch, src, filepath.Join(dir, "man"))
 	if err != nil {
 		return nil, fail(report.Assemble, err)
