@@ -78,3 +78,46 @@ func (m *Manifest) RenderURL(tmpl, arch string) (string, error) {
 	}
 	return Render(tmpl, v)
 }
+
+// Forjas de upstream admitidas (constitución I: se amplía el esquema). En
+// GitHub hay releases con assets, atestaciones y Scorecard; en Codeberg
+// (Forgejo) solo se usan los tags: las versiones y la fecha de
+// SOURCE_DATE_EPOCH salen del tag, y el artefacto sale de sus releases o del
+// dominio de homepage con la firma de upstream fijada.
+const (
+	ForgeGitHub   = "github"
+	ForgeCodeberg = "codeberg"
+)
+
+// ForgeName es la forja de upstream (github si el manifiesto no la declara).
+func (m *Manifest) ForgeName() string {
+	if m.Forge == "" {
+		return ForgeGitHub
+	}
+	return m.Forge
+}
+
+// OnGitHub indica si upstream vive en GitHub (atestaciones, Scorecard y
+// releases con assets).
+func (m *Manifest) OnGitHub() bool { return m.ForgeName() == ForgeGitHub }
+
+// ForgeBase es la URL del repositorio de upstream con "/" final.
+func (m *Manifest) ForgeBase() string {
+	if m.ForgeName() == ForgeCodeberg {
+		return "https://codeberg.org/" + m.Upstream + "/"
+	}
+	return "https://github.com/" + m.Upstream + "/"
+}
+
+// ReleasePrefix es el prefijo de los assets del release de tag.
+func (m *Manifest) ReleasePrefix(tag string) string {
+	return m.ForgeBase() + "releases/download/" + tag + "/"
+}
+
+// TagArchiveURL es el tarball que la forja genera para el tag.
+func (m *Manifest) TagArchiveURL(tag string) string {
+	if m.ForgeName() == ForgeCodeberg {
+		return m.ForgeBase() + "archive/" + tag + ".tar.gz"
+	}
+	return m.ForgeBase() + "archive/refs/tags/" + tag + ".tar.gz"
+}

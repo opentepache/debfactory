@@ -1,0 +1,24 @@
+# want: artifact.url: fuera de la forja: solo se admite con signing fijado
+schema: 1
+name: homepage-unsigned
+version: 1.0.0
+revision: 1
+level: 1
+tag: "{{version}}"
+summary: example tool downloaded from its site without a signature
+description: |
+  The artifact comes from the project's own site but no upstream signature
+  is pinned, so nothing ties the download to upstream.
+homepage: https://example.org
+upstream: example/tool
+forge: codeberg
+license:
+  spdx: MIT
+  file: {archive: LICENSE}
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository with reliable terms ships the current release.
+arch_map: {amd64: x86_64, arm64: aarch64}
+artifact:
+  url: https://example.org/download/{{version}}/tool-{{arch}}.tar.xz
+  format: tar.xz
+install:
+  - {src: tool, dst: /usr/bin/}

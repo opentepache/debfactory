@@ -150,7 +150,7 @@ func (e *Env) Lock(ctx context.Context, name string, force bool) error {
 		return fail(report.License, "", err)
 	}
 
-	rel, err := e.GitHub.Release(ctx, m.Upstream, tag)
+	rel, err := e.upstreamRelease(ctx, m, tag)
 	if err != nil {
 		return fail(report.Lock, "", err)
 	}
@@ -198,7 +198,7 @@ func (e *Env) lockLicense(ctx context.Context, m *manifest.Manifest, tag string,
 		if err != nil {
 			return nil, fail(err)
 		}
-		d, err := get(fetch.LicenseURL(m.Upstream, tag, p), "")
+		d, err := get(licenseFileURL(m, tag, p), "")
 		if err != nil {
 			return nil, err
 		}

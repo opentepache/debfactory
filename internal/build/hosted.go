@@ -129,7 +129,7 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 		return err
 	}
 	rep.TarballVsTag, rep.Toolchain, rep.Deps = extra.tag, extra.toolchain, extra.deps
-	if e.Scorecard != nil {
+	if e.Scorecard != nil && m.OnGitHub() {
 		rep.Scorecard = e.Scorecard(ctx, m.Upstream)
 	}
 	res := &SourceResult{Package: m.Name, Version: m.Version, OrigSHA256: entry.SourceSHA256, Suites: map[string]SourceSuite{}}

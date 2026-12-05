@@ -6,6 +6,7 @@ import (
 	"debfactory/internal/build"
 	"debfactory/internal/config"
 	"debfactory/internal/container"
+	"debfactory/internal/fetch"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
 )
@@ -39,6 +40,10 @@ type Runner struct {
 	// Notifier recibe fallos y resoluciones; nil = issues de GitHub en las
 	// órdenes pub (notify.go).
 	Notifier Notifier
+
+	// Codeberg consulta los tags de los upstream con forge: codeberg en el
+	// detector de versiones (nil = la API pública de codeberg.org).
+	Codeberg *fetch.Codeberg
 
 	// Gates sustituye los gates 1–6 en las pruebas de internal/ci (que no
 	// usan Docker): deja en root/dist los .deb y sus informes y devuelve el
