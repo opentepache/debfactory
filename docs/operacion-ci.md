@@ -132,7 +132,9 @@ Para una instalación nueva:
    publique el release `tool-<commit>` (un par de minutos) y ejecuta `just tool-install`. Se
    niega si hay cambios sin commit, si alguna prueba falla o si el binario del release no es
    idéntico al que reproduce la PC (§12); si el release aún no existe, avisa. La versión
-   anterior sigue instalada.
+   anterior sigue instalada. `just tool-install skip-tests` instala sin correr `just check`
+   ni `just e2e` (úsalo solo si ya pasaron para ese commit); la comparación con el release se
+   hace igual.
 2. En `~/Develop/packages`, en una rama: `echo <commit> > debfactory.version`, commit, PR.
 3. Si el diff entre las dos versiones toca alguna ruta de `build-paths.txt`, el check reconstruye
    todos los paquetes publicados con la versión nueva y compara los sha256; si no (p. ej. un
