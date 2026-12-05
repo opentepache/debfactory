@@ -194,6 +194,22 @@ atestación de aqua (tipo `release/v0.2`, solo con sello de tiempo) se ignora.
 aqua publica atestaciones; su `multiple.intoto.jsonl` (SLSA) no se usa porque las atestaciones de
 GitHub ya lo cubren.
 
+**Actualización (2026-12-05): atestaciones de release.** La atestación `release/v0.2` que se
+ignoraba la firma GitHub para los releases inmutables, con su propia raíz de confianza (CA
+`fulcio.githubapp.com` y sello de tiempo `timestamp.githubapp.com`, sin Rekor ni registros CT); por
+eso no verificaba con la raíz pública. La constitución (III) exige verificar la procedencia que
+upstream publique, y chezmoi y fresh-editor solo publican esa. Desde ahora se verifica también:
+`cosign verify-blob-attestation --type https://in-toto.io/attestation/release/v0.2 --trusted-root
+<raíz de GitHub> --certificate-identity https://dotcom.releases.github.com
+--certificate-oidc-issuer-regexp '.*' --use-signed-timestamps --insecure-ignore-tlog
+--insecure-ignore-sct` (la política de `gh release verify-asset`), y después, en el contenido
+firmado, `repository` (sin distinguir mayúsculas), `repositoryId` (contra la API: resiste
+renombres) y `tag`. La raíz va embebida en la herramienta (`internal/supply/github_trusted_root.json`,
+la línea de `fulcio.githubapp.com` de `gh attestation trusted-root`, obtenida vía TUF); si GitHub
+rota su CA, las atestaciones nuevas fallan hasta actualizarla. De cada tipo publicado (SLSA o
+release) al menos una atestación MUST verificar. Medición con el cosign de trixie (2.5.0) y shfmt
+v3.15.0: archivo correcto → OK; alterado, otro tag u otra identidad → falla; raíz pública → falla.
+
 ## D12. OpenSSF Scorecard (FR-017)
 
 **Decisión**: un job hospedado de la PR consulta `api.securityscorecards.dev` (público, sin llave,

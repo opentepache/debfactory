@@ -133,6 +133,14 @@ ejemplo:
 gh attestation verify atuin-x86_64-unknown-linux-musl.tar.gz --repo atuinsh/atuin
 ```
 
+Si el release de upstream es inmutable, GitHub firma además una atestación de release que liga cada
+archivo al repositorio y al tag. La herramienta la verifica igual que la SLSA (con la raíz de
+confianza de GitHub) y la página de procedencia dice qué tipos se verificaron. Para comprobarla tú:
+
+```sh
+gh release verify-asset v3.15.0 shfmt_v3.15.0_linux_amd64 --repo mvdan/sh
+```
+
 Si upstream solo publica checksums o firma sus versiones, eso es lo que el lockfile dejó
 verificado; no hay forma de ligar su binario a su código fuente sin compilarlo, que es lo que
 hace el nivel 2.

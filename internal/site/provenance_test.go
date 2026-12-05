@@ -74,6 +74,33 @@ func TestProvenancePage(t *testing.T) {
 	}
 }
 
+// TestProvenanceKinds: la página dice qué tipos de procedencia de upstream
+// se verificaron (SLSA, release de GitHub) en los dos idiomas.
+func TestProvenanceKinds(t *testing.T) {
+	m := newFixture(t).load(t)
+	var p *Package
+	for i := range m.Packages {
+		if m.Packages[i].Name == "bob" {
+			p = &m.Packages[i]
+		}
+	}
+	if p == nil {
+		t.Fatal("el fixture no tiene bob")
+	}
+	v := p.Versions[0].Version
+	p.Versions[0].ProvenanceFile = []byte(strings.Replace(provJSON,
+		`"provenance": {"present": false, "ok": false, "count": 0}`,
+		`"provenance": {"present": true, "ok": true, "count": 2, "kinds": ["slsa", "release"]}`, 1))
+	out := build(t, m)
+	rel := "packages/bob/" + v + "/index.html"
+	if got := read(t, out, rel); !strings.Contains(got, "verified (repository and tag): SLSA attestation, GitHub release attestation") {
+		t.Error("la página en inglés no dice qué tipos se verificaron")
+	}
+	if got := read(t, out, "es/"+rel); !strings.Contains(got, "verificada (repositorio y tag): atestación SLSA, atestación de release de GitHub") {
+		t.Error("la página en español no dice qué tipos se verificaron")
+	}
+}
+
 // TestArchExclusionShown (specs/009, T043): la página del paquete muestra la
 // arquitectura excluida y su motivo, y la versión solo sus arquitecturas.
 func TestArchExclusionShown(t *testing.T) {

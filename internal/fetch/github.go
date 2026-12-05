@@ -145,6 +145,22 @@ func LicenseURL(repo, tag, p string) string {
 	return "https://" + rawHost + "/" + repo + "/" + neturl.PathEscape(tag) + "/" + strings.Join(segs, "/")
 }
 
+// RepoID devuelve el id numérico del repositorio, que no cambia al renombrarlo
+// (las atestaciones de release lo registran).
+func (g *GitHub) RepoID(ctx context.Context, repo string) (int64, error) {
+	var r struct {
+		ID int64 `json:"id"`
+	}
+	code, err := g.getJSON(ctx, "/repos/"+repo, &r)
+	if err != nil {
+		return 0, err
+	}
+	if code != http.StatusOK || r.ID == 0 {
+		return 0, fmt.Errorf("API de GitHub: repositorio %s: HTTP %d", repo, code)
+	}
+	return r.ID, nil
+}
+
 // Attestations devuelve los bundles de sigstore de las atestaciones de GitHub
 // del repositorio para un digest sha256 (specs/009, research D11). Sin
 // atestaciones (404) devuelve una lista vacía. Solo usa los bundles que
