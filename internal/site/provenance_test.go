@@ -1,6 +1,8 @@
 package site
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -46,7 +48,7 @@ func TestProvenancePage(t *testing.T) {
 		"Provenance of bob " + v, "upstream does not sign its releases", "not published by upstream",
 		"https://github.com/opentepache/packages/actions/runs/7", `href="https://search.sigstore.dev/?hash=bb22"`,
 		"Built and tested on GitHub", "the maintainer&#39;s machine rebuilt the .deb", "debfactory verify bob " + v,
-		`<a href="provenance.json">`, "#12",
+		`<a href="/packages/bob/` + v + `/provenance.json">`, "#12",
 		// Una por versión: fuera de los resultados de búsqueda, enlaces sí.
 		`<meta name="robots" content="noindex, follow">`,
 	} {
@@ -57,6 +59,14 @@ func TestProvenancePage(t *testing.T) {
 	es := read(t, out, "es/"+rel+"index.html")
 	if !strings.Contains(es, "Procedencia de bob "+v) || !strings.Contains(es, "upstream no firma sus versiones") {
 		t.Error("falta la página de procedencia en español")
+	}
+	// El JSON se publica una sola vez, fuera de /es/: la página en español
+	// lo enlaza desde la raíz (un enlace relativo daba 404).
+	if !strings.Contains(es, `<a href="/packages/bob/`+v+`/provenance.json">`) {
+		t.Error("la página en español no enlaza el provenance.json publicado")
+	}
+	if _, err := os.Stat(filepath.Join(out, "es", rel, "provenance.json")); err == nil {
+		t.Error("provenance.json no se publica en /es/")
 	}
 	pkg := read(t, out, "packages/bob/index.html")
 	if !strings.Contains(pkg, `href="/packages/bob/`+v+`/"`) {
