@@ -222,6 +222,27 @@ type InstallItem struct {
 	Src  string `yaml:"src"`
 	Dst  string `yaml:"dst"`
 	Mode string `yaml:"mode"`
+	// Exclude son archivos o subdirectorios de un src directorio que no se
+	// instalan, cada uno con su motivo (p. ej. un archivo con texto no libre).
+	Exclude []InstallExclude `yaml:"exclude"`
+}
+
+// InstallExclude es una ruta relativa al directorio src (un archivo, o un
+// subdirectorio si termina en "/") que no se instala, con su motivo.
+type InstallExclude struct {
+	Path   string `yaml:"path"`
+	Reason string `yaml:"reason"`
+}
+
+// Excludes indica si rel (relativa al directorio src) cae en una exclusión,
+// y cuál.
+func (it InstallItem) Excludes(rel string) (int, bool) {
+	for i, x := range it.Exclude {
+		if rel == x.Path || (strings.HasSuffix(x.Path, "/") && strings.HasPrefix(rel, x.Path)) {
+			return i, true
+		}
+	}
+	return -1, false
 }
 
 // Completion tiene exactamente uno de sus campos.

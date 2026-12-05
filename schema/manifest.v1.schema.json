@@ -683,6 +683,28 @@
           "type": "string",
           "pattern": "^0[0-7]{3}$",
           "description": "Por defecto: 0755 si el archivo de origen tiene el bit ejecutable, si no 0644."
+        },
+        "exclude": {
+          "description": "Solo si src es un directorio: archivos o subdirectorios (terminados en '/'), relativos a src, que no se instalan. Cada uno con su motivo; una exclusión que no coincide con nada hace fallar la construcción.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "reason"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 10
+              }
+            }
+          }
         }
       }
     },
