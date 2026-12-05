@@ -3,6 +3,7 @@ package manifest
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,5 +129,21 @@ func TestParseReportsAllErrors(t *testing.T) {
 	var list report.Errors
 	if !errors.As(err, &list) || len(list) != 2 {
 		t.Fatalf("se esperaban 2 errores, hay: %v", err)
+	}
+}
+
+// TestManPageYAML: man acepta un glob (cadena) o {file, name}.
+func TestManPageYAML(t *testing.T) {
+	m, _ := parseFixture(t, "../../testdata/manifests/valid/renamed-command.yaml")
+	want := []ManPage{{File: "doc/*.5"}, {File: "doc/fd.1", Name: "fdfind.1"}}
+	if !slices.Equal(m.Man, want) {
+		t.Errorf("Man = %+v", m.Man)
+	}
+	if m.CompletionCommand() != "fdfind" {
+		t.Errorf("CompletionCommand = %q", m.CompletionCommand())
+	}
+	m.Completions.Command = ""
+	if m.CompletionCommand() != "renamed-command" {
+		t.Errorf("sin command: %q", m.CompletionCommand())
 	}
 }

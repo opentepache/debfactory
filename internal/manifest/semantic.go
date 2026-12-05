@@ -113,7 +113,7 @@ func (c *checker) fields() []field {
 			field{"completions." + sc.Shell + ".generate", sc.Generate, nil})
 	}
 	for i, g := range m.Man {
-		fs = append(fs, field{fmt.Sprintf("man[%d]", i), g, urlVars})
+		fs = append(fs, field{manField(i, g), g.File, urlVars})
 	}
 	return fs
 }
@@ -438,13 +438,43 @@ func (c *checker) paths() {
 		rel("completions."+sc.Shell+".file", sc.File)
 	}
 	for i, g := range m.Man {
-		rel(fmt.Sprintf("man[%d]", i), g)
+		rel(manField(i, g), g.File)
+		if g.Name == "" {
+			continue
+		}
+		switch {
+		case IsGlob(g.File):
+			c.add(fmt.Sprintf("man[%d].file", i), "con name debe ser un archivo concreto, no un glob")
+		case !manName.MatchString(g.Name):
+			c.add(fmt.Sprintf("man[%d].name", i), "%q no es un nombre de man page (p. ej. fdfind.1)", g.Name)
+		}
+	}
+	if cmd := m.Completions.Command; cmd != "" {
+		switch {
+		case len(m.Completions.List()) == 0:
+			c.add("completions.command", "sin completions declaradas")
+		case !commandName.MatchString(cmd):
+			c.add("completions.command", "%q no es un nombre de comando válido", cmd)
+		}
 	}
 	for i, o := range m.LintianOverrides {
 		if hasDotDot(o.Path) {
 			c.add(fmt.Sprintf("lintian_overrides[%d].path", i), "ruta inválida %q", o.Path)
 		}
 	}
+}
+
+var (
+	manName     = regexp.MustCompile(`^[a-z0-9][a-z0-9+._-]*\.[1-9][a-z]*$`)
+	commandName = regexp.MustCompile(`^[a-z0-9][a-z0-9+._-]*$`)
+)
+
+// manField es el nombre del campo de una entrada de man en los errores.
+func manField(i int, g ManPage) string {
+	if g.Name != "" {
+		return fmt.Sprintf("man[%d].file", i)
+	}
+	return fmt.Sprintf("man[%d]", i)
 }
 
 func hasDotDot(p string) bool {

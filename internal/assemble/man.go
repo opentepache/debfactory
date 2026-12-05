@@ -13,7 +13,8 @@ import (
 
 // Man resuelve los globs de man, comprime cada página como `gzip -9n` en
 // outDir y la instala en /usr/share/man/man<N>/<archivo>.gz (0644). La
-// sección sale de la extensión (.1 → man1, .3pm → man3).
+// sección sale de la extensión (.1 → man1, .3pm → man3). Una entrada con
+// name instala ese archivo con ese nombre.
 func Man(m *manifest.Manifest, arch, root, outDir string) ([]File, error) {
 	vars, err := m.Vars(arch)
 	if err != nil {
@@ -21,7 +22,7 @@ func Man(m *manifest.Manifest, arch, root, outDir string) ([]File, error) {
 	}
 	var out []File
 	for i, g := range m.Man {
-		pattern, err := manifest.Render(g, vars)
+		pattern, err := manifest.Render(g.File, vars)
 		if err != nil {
 			return nil, assembleErr("man[%d]: %v", i, err)
 		}
@@ -34,6 +35,9 @@ func Man(m *manifest.Manifest, arch, root, outDir string) ([]File, error) {
 		}
 		for _, rel := range matches {
 			base := path.Base(rel)
+			if g.Name != "" {
+				base = g.Name
+			}
 			ext := path.Ext(base)
 			if len(ext) < 2 || ext[1] < '1' || ext[1] > '9' {
 				return nil, assembleErr("man[%d]: %q no tiene extensión de sección (.1 … .9)", i, rel)

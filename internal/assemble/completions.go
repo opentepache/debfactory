@@ -14,7 +14,7 @@ import (
 )
 
 // completionPath son las ubicaciones fijas (contracts/config.md); %s es el
-// nombre del paquete.
+// comando (completions.command, o el nombre del paquete).
 var completionPath = map[string]string{
 	"bash": "/usr/share/bash-completion/completions/%s",
 	"zsh":  "/usr/share/zsh/vendor-completions/_%s",
@@ -41,7 +41,7 @@ func Completions(ctx context.Context, m *manifest.Manifest, arch, root, outDir s
 	var out []File
 	for _, sc := range list {
 		field := "completions." + sc.Shell
-		dst := fmt.Sprintf(completionPath[sc.Shell], m.Name)
+		dst := fmt.Sprintf(completionPath[sc.Shell], m.CompletionCommand())
 		if sc.File != "" {
 			rel, err := manifest.Render(sc.File, vars)
 			if err != nil {

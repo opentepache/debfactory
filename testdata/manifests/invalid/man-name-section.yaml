@@ -1,0 +1,24 @@
+# want: man[0].name: "fdfind" no es un nombre de man page (p. ej. fdfind.1)
+schema: 1
+name: man-name-section
+version: 1.0.0
+revision: 1
+level: 1
+summary: example single static binary tool
+description: |
+  Placeholder showing the smallest valid manifest for a tool shipped as
+  one static binary per architecture inside a tar.gz.
+homepage: https://github.com/example/man-name-section
+upstream: example/man-name-section
+license:
+  spdx: MIT
+  file: {archive: LICENSE}
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository ships the current release.
+arch_map: {amd64: x86_64, arm64: aarch64}
+artifact:
+  url: https://github.com/example/man-name-section/releases/download/{{tag}}/man-name-section-{{arch}}.tar.gz
+  format: tar.gz
+install:
+  - {src: man-name-section, dst: /usr/bin/}
+man:
+  - {file: doc/fd.1, name: fdfind}

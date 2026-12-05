@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Manifest es un manifiesto de paquete.
@@ -37,7 +39,7 @@ type Manifest struct {
 	Checksums         *Checksums         `yaml:"checksums"`
 	Install           []InstallItem      `yaml:"install"`
 	Completions       Completions        `yaml:"completions"`
-	Man               []string           `yaml:"man"`
+	Man               []ManPage          `yaml:"man"`
 	Depends           []string           `yaml:"depends"`
 	Recommends        []string           `yaml:"recommends"`
 	Conflicts         []string           `yaml:"conflicts"`
@@ -253,9 +255,39 @@ type Completion struct {
 
 // Completions por shell.
 type Completions struct {
-	Bash *Completion `yaml:"bash"`
-	Zsh  *Completion `yaml:"zsh"`
-	Fish *Completion `yaml:"fish"`
+	// Command es el nombre del comando que completan, que da nombre a los
+	// archivos (bash y fish los cargan por ese nombre). Vacío = el nombre
+	// del paquete.
+	Command string      `yaml:"command"`
+	Bash    *Completion `yaml:"bash"`
+	Zsh     *Completion `yaml:"zsh"`
+	Fish    *Completion `yaml:"fish"`
+}
+
+// CompletionCommand es el nombre de los archivos de completions.
+func (m *Manifest) CompletionCommand() string {
+	if m.Completions.Command != "" {
+		return m.Completions.Command
+	}
+	return m.Name
+}
+
+// ManPage es una entrada de man: un glob (forma corta, una cadena) o un
+// archivo concreto que se instala con otro nombre (name), p. ej. cuando el
+// comando se renombra para no chocar con otro paquete.
+type ManPage struct {
+	File string `yaml:"file"`
+	Name string `yaml:"name"`
+}
+
+// UnmarshalYAML acepta una cadena (glob) o {file, name}.
+func (p *ManPage) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		p.File, p.Name = n.Value, ""
+		return nil
+	}
+	type plain ManPage
+	return n.Decode((*plain)(p))
 }
 
 // ShellCompletion es una completion con su shell.

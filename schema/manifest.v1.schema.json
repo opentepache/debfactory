@@ -398,6 +398,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "command": {
+          "description": "Comando que completan; da nombre a los archivos (bash y fish los cargan por ese nombre). Por defecto, el nombre del paquete.",
+          "type": "string"
+        },
         "bash": {
           "$ref": "#/$defs/completion"
         },
@@ -410,10 +414,32 @@
       }
     },
     "man": {
-      "description": "Globs (templated) de man pages dentro del artefacto; la sección se toma de la extensión.",
+      "description": "Man pages dentro del artefacto: un glob (templated), o {file, name} para instalar un archivo con otro nombre. La sección se toma de la extensión.",
       "type": "array",
       "items": {
-        "type": "string"
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "name"
+            ],
+            "properties": {
+              "file": {
+                "description": "Ruta dentro del artefacto (templated, sin glob).",
+                "type": "string"
+              },
+              "name": {
+                "description": "Nombre con el que se instala, p. ej. fdfind.1.",
+                "type": "string"
+              }
+            }
+          }
+        ]
       }
     },
     "depends": {

@@ -1,0 +1,29 @@
+# El comando se instala con otro nombre (fdfind): completions y man page con ese nombre.
+schema: 1
+name: renamed-command
+version: 1.0.0
+revision: 1
+level: 1
+summary: example tool installed under another command name
+description: |
+  Placeholder showing a tool whose command is renamed to avoid a clash
+  with another package, with completions and man page under the new name.
+homepage: https://github.com/example/renamed-command
+upstream: example/renamed-command
+license:
+  spdx: MIT
+  file: {archive: LICENSE}
+value: Not in Debian or Ubuntu; author has no APT repository; no free community APT repository ships the current release.
+arch_map: {amd64: x86_64, arm64: aarch64}
+artifact:
+  url: https://github.com/example/renamed-command/releases/download/{{tag}}/renamed-command-{{arch}}.tar.gz
+  format: tar.gz
+install:
+  - {src: fd, dst: /usr/bin/fdfind}
+completions:
+  command: fdfind
+  bash: {generate: fdfind --gen-completions bash}
+  zsh: {file: "autocomplete/_fd"}
+man:
+  - "doc/*.5"
+  - {file: "doc/fd.1", name: fdfind.1}
