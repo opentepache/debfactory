@@ -140,7 +140,7 @@ semana se vuelven a firmar los índices (`Valid-Until` de 30 días). La versión
 la fija `debfactory.version` en `packages` y el mantenedor la instala con `just tool-install`
 (pruebas en verde, commit embebido). Si GitHub no está disponible, `ci main --local` hace todo en
 la PC.
-Órdenes: `debfactory ci main|pr|rebuild|retire|refresh|restore-state-pr|doctor` y
+Órdenes: `debfactory ci main|pr|rebuild|retire|refresh|site|restore-state-pr|doctor` y
 `debfactory version`
 ([cli.md](specs/003-ci-pipeline/contracts/cli.md); [operación](docs/operacion-ci.md)).
 

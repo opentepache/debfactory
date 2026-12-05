@@ -17,12 +17,11 @@ import (
 //     sistema (ID), si la hay; en Debian, solo si /etc/debian_version la
 //     nombra (sid y testing dicen ".../sid"). Si nada, no escribe el
 //     .sources y lo dice.
-//   - una variante explícita por distribución: sus codenames, y si no, su
-//     catchall.
+//   - una orden por suite (add-<suite>), con la suite escrita tal cual: la
+//     elige quien sabe su versión, sin leer ningún case de shell.
 func commands(m *Model) Commands {
-	var named []string                // codenames de todas las suites sin catchall
-	byDistro := map[string][]string{} // codenames sin catchall de cada distribución
-	catchall := map[string]string{}   // la suite catchall de cada distribución
+	var named []string              // codenames de todas las suites sin catchall
+	catchall := map[string]string{} // la suite catchall de cada distribución
 	var distros []string
 	for _, s := range m.Repo.Suites {
 		if !slices.Contains(distros, s.Distro) {
@@ -33,7 +32,6 @@ func commands(m *Model) Commands {
 			continue
 		}
 		named = append(named, s.Name)
-		byDistro[s.Distro] = append(byDistro[s.Distro], s.Name)
 	}
 	// fallback es la rama *) del bloque detect: la catchall de la distribución
 	// del sistema.
@@ -54,30 +52,20 @@ func commands(m *Model) Commands {
 		detectCase += ` *) ` + strings.Join(fallback, " || ") + ` ;;`
 	}
 	detectCase += ` esac`
-	distroSuite := func(d string) string {
-		cs := byDistro[d]
-		c, ok := catchall[d]
-		switch {
-		case ok && len(cs) > 0:
-			return `suite=$(. /etc/os-release; case "$VERSION_CODENAME" in ` + strings.Join(cs, "|") +
-				`) echo "$VERSION_CODENAME" ;; *) echo ` + c + ` ;; esac)`
-		case ok:
-			return `suite=` + c
-		}
-		return `suite=$(. /etc/os-release; echo "$VERSION_CODENAME")`
-	}
 	key := m.URL + "/" + m.Repo.Keyring.Path
 	prelude := []string{
 		"sudo apt-get update && sudo apt-get install -y curl ca-certificates",
 		"sudo install -d -m 0755 /etc/apt/keyrings",
 		"sudo curl -fsSLo " + m.Repo.Keyring.InstalledAs + " " + key,
 	}
-	sources := func(guard string) []string {
+	// sources escribe el .sources con suite ("$suite" en el bloque detect, la
+	// suite tal cual en los demás).
+	sources := func(guard, suite string) []string {
 		return []string{
 			guard + "sudo tee " + SourcesFile + " >/dev/null <<EOF",
 			"Types: deb",
 			"URIs: " + m.URL + "/",
-			"Suites: $suite",
+			"Suites: " + suite,
 			"Components: " + m.Repo.Component,
 			"Architectures: " + strings.Join(m.Repo.Architectures, " "),
 			"Signed-By: " + m.Repo.Keyring.InstalledAs,
@@ -96,10 +84,14 @@ func commands(m *Model) Commands {
 		`suite=$(. /etc/os-release; s="${UBUNTU_CODENAME:-${DEBIAN_CODENAME:-$VERSION_CODENAME}}"; ` + detectCase + `)`,
 		`[ -n "$suite" ] || echo "OpenTepache: this distribution is not supported; the repository was not added" >&2`,
 	}
+	var perSuite []SuiteCommand
+	for _, s := range m.Repo.Suites {
+		perSuite = append(perSuite, SuiteCommand{Suite: s.Name, Distro: s.Distro, Label: s.Label,
+			Command: Command{Step: "add-" + s.Name, Script: lines(prelude, sources("", s.Name))}})
+	}
 	return Commands{
-		Detect: Command{Step: "add", Script: lines(prelude, detect, sources(`[ -n "$suite" ] && `))},
-		Debian: Command{Step: "add-debian", Script: lines(prelude, []string{distroSuite("debian")}, sources(""))},
-		Ubuntu: Command{Step: "add-ubuntu", Script: lines(prelude, []string{distroSuite("ubuntu")}, sources(""))},
+		Detect: Command{Step: "add", Script: lines(prelude, detect, sources(`[ -n "$suite" ] && `, "$suite"))},
+		Suites: perSuite,
 		Verify: Command{Step: "verify-key", Script: strings.Join([]string{
 			"sudo apt-get install -y gnupg",
 			"gpg --show-keys --with-fingerprint " + m.Repo.Keyring.InstalledAs,

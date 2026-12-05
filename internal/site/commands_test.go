@@ -11,34 +11,42 @@ import (
 func TestCommands(t *testing.T) {
 	m := newFixture(t).load(t)
 	c := m.Commands
-	if c.Debian.Step != "add-debian" || c.Ubuntu.Step != "add-ubuntu" || c.Verify.Step != "verify-key" || c.Remove.Step != "remove" {
+	if c.Verify.Step != "verify-key" || c.Remove.Step != "remove" {
 		t.Errorf("steps = %+v", c)
 	}
-	for _, s := range []string{c.Debian.Script, c.Ubuntu.Script} {
+	// Una orden por suite, en el orden de la configuración, con la suite
+	// escrita tal cual: sin variables ni case de shell.
+	var got []string
+	for _, sc := range c.Suites {
+		got = append(got, sc.Distro+"/"+sc.Suite+"/"+sc.Step)
+		if strings.Contains(sc.Script, "$") || strings.Contains(sc.Script, "os-release") {
+			t.Errorf("%s: la orden no es literal:\n%s", sc.Suite, sc.Script)
+		}
+		if !strings.Contains(sc.Script, "\nSuites: "+sc.Suite+"\n") || sc.Label == "" {
+			t.Errorf("%s: suite o etiqueta:\n%+v", sc.Suite, sc)
+		}
+	}
+	if w := "debian/bookworm/add-bookworm debian/trixie/add-trixie debian/forky/add-forky debian/sid/add-sid ubuntu/noble/add-noble ubuntu/resolute/add-resolute"; strings.Join(got, " ") != w {
+		t.Errorf("suites = %s\nse esperaba %s", strings.Join(got, " "), w)
+	}
+	for _, s := range []string{c.Detect.Script, c.Suites[0].Script} {
 		for _, want := range []string{
 			"sudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg",
 			"URIs: https://apt.opentepache.org/\n",
-			"Suites: $suite\n",
 			"Components: main\n",
 			"Architectures: amd64 arm64\n",
 			"Signed-By: /etc/apt/keyrings/debfactory.gpg\n",
 			"/etc/apt/sources.list.d/debfactory.sources",
-			"VERSION_CODENAME",
 		} {
 			if !strings.Contains(s, want) {
 				t.Errorf("falta %q en:\n%s", want, s)
 			}
 		}
 	}
-	// En sid, os-release dice el codename de la próxima estable: todo lo que
-	// no sea una estable soportada es sid.
-	if !strings.Contains(c.Debian.Script, `in bookworm|trixie|forky) echo "$VERSION_CODENAME" ;; *) echo sid ;; esac`) {
-		t.Errorf("selección de suite de Debian:\n%s", c.Debian.Script)
-	}
 	if !strings.Contains(c.Remove.Script, "rm -f /etc/apt/sources.list.d/debfactory.sources /etc/apt/keyrings/debfactory.gpg") {
 		t.Errorf("remove:\n%s", c.Remove.Script)
 	}
-	for _, s := range []string{c.Debian.Script, c.Ubuntu.Script, c.Verify.Script, c.Remove.Script} {
+	for _, s := range []string{c.Detect.Script, c.Suites[0].Script, c.Verify.Script, c.Remove.Script} {
 		for _, line := range strings.Split(s, "\n") {
 			if strings.HasPrefix(line, "$ ") || strings.HasPrefix(line, "# ") {
 				t.Errorf("línea con prompt: %q", line)
@@ -97,25 +105,20 @@ func TestDetectSimulated(t *testing.T) {
 		return string(out)
 	}
 	cases := []struct {
-		name, osRelease, debianVersion, detect, debian string
+		name, osRelease, debianVersion, detect string
 	}{
-		{"forky", "ID=debian\nVERSION_CODENAME=forky\n", "forky/sid", "forky", "forky"},
-		{"sid (declara forky)", "ID=debian\nVERSION_CODENAME=forky\n", "forky/sid", "forky", "forky"},
-		{"testing futura", "ID=debian\nVERSION_CODENAME=duke\n", "duke/sid", "sid", "sid"},
-		{"trixie", "ID=debian\nVERSION_CODENAME=trixie\n", "13.2", "trixie", "trixie"},
-		{"LMDE 7", "ID=linuxmint\nVERSION_CODENAME=gigi\nDEBIAN_CODENAME=trixie\n", "13.2", "trixie", ""},
-		{"Linux Mint 22", "ID=linuxmint\nVERSION_CODENAME=wilma\nUBUNTU_CODENAME=noble\n", "trixie/sid", "noble", ""},
-		{"Ubuntu 22.04", "ID=ubuntu\nVERSION_CODENAME=jammy\nUBUNTU_CODENAME=jammy\n", "bookworm/sid", "", ""},
-		{"Kali", "ID=kali\nVERSION_CODENAME=kali-rolling\n", "kali-rolling", "", ""},
+		{"forky", "ID=debian\nVERSION_CODENAME=forky\n", "forky/sid", "forky"},
+		{"sid (declara forky)", "ID=debian\nVERSION_CODENAME=forky\n", "forky/sid", "forky"},
+		{"testing futura", "ID=debian\nVERSION_CODENAME=duke\n", "duke/sid", "sid"},
+		{"trixie", "ID=debian\nVERSION_CODENAME=trixie\n", "13.2", "trixie"},
+		{"LMDE 7", "ID=linuxmint\nVERSION_CODENAME=gigi\nDEBIAN_CODENAME=trixie\n", "13.2", "trixie"},
+		{"Linux Mint 22", "ID=linuxmint\nVERSION_CODENAME=wilma\nUBUNTU_CODENAME=noble\n", "trixie/sid", "noble"},
+		{"Ubuntu 22.04", "ID=ubuntu\nVERSION_CODENAME=jammy\nUBUNTU_CODENAME=jammy\n", "bookworm/sid", ""},
+		{"Kali", "ID=kali\nVERSION_CODENAME=kali-rolling\n", "kali-rolling", ""},
 	}
 	for _, tc := range cases {
 		if got := run(c.Detect.Script, tc.osRelease, tc.debianVersion); got != tc.detect {
 			t.Errorf("%s: Detectar eligió %q, se esperaba %q", tc.name, got, tc.detect)
-		}
-		if tc.debian != "" {
-			if got := run(c.Debian.Script, tc.osRelease, tc.debianVersion); got != tc.debian {
-				t.Errorf("%s: la pestaña Debian eligió %q, se esperaba %q", tc.name, got, tc.debian)
-			}
 		}
 	}
 }
@@ -127,7 +130,7 @@ func TestNoCatchall(t *testing.T) {
 		f.cfg.Suites[i].Catchall = false
 	}
 	c := f.load(t).Commands
-	if strings.Contains(c.Detect.Script, "*)") || strings.Contains(c.Debian.Script, "*)") {
-		t.Errorf("rama comodín sin catchall:\n%s\n%s", c.Detect.Script, c.Debian.Script)
+	if strings.Contains(c.Detect.Script, "*)") {
+		t.Errorf("rama comodín sin catchall:\n%s", c.Detect.Script)
 	}
 }

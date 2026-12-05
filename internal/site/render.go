@@ -245,6 +245,8 @@ func parse(name string) (*template.Template, error) {
 var funcs = template.FuncMap{
 	// sourcesFile es el archivo .sources que escribe la portada.
 	"sourcesFile": func() string { return SourcesFile },
+	// list arma una lista de textos en la plantilla.
+	"list": func(v ...string) []string { return v },
 	// t devuelve un texto fijo; una clave inexistente es un error de render.
 	"t": func(s Strings, key string) (string, error) {
 		v, ok := s[key]

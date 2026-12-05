@@ -7,7 +7,7 @@
 # acepta con `debfactory ci main --artifacts` (atestaciones, doble compilación
 # idéntica, reconstrucción del nivel 1, lintian, prueba de humo amd64); solo la
 # PC firma, publica y sincroniza (constitución IX). Las ejecuciones manuales
-# (rebuild, retire, refresh, restore-state-pr) corren enteras en la PC.
+# (rebuild, retire, refresh, site, restore-state-pr) corren enteras en la PC.
 # `ci-lint` (internal/ci/workflowlint.go) revisa esta plantilla.
 name: main
 
@@ -22,7 +22,7 @@ on:
       action:
         description: Acción
         type: choice
-        options: [rebuild, retire, refresh, restore-state-pr]
+        options: [rebuild, retire, refresh, site, restore-state-pr]
         required: true
       package:
         description: Paquete (rebuild, retire)

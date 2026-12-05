@@ -19,7 +19,11 @@ func TestHomePage(t *testing.T) {
 		`<html lang="en">`,
 		"<title>OpenTepache: recent free software for Debian and Ubuntu</title>",
 		"7267 1CD2 2168 4BF7 FDCD  FB39 65B2 7897 5D4F E04B",
-		`data-debfactory-step="add"`, `data-debfactory-step="add-debian"`, `data-debfactory-step="add-ubuntu"`,
+		`data-debfactory-step="add"`, `data-debfactory-step="add-bookworm"`, `data-debfactory-step="add-sid"`, `data-debfactory-step="add-noble"`,
+		// Una orden por versión en cada pestaña, con la suite escrita tal cual.
+		`<p>Debian 13 <span class="when">(trixie)</span></p><button class="copy" type="button" hidden data-copy="cmd-add-trixie"`,
+		`<p>Ubuntu 24.04 <span class="when">(noble)</span></p>`,
+		"Suites: trixie\n", "Copy the block for your version. On Linux Mint, Pop!_OS and other derivatives",
 		`data-debfactory-step="verify-key"`, `data-debfactory-step="remove"`,
 		`<input type="radio" name="distro" id="d-detect" checked>`,
 		`<a class="lang" href="/es/" hreflang="es" lang="es">Español</a>`,
@@ -123,7 +127,8 @@ func TestPackagePage(t *testing.T) {
 		`<code id="cmd-own-trixie">sudo apt install -t trixie-opentepache bob</code>`,
 		`<code id="cmd-own-noble">sudo apt install -t noble-opentepache bob</code>`,
 		"To install the OpenTepache one, copy the command for your version:",
-		"Your version is the one in the Suites: line of /etc/apt/sources.list.d/debfactory.sources. On Debian sid, if you added the repository with automatic detection, it is the testing one",
+		"Which is your version? The one set when you added the repository. To see it: <code>grep Suites: /etc/apt/sources.list.d/debfactory.sources</code>",
+		"It may not be the one your system reports: on Debian sid, if you used Detect, it is the testing one",
 	} {
 		if !strings.Contains(html.UnescapeString(bob), want) {
 			t.Errorf("falta %q en la página de bob", want)

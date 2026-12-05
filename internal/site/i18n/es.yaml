@@ -22,6 +22,7 @@ add_intro: Copia el bloque y pégalo en una terminal. Descarga la llave del repo
 distro_label: Distribución
 tab_detect: Detectar
 detect_note: Detecta tu versión desde /etc/os-release
+version_note: Copia el bloque de tu versión. En Linux Mint, Pop!_OS y otras derivadas, elige la versión de Ubuntu o Debian en la que se basan, o usa Detectar.
 copy: copiar
 copied: copiado
 add_note: "La llave solo se usa para este repositorio (Signed-By); no cambia la confianza de apt en los repositorios de tu distribución. Para deshacerlo:"
@@ -62,7 +63,8 @@ install_note_before: Con el repositorio agregado
 install_note_link: (cómo agregarlo)
 pkg_own_intro: "Si tu distribución también tiene un paquete %s, apt instala el suyo, porque sus paquetes van primero (como con backports). Para instalar el de %s, copia la orden de tu versión:"
 pkg_own_note: "Instalar el de %s"
-pkg_own_which: "Tu versión es la de la línea Suites: de %s. En Debian sid, si agregaste el repositorio con la detección automática, es la de testing; en las derivadas (Linux Mint, Pop!_OS…), la de la versión de la que parten."
+pkg_own_which: "¿Cuál es tu versión? La que quedó configurada al agregar el repositorio. Para verla:"
+pkg_own_why: "Puede no ser la que dice tu sistema: en Debian sid, si usaste Detectar, queda la de testing; en Linux Mint, Pop!_OS y otras derivadas, la de Ubuntu o Debian en la que se basan."
 man_description: DESCRIPCIÓN
 pkg_built: "Construido desde la versión oficial %s de %s, revisado con lintian y probado instalándolo en %s antes de publicarse."
 man_availability: DISPONIBILIDAD
