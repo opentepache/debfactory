@@ -119,16 +119,28 @@ runner-image:
 # Instala esta versión de debfactory para los runners (specs/004-split-repos,
 # contracts/herramienta.md): árbol limpio, todas las pruebas, compilación con
 # el commit embebido e instalación como root en /srv/debfactory/tools/<commit>/.
-tool-install:
+# Con skip-tests no corre `just check` ni `just e2e` (p. ej. cuando ya pasaron
+# para ese commit); lo demás, incluida la comparación con el release, no cambia.
+# Instala la herramienta (`just tool-install skip-tests`: sin pruebas).
+tool-install mode="":
     #!/bin/sh
     set -eu
+    case "{{mode}}" in
+        "") tests=yes ;;
+        skip-tests) tests=no ;;
+        *) echo "tool-install: modo desconocido '{{mode}}' (el único es skip-tests)" >&2; exit 2 ;;
+    esac
     if [ -n "$(git status --porcelain)" ]; then
         echo "tool-install: hay cambios sin commit; la versión no identificaría el código" >&2
         exit 1
     fi
     commit=$(git rev-parse HEAD)
-    just check
-    just e2e
+    if [ "$tests" = yes ]; then
+        just check
+        just e2e
+    else
+        echo "tool-install: aviso: sin pruebas (skip-tests); $commit se instala sin just check ni just e2e" >&2
+    fi
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
     go build -trimpath -ldflags "-X debfactory/internal/version.Commit=$commit" -o "$out/debfactory" ./cmd/debfactory
