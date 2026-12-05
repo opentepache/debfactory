@@ -13,7 +13,7 @@ seo_home_title: "%s: software libre reciente para Debian y Ubuntu"
 seo_home_desc: "Repositorio APT con paquetes .deb firmados de %s para Debian y Ubuntu, construidos desde las versiones estables oficiales y probados en cada versión soportada."
 seo_pkg_title: "Instalar %s %s en Debian y Ubuntu (.deb) | %s"
 seo_pkg_desc: "Paquete .deb firmado de %s (%s) para %s. amd64 y arm64; las actualizaciones llegan con apt upgrade."
-status_line: "repositorio en línea · %d paquetes · firmado con GPG"
+status_line: "repositorio en línea · %d paquetes · firmado con GPG · gratis"
 home_title: Software libre reciente para Debian y Ubuntu, con
 home_lede: Paquetes .deb firmados para amd64 y arm64. Cada versión se construye desde la versión estable oficial del proyecto, pasa lintian y se instala en un contenedor limpio de cada versión soportada antes de publicarse.
 add_title: Agregar el repositorio
@@ -41,6 +41,9 @@ verify_title: Comprobar la llave
 verify_intro: El archivo de la llave descargada debe corresponder a esta llave maestra. Compara el fingerprint de abajo con el que muestra el comando.
 fingerprint_label: Fingerprint de la llave maestra
 verify_note: Si los fingerprints no coinciden, quita el repositorio y no instales nada de él.
+free_title: Gratis, para siempre
+free_now: "OpenTepache es gratis: instalar y actualizar sus paquetes no cuesta nada y no pide registro ni cuenta. Busca seguir siéndolo para siempre."
+free_costs: "Mantenerlo sí cuesta: el almacenamiento y la transferencia de los paquetes, y el equipo que los construye, prueba y firma. Con el tiempo buscaremos cómo cubrir esos costos, con donaciones voluntarias o algún otro medio, justamente para que siga siendo gratis. Apoyar el proyecto nunca será un requisito para usarlo."
 how_title: Cómo se construye cada paquete
 how_pipeline: "versión estable oficial → sha256 verificado → licencia aprobada → .deb → lintian\n  → apt install en cada versión × arquitectura → firma GPG → publicado\n\nCada .deb publicado tiene su entrada en repo/audit.jsonl con el commit que lo produjo."
 safe_title: Por qué puedes confiar en estos paquetes

@@ -13,7 +13,7 @@ seo_home_title: "%s: recent free software for Debian and Ubuntu"
 seo_home_desc: "APT repository with signed .deb packages of %s for Debian and Ubuntu, built from official stable releases and tested on every supported release."
 seo_pkg_title: "Install %s %s on Debian and Ubuntu (.deb) | %s"
 seo_pkg_desc: "Signed .deb of %s (%s) for %s. amd64 and arm64; updates arrive with apt upgrade."
-status_line: "repository online · %d packages · signed with GPG"
+status_line: "repository online · %d packages · signed with GPG · free"
 home_title: Recent free software for Debian and Ubuntu, with
 home_lede: Signed .deb packages for amd64 and arm64. Every version is built from the project's official stable release, checked with lintian and installed in a clean container of each supported release before it is published.
 add_title: Add the repository
@@ -41,6 +41,9 @@ verify_title: Check the key
 verify_intro: The downloaded key file must belong to this primary key. Compare the fingerprint below with the one the command prints.
 fingerprint_label: Primary key fingerprint
 verify_note: If the fingerprints do not match, remove the repository and do not install anything from it.
+free_title: Free, for good
+free_now: "OpenTepache is free: installing and updating its packages costs nothing and needs no sign-up or account. It aims to stay free forever."
+free_costs: "Running it does cost money: storage and bandwidth for the packages, and the machine that builds, tests and signs them. Over time we will look for ways to cover those costs, through voluntary donations or other means, precisely so that it stays free. Supporting the project will never be a requirement to use it."
 how_title: How every package is built
 how_pipeline: "official stable release → sha256 verified → license approved → .deb → lintian\n  → apt install on every release × architecture → GPG signature → published\n\nEvery published .deb has an entry in repo/audit.jsonl with the commit that produced it."
 safe_title: Why you can trust these packages
