@@ -69,3 +69,43 @@ func TestInstallDir(t *testing.T) {
 		}
 	}
 }
+
+// TestInstallDirExclude: exclude quita de un directorio un archivo exacto o un
+// subdirectorio entero (como el netlink.h con texto no libre del lib/ de zig);
+// una exclusión que no coincide con nada hace fallar la construcción.
+func TestInstallDirExclude(t *testing.T) {
+	dir := extracted(t, map[string]os.FileMode{
+		"zig/zig":             0o755,
+		"zig/lib/std/std.zig": 0o644,
+		"zig/lib/libc/include/generic-freebsd/netlink/netlink.h": 0o644,
+		"zig/lib/libc/include/generic-freebsd/sys/md5.h":         0o644,
+		"zig/lib/libc/include/any-linux-any/linux/tls.h":         0o644,
+		"zig/lib/libc/mingw/crt/crtexe.c":                        0o644,
+	})
+	lib := manifest.InstallItem{Src: "zig/lib/", Dst: "/usr/lib/zig/", Exclude: []manifest.InstallExclude{
+		{Path: "libc/include/generic-freebsd/netlink/netlink.h", Reason: "IETF RFC text that forbids modification"},
+		{Path: "libc/mingw/", Reason: "test: a whole subdirectory"},
+	}}
+	files, err := Install(baseManifest(lib), "amd64", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range files {
+		got = append(got, f.Dst)
+	}
+	slices.Sort(got)
+	want := []string{
+		"/usr/lib/zig/libc/include/any-linux-any/linux/tls.h",
+		"/usr/lib/zig/libc/include/generic-freebsd/sys/md5.h",
+		"/usr/lib/zig/std/std.zig",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Install = %v\nse esperaba %v", got, want)
+	}
+	lib.Exclude = append(lib.Exclude, manifest.InstallExclude{Path: "libc/include/generic-freebsd/netlink/otro.h", Reason: "stale"})
+	_, err = Install(baseManifest(lib), "amd64", dir)
+	if err == nil || !strings.Contains(err.Error(), `install[0].exclude[2]: "libc/include/generic-freebsd/netlink/otro.h" no está en zig/lib/`) {
+		t.Errorf("exclusión sin coincidencia: %v", err)
+	}
+}

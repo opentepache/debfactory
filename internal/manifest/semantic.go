@@ -422,6 +422,17 @@ func (c *checker) paths() {
 				c.add(fmt.Sprintf("install[%d].mode", i), "src es un directorio: cada archivo conserva su modo")
 			}
 		}
+		for j, x := range it.Exclude {
+			at := fmt.Sprintf("install[%d].exclude[%d]", i, j)
+			switch {
+			case !IsDirSrc(it.Src):
+				c.add(at, "exclude solo vale cuando src es un directorio (termina en \"/\")")
+			case x.Path == "" || path.IsAbs(x.Path) || hasDotDot(x.Path) || IsGlob(x.Path) || strings.Contains(x.Path, "//"):
+				c.add(at+".path", "ruta inválida %q (relativa al directorio src, sin \"..\" ni globs)", x.Path)
+			case strings.TrimSpace(x.Reason) == "":
+				c.add(at+".reason", "falta el motivo")
+			}
+		}
 	}
 	for _, sc := range m.Completions.List() {
 		rel("completions."+sc.Shell+".file", sc.File)

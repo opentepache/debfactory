@@ -42,13 +42,24 @@ func Install(m *manifest.Manifest, arch, root string) ([]File, error) {
 			if err != nil {
 				return nil, assembleErr("%s.src: %v", field, err)
 			}
+			used := make([]bool, len(it.Exclude))
 			for _, rel := range files {
+				if j, ok := it.Excludes(rel); ok {
+					used[j] = true
+					continue
+				}
 				full, _ := within(root, src+rel)
 				fi, err := os.Lstat(full)
 				if err != nil {
 					return nil, assembleErr("%s.src: %v", field, err)
 				}
 				out = append(out, File{Dst: it.Dst + rel, Src: full, Mode: modeFor(fi.Mode())})
+			}
+			// Una exclusión que no quita nada ya no corresponde al artefacto.
+			for j, u := range used {
+				if !u {
+					return nil, assembleErr("%s.exclude[%d]: %q no está en %s", field, j, it.Exclude[j].Path, src)
+				}
 			}
 			continue
 		}
