@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>OpenTepache</title>
+  <rect width="64" height="64" rx="14" fill="#12161c"/>
+  <!-- hojas -->
+  <g fill="#f5c518">
+    <path d="M32 4 L36.5 19 L27.5 19 Z"/>
+    <path d="M20 9 L31 21 L24 23 Z"/>
+    <path d="M44 9 L40 23 L33 21 Z"/>
+  </g>
+  <!-- cuerpo -->
+  <ellipse cx="32" cy="40" rx="15" ry="18" fill="#f5c518"/>
+  <!-- cuadrícula de la piña -->
+  <clipPath id="b"><ellipse cx="32" cy="40" rx="15" ry="18"/></clipPath>
+  <g clip-path="url(#b)" stroke="#12161c" stroke-width="2.6" stroke-linecap="round">
+    <path d="M10 30 L44 64 M10 42 L32 64 M18 22 L56 60 M30 22 L56 48"/>
+    <path d="M54 30 L20 64 M54 42 L32 64 M46 22 L8 60 M34 22 L8 48"/>
+  </g>
+</svg>

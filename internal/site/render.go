@@ -34,21 +34,25 @@ var (
 
 // page es lo que recibe cada plantilla.
 type page struct {
-	M      *Model
-	P      *Package  // nil en la portada
-	V      *Version  // página de procedencia
-	Prov   *provView // página de procedencia
-	Lang   string
-	T      Strings
-	Home   string // ruta de la portada en este idioma: "/" o "/es/"
-	Self   string // ruta de esta página
-	Alt    []alt  // la misma página en cada idioma
-	CSS    string // ruta de la hoja de estilos
-	JS     string // ruta del script opcional (FR-018)
-	OG     string // URL absoluta de la imagen Open Graph (FR-026)
-	Title  string // <title> (FR-025)
-	Desc   string // meta descripción (FR-025)
-	JSONLD template.JS
+	M    *Model
+	P    *Package  // nil en la portada
+	V    *Version  // página de procedencia
+	Prov *provView // página de procedencia
+	Lang string
+	T    Strings
+	Home string // ruta de la portada en este idioma: "/" o "/es/"
+	Self string // ruta de esta página
+	Alt  []alt  // la misma página en cada idioma
+	CSS  string // ruta de la hoja de estilos
+	JS   string // ruta del script opcional (FR-018)
+	OG   string // URL absoluta de la imagen Open Graph (FR-026)
+	Icon string // ruta del favicon SVG
+	// NoIndex pide a los buscadores no indexar la página (sí seguir sus
+	// enlaces): las de procedencia.
+	NoIndex bool
+	Title   string // <title> (FR-025)
+	Desc    string // meta descripción (FR-025)
+	JSONLD  template.JS
 }
 
 type alt struct {
@@ -114,7 +118,9 @@ func Build(m *Model, out string) (err error) {
 	}
 
 	cssPath, jsPath, ogPath := hashed("site", ".css", styleCSS), hashed("site", ".js", scriptJS), hashed("og", ".png", ogPNG)
-	files := map[string][]byte{cssPath: styleCSS, jsPath: scriptJS, ogPath: ogPNG}
+	iconPath := hashed("favicon", ".svg", faviconSVG)
+	files := map[string][]byte{cssPath: styleCSS, jsPath: scriptJS, ogPath: ogPNG, iconPath: faviconSVG,
+		"favicon.ico": faviconICO, "apple-touch-icon.png": appleTouchPNG}
 
 	index, err := parse("index.html")
 	if err != nil {
@@ -130,7 +136,8 @@ func Build(m *Model, out string) (err error) {
 	}
 	for _, lang := range Langs {
 		t := strs[lang]
-		base := page{M: m, Lang: lang, T: t, Home: langRoot(lang), CSS: "/" + cssPath, JS: "/" + jsPath, OG: m.URL + "/" + ogPath}
+		base := page{M: m, Lang: lang, T: t, Home: langRoot(lang), CSS: "/" + cssPath, JS: "/" + jsPath, OG: m.URL + "/" + ogPath,
+			Icon: "/" + iconPath}
 		home := base
 		home.Self, home.Alt = langRoot(lang), alts(strs, lang, "")
 		home.Title, home.Desc, home.JSONLD = homeSEO(m, t, lang)
@@ -164,6 +171,10 @@ func Build(m *Model, out string) (err error) {
 				pp.V, pp.Prov, pp.Self, pp.Alt = v, &pv, langRoot(lang)+vrel, alts(strs, lang, vrel)
 				pp.Title = fmt.Sprintf(t["prov_title"], p.Name, v.Version)
 				pp.Desc, pp.JSONLD = t["prov_intro"], ""
+				// Una por versión y casi iguales entre sí: fuera de los
+				// resultados de búsqueda (la del paquete es la que se indexa),
+				// pero se siguen sus enlaces y se pueden leer.
+				pp.NoIndex = true
 				if err := render(files, provTmpl, pp); err != nil {
 					return err
 				}
@@ -175,6 +186,7 @@ func Build(m *Model, out string) (err error) {
 	}
 	files["sitemap.xml"] = sitemap(m)
 	files["robots.txt"] = robots(m)
+	files["llms.txt"] = llms(m, strs[Langs[0]])
 	js, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return siteErr("%v", err)
@@ -245,6 +257,13 @@ func parse(name string) (*template.Template, error) {
 var funcs = template.FuncMap{
 	// sourcesFile es el archivo .sources que escribe la portada.
 	"sourcesFile": func() string { return SourcesFile },
+	// ogLocale es el og:locale de un idioma del sitio.
+	"ogLocale": func(lang string) string {
+		if l, ok := ogLocales[lang]; ok {
+			return l
+		}
+		return lang
+	},
 	// list arma una lista de textos en la plantilla.
 	"list": func(v ...string) []string { return v },
 	// t devuelve un texto fijo; una clave inexistente es un error de render.
