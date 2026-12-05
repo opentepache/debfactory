@@ -101,4 +101,5 @@ allowed:
 | changelog | `/usr/share/doc/<pkg>/changelog.Debian.gz` |
 | overrides de lintian | `/usr/share/lintian/overrides/<pkg>` |
 
-`<cmd>` es el nombre del paquete.
+`<cmd>` es `completions.command` o, si no se declara, el nombre del paquete. Una entrada de
+`man` con `{file, name}` se instala como `<name>.gz` (por ejemplo, `fd.1` como `fdfind.1`).

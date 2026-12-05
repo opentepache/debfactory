@@ -19,7 +19,7 @@ func TestMan(t *testing.T) {
 		"buf/share/man/man1/buf.1": 0o644, "buf/share/man/man1/buf-lint.1": 0o644, "doc/x.3pm": 0o644,
 	})
 	m := baseManifest()
-	m.Man = []string{"buf/share/man/man1/*.1", "doc/x.3pm"}
+	m.Man = []manifest.ManPage{{File: "buf/share/man/man1/*.1"}, {File: "doc/x.3pm"}}
 	files, err := Man(m, "amd64", dir, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -43,9 +43,58 @@ func TestMan(t *testing.T) {
 	if text, _ := io.ReadAll(zr); string(text) != "buf/share/man/man1/buf.1" {
 		t.Errorf("contenido = %q", text)
 	}
-	m.Man = []string{"nada/*.1"}
+	m.Man = []manifest.ManPage{{File: "nada/*.1"}}
 	if _, err := Man(m, "amd64", dir, t.TempDir()); err == nil || !strings.Contains(err.Error(), `man[0]: el patrón "nada/*.1" no seleccionó ningún archivo`) {
 		t.Errorf("error = %v", err)
+	}
+}
+
+// TestManRenamed: {file, name} instala la página con otro nombre (fd.1 como
+// fdfind.1), y la sección sale del nombre nuevo.
+func TestManRenamed(t *testing.T) {
+	dir := extracted(t, map[string]os.FileMode{"doc/fd.1": 0o644})
+	m := baseManifest()
+	m.Man = []manifest.ManPage{{File: "doc/fd.1", Name: "fdfind.1"}}
+	files, err := Man(m, "amd64", dir, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Dst != "/usr/share/man/man1/fdfind.1.gz" {
+		t.Fatalf("Man = %v", files)
+	}
+	gz, _ := os.ReadFile(files[0].Src)
+	zr, _ := gzip.NewReader(bytes.NewReader(gz))
+	if text, _ := io.ReadAll(zr); string(text) != "doc/fd.1" {
+		t.Errorf("contenido = %q", text)
+	}
+}
+
+// TestCompletionsCommand: completions.command da nombre a los archivos (bash
+// y fish los cargan por el nombre del comando, no del paquete).
+func TestCompletionsCommand(t *testing.T) {
+	dir := extracted(t, map[string]os.FileMode{"complete/rg.bash": 0o644, "complete/_rg": 0o644})
+	m := baseManifest()
+	m.Completions = manifest.Completions{
+		Command: "rg",
+		Bash:    &manifest.Completion{File: "complete/rg.bash"},
+		Zsh:     &manifest.Completion{File: "complete/_rg"},
+		Fish:    &manifest.Completion{Generate: "rg --generate complete-fish"},
+	}
+	gen := func(context.Context, string, string, []string) ([]byte, error) {
+		return []byte("complete -c rg\n"), nil
+	}
+	files, err := Completions(context.Background(), m, "amd64", dir, t.TempDir(), nil, gen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dsts []string
+	for _, f := range files {
+		dsts = append(dsts, f.Dst)
+	}
+	want := []string{"/usr/share/bash-completion/completions/rg", "/usr/share/zsh/vendor-completions/_rg",
+		"/usr/share/fish/vendor_completions.d/rg.fish"}
+	if !slices.Equal(dsts, want) {
+		t.Errorf("Completions = %v", dsts)
 	}
 }
 
