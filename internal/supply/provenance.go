@@ -71,16 +71,24 @@ type ProvenanceError struct {
 }
 
 func (e *ProvenanceError) Error() string {
-	if e.Kind == KindRelease {
-		return fmt.Sprintf("procedencia de %s: ninguna atestación de release de GitHub verifica con %s y el tag %s",
+	var msg string
+	switch {
+	case e.Kind == KindRelease:
+		msg = fmt.Sprintf("procedencia de %s: ninguna atestación de release de GitHub verifica con %s y el tag %s",
 			filepath.Base(e.File), e.Repo, e.Origin.Tag)
-	}
-	if e.Origin.Workflow != "" {
-		return fmt.Sprintf("procedencia de %s: ninguna atestación SLSA verifica con %s",
+	case e.Origin.Workflow != "":
+		msg = fmt.Sprintf("procedencia de %s: ninguna atestación SLSA verifica con %s",
 			filepath.Base(e.File), e.Origin.identity(e.Repo))
+	default:
+		msg = fmt.Sprintf("procedencia de %s: ninguna atestación SLSA verifica con %s y %s",
+			filepath.Base(e.File), e.Repo, e.Origin.Ref)
 	}
-	return fmt.Sprintf("procedencia de %s: ninguna atestación SLSA verifica con %s y %s",
-		filepath.Base(e.File), e.Repo, e.Origin.Ref)
+	// El motivo de cada atestación rechazada (salida de cosign o comprobación
+	// del contenido firmado): sin él, el informe y el issue no dicen la causa.
+	if len(e.Detail) > 0 {
+		msg += " (" + strings.Join(e.Detail, "; ") + ")"
+	}
+	return msg
 }
 
 // AttestOrigin es el origen que se exige a una atestación de upstream. Tag es

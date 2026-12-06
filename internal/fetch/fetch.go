@@ -40,6 +40,9 @@ type Fetcher struct {
 	// releases de upstream, sitio del toolchain; specs/009). Solo valen como
 	// origen y como destino de sus propias redirecciones.
 	Extra []string
+	// Warn recibe los avisos de la caché (una copia que ya no coincide con
+	// su hash); nil = sin avisos.
+	Warn func(format string, args ...any)
 }
 
 // WithHosts devuelve una copia del Fetcher que además admite esos hosts.
@@ -111,14 +114,28 @@ func (f *Fetcher) cachePath(sha string) string {
 
 // Get devuelve la ruta local de url y su sha256.
 //
-// Con expected no vacío: si el archivo ya está en caché no descarga; si no,
-// descarga y solo lo guarda en caché si el hash coincide (si no, *HashMismatch).
+// Con expected no vacío: si el archivo ya está en caché y su contenido sigue
+// coincidiendo con el hash, no descarga; si no coincide (la copia se dañó
+// después de guardarla), la borra, lo avisa y descarga de nuevo. Lo descargado
+// solo se guarda en caché si el hash coincide (si no, *HashMismatch).
 // Con expected vacío (solo lo usa `lock`): devuelve un temporal sin cachear;
 // el llamador lo verifica y llama a Commit o Discard.
 func (f *Fetcher) Get(ctx context.Context, url, expected string) (string, string, error) {
 	if expected != "" {
 		if p := f.cachePath(expected); exists(p) {
-			return p, expected, nil
+			got, err := SHA256File(p)
+			if err != nil {
+				return "", "", err
+			}
+			if got == expected {
+				return p, expected, nil
+			}
+			if err := os.Remove(p); err != nil {
+				return "", "", err
+			}
+			if f.Warn != nil {
+				f.Warn("caché: %s estaba dañado (sha256 %s, no %s); se descarga de nuevo", path.Base(url), got, expected)
+			}
 		}
 	}
 	u, err := neturl.Parse(url)
