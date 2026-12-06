@@ -74,9 +74,25 @@ jobs:
         run: |
           case "$RUNNER_ARCH" in X64) arch=amd64 ;; ARM64) arch=arm64 ;; *) echo "arquitectura no soportada: $RUNNER_ARCH" >&2; exit 1 ;; esac
           f="$RUNNER_TEMP/debfactory-linux-$arch"
-          gh release download "tool-$TOOL_SHA" --repo opentepache/debfactory --pattern "debfactory-linux-$arch" --dir "$RUNNER_TEMP" ||
-            { echo "::error::no hay release tool-$TOOL_SHA en opentepache/debfactory (lo publica su workflow tool.yml al llegar el commit a main)"; exit 1; }
-          gh attestation verify "$f" --repo opentepache/debfactory \
+          # Hasta 4 intentos con espera creciente: un error pasajero de la API
+          # de GitHub (p. ej. HTTP 502) no tumba el job.
+          retry() {
+            for wait in 5 15 45 -; do
+              "$@" && return 0
+              [ "$wait" = - ] && return 1
+              echo "::warning::falló $1 $2 $3; nuevo intento en ${wait} s"
+              sleep "$wait"
+            done
+          }
+          retry gh release download "tool-$TOOL_SHA" --repo opentepache/debfactory --pattern "debfactory-linux-$arch" --dir "$RUNNER_TEMP" --clobber || {
+            if gh release view "tool-$TOOL_SHA" --repo opentepache/debfactory >/dev/null 2>&1; then
+              echo "::error::no se pudo descargar debfactory-linux-$arch del release tool-$TOOL_SHA tras 4 intentos"
+            else
+              echo "::error::no hay release tool-$TOOL_SHA en opentepache/debfactory (lo publica su workflow tool.yml al llegar el commit a main)"
+            fi
+            exit 1
+          }
+          retry gh attestation verify "$f" --repo opentepache/debfactory \
             --signer-workflow opentepache/debfactory/.github/workflows/tool.yml \
             --source-digest "$TOOL_SHA" --source-ref refs/heads/main --deny-self-hosted-runners
           install -D -m 755 "$f" "$RUNNER_TEMP/bin/debfactory"

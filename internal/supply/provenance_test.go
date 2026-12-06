@@ -203,7 +203,8 @@ func TestProvenanceRelease(t *testing.T) {
 	for _, c := range fails {
 		p, err := c.a.Check(ctx, c.repo, c.origin, "aqua.tar.gz", aquaAMD64)
 		var pe *ProvenanceError
-		if !errors.As(err, &pe) || pe.Kind != KindRelease || p.OK || !strings.Contains(strings.Join(pe.Detail, " "), c.want) {
+		if !errors.As(err, &pe) || pe.Kind != KindRelease || p.OK || !strings.Contains(strings.Join(pe.Detail, " "), c.want) ||
+			!strings.Contains(err.Error(), c.want) { // el motivo llega al informe y al issue
 			t.Errorf("%s: %+v, %v (%+v)", c.name, p, err, pe)
 		}
 	}

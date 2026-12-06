@@ -353,11 +353,13 @@ func (a *app) dispatch(ctx context.Context, cmd string, pos []string) error {
 }
 
 func (a *app) env() *build.Env {
+	f := fetch.New(a.opts.cache, fetch.DefaultTimeout, nil)
+	f.Warn = a.p.Line
 	e := &build.Env{
 		Root:    a.opts.root,
 		Workdir: a.opts.workdir,
 		Cfg:     a.cfg,
-		Fetcher: fetch.New(a.opts.cache, fetch.DefaultTimeout, nil),
+		Fetcher: f,
 		GitHub:  &fetch.GitHub{Token: os.Getenv("GITHUB_TOKEN")},
 		Out:     a.p,
 		Scorecard: func(ctx context.Context, upstream string) *supply.Scorecard {

@@ -3,6 +3,7 @@ package fetch
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -80,6 +81,52 @@ func TestGetCachesOnlyVerified(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(f.Cache, "tmp")); len(entries) != 0 {
 		t.Errorf("quedan temporales: %v", entries)
+	}
+}
+
+// TestGetCacheDamaged: una copia de la caché que ya no coincide con su hash
+// (mismo tamaño, otro contenido) no se devuelve: se borra, se avisa y se
+// descarga de nuevo.
+func TestGetCacheDamaged(t *testing.T) {
+	var hits atomic.Int32
+	srv := newServer(t, &hits)
+	f := New(t.TempDir(), time.Minute, redirect{Server: srv})
+	var warns []string
+	f.Warn = func(format string, args ...any) { warns = append(warns, fmt.Sprintf(format, args...)) }
+	ctx := context.Background()
+	url := "https://github.com/o/r/releases/download/v1/a.zip"
+	want := SHA256([]byte("contenido"))
+	if _, _, err := f.Get(ctx, url, want); err != nil {
+		t.Fatal(err)
+	}
+	damaged := []byte("CONTENIDO")
+	if err := os.WriteFile(f.cachePath(want), damaged, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	before := hits.Load()
+	p, sha, err := f.Get(ctx, url, want)
+	if err != nil || sha != want || p != f.cachePath(want) {
+		t.Fatalf("Get = %q, %q, %v", p, sha, err)
+	}
+	if hits.Load() == before {
+		t.Error("devolvió la copia dañada sin descargar de nuevo")
+	}
+	if got, _ := SHA256File(p); got != want {
+		t.Errorf("la caché quedó con sha256 %s, no %s", got, want)
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "a.zip estaba dañado") || !strings.Contains(warns[0], SHA256(damaged)) {
+		t.Errorf("avisos = %q", warns)
+	}
+
+	// Sin Warn tampoco devuelve la copia dañada.
+	f.Warn = nil
+	os.WriteFile(f.cachePath(want), damaged, 0o644)
+	if _, _, err := f.Get(ctx, url, want); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := SHA256File(f.cachePath(want)); got != want {
+		t.Errorf("sin Warn, la caché quedó con sha256 %s", got)
 	}
 }
 
