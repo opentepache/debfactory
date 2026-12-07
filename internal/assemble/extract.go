@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -86,16 +87,18 @@ func readLimited(r io.Reader) ([]byte, error) {
 	return b, err
 }
 
-// safeJoin devuelve dir/name si name es relativa y no sale de dir.
-func safeJoin(dir, name string) (string, error) {
+// entryName limpia el nombre de una entrada y exige que sea relativa y no
+// salga del directorio de extracción ("." es la raíz misma).
+func entryName(name string) (string, error) {
 	clean := path.Clean(strings.TrimPrefix(name, "./"))
 	if path.IsAbs(name) || clean == ".." || strings.HasPrefix(clean, "../") {
 		return "", fmt.Errorf("entrada con ruta insegura %q", name)
 	}
-	return filepath.Join(dir, filepath.FromSlash(clean)), nil
+	return clean, nil
 }
 
-// checkLink exige que el destino de un enlace quede dentro de dir.
+// checkLink exige que el destino de un enlace quede dentro de dir, contando
+// desde el lugar del enlace (sin enlaces intermedios: ver extractor.place).
 func checkLink(name, target string) error {
 	if path.IsAbs(target) {
 		return fmt.Errorf("enlace %q apunta fuera del artefacto (%q)", name, target)
@@ -114,54 +117,191 @@ func modeFor(m os.FileMode) os.FileMode {
 	return 0o644
 }
 
+// extractor escribe las entradas de un artefacto dentro de un os.Root: ninguna
+// operación sigue un enlace que salga del directorio. Además rechaza toda
+// entrada cuya ruta pase por un enlace ya extraído, para que la comprobación
+// léxica de checkLink corresponda a la ubicación real del enlace. Sin esto,
+// un enlace "d" -> "." más "d/d/l" -> "../../x" dejaba escribir fuera de dir.
+type extractor struct {
+	root *os.Root
+}
+
+// place valida name, comprueba que ningún directorio padre sea un enlace,
+// crea los padres y quita lo que hubiera en name. Devuelve el nombre limpio.
+func (x *extractor) place(name string) (string, error) {
+	clean, err := entryName(name)
+	if err != nil {
+		return "", err
+	}
+	if clean == "." {
+		return "", fmt.Errorf("entrada con ruta insegura %q", name)
+	}
+	if err := x.noLinkInParents(name, clean); err != nil {
+		return "", err
+	}
+	if dir := path.Dir(clean); dir != "." {
+		if err := x.root.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+	}
+	if fi, err := x.root.Lstat(clean); err == nil && !fi.IsDir() {
+		if err := x.root.Remove(clean); err != nil {
+			return "", err
+		}
+	}
+	return clean, nil
+}
+
+func (x *extractor) noLinkInParents(name, clean string) error {
+	parts := strings.Split(clean, "/")
+	for i := 1; i < len(parts); i++ {
+		fi, err := x.root.Lstat(strings.Join(parts[:i], "/"))
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("entrada %q pasa por el enlace %q", name, strings.Join(parts[:i], "/"))
+		}
+	}
+	return nil
+}
+
+func (x *extractor) dir(name string) error {
+	clean, err := entryName(name)
+	if err != nil {
+		return err
+	}
+	if clean == "." {
+		return nil
+	}
+	if err := x.noLinkInParents(name, clean+"/x"); err != nil {
+		return err
+	}
+	return x.root.MkdirAll(clean, 0o755)
+}
+
+func (x *extractor) file(name string, r io.Reader, mode os.FileMode) error {
+	clean, err := x.place(name)
+	if err != nil {
+		return err
+	}
+	// O_EXCL: place quitó lo que hubiera; nunca escribir a través de un enlace.
+	fh, err := x.root.OpenFile(clean, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(fh, r); err != nil {
+		fh.Close()
+		return err
+	}
+	if err := fh.Chmod(mode); err != nil {
+		fh.Close()
+		return err
+	}
+	return fh.Close()
+}
+
+func (x *extractor) symlink(name, target string) error {
+	if err := checkLink(name, target); err != nil {
+		return err
+	}
+	clean, err := x.place(name)
+	if err != nil {
+		return err
+	}
+	return x.root.Symlink(target, clean)
+}
+
+func (x *extractor) hardlink(name, target string) error {
+	src, err := entryName(target)
+	if err != nil {
+		return err
+	}
+	if err := x.noLinkInParents(target, src); err != nil {
+		return err
+	}
+	clean, err := x.place(name)
+	if err != nil {
+		return err
+	}
+	return x.root.Link(src, clean)
+}
+
+// checkLinks resuelve cada enlace extraído dentro del os.Root: un destino que
+// pase por otro enlace y salga de dir es un error. Un enlace roto se acepta
+// (checkLink ya validó su destino léxico).
+func (x *extractor) checkLinks() error {
+	return fs.WalkDir(x.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink == 0 {
+			return nil
+		}
+		if _, err := x.root.Stat(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("enlace %q apunta fuera del artefacto: %v", p, err)
+		}
+		return nil
+	})
+}
+
+func extractInRoot(dir string, fn func(*extractor) error) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	x := &extractor{root: root}
+	if err := fn(x); err != nil {
+		return err
+	}
+	return x.checkLinks()
+}
+
 func extractZip(archive, dir string) error {
 	zr, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
 	}
 	defer zr.Close()
-	for _, f := range zr.File {
-		dst, err := safeJoin(dir, f.Name)
+	return extractInRoot(dir, func(x *extractor) error {
+		for _, f := range zr.File {
+			if err := zipEntry(x, f); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func zipEntry(x *extractor, f *zip.File) error {
+	mode := f.Mode()
+	switch {
+	case mode.IsDir():
+		return x.dir(f.Name)
+	case mode&os.ModeSymlink != 0:
+		rc, err := f.Open()
 		if err != nil {
 			return err
 		}
-		mode := f.Mode()
-		switch {
-		case mode.IsDir():
-			if err := os.MkdirAll(dst, 0o755); err != nil {
-				return err
-			}
-		case mode&os.ModeSymlink != 0:
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			target, err := readLimited(rc)
-			rc.Close()
-			if err != nil {
-				return err
-			}
-			if err := checkLink(f.Name, string(target)); err != nil {
-				return err
-			}
-			if err := symlink(string(target), dst); err != nil {
-				return err
-			}
-		case mode.IsRegular():
-			rc, err := f.Open()
-			if err != nil {
-				return err
-			}
-			err = writeFile(dst, rc, modeFor(mode))
-			rc.Close()
-			if err != nil {
-				return err
-			}
-		default:
-			return fmt.Errorf("tipo de entrada no soportado en %q", f.Name)
+		target, err := readLimited(rc)
+		rc.Close()
+		if err != nil {
+			return err
 		}
+		return x.symlink(f.Name, string(target))
+	case mode.IsRegular():
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		defer rc.Close()
+		return x.file(f.Name, rc, modeFor(mode))
 	}
-	return nil
+	return fmt.Errorf("tipo de entrada no soportado en %q", f.Name)
 }
 
 // walkTar recorre un tar.gz o un tar.xz (xz en Go puro, sin el binario del
@@ -206,44 +346,23 @@ func walkTar(archive, format string, fn func(*tar.Header, io.Reader) error) erro
 }
 
 func extractTar(archive, format, dir string) error {
-	return walkTar(archive, format, func(h *tar.Header, r io.Reader) error {
-		if h.Typeflag == tar.TypeXGlobalHeader {
-			return nil
-		}
-		dst, err := safeJoin(dir, h.Name)
-		if err != nil {
-			return err
-		}
-		switch h.Typeflag {
-		case tar.TypeDir:
-			return os.MkdirAll(dst, 0o755)
-		case tar.TypeReg:
-			return writeFile(dst, r, modeFor(os.FileMode(h.Mode)))
-		case tar.TypeSymlink:
-			if err := checkLink(h.Name, h.Linkname); err != nil {
-				return err
+	return extractInRoot(dir, func(x *extractor) error {
+		return walkTar(archive, format, func(h *tar.Header, r io.Reader) error {
+			switch h.Typeflag {
+			case tar.TypeXGlobalHeader:
+				return nil
+			case tar.TypeDir:
+				return x.dir(h.Name)
+			case tar.TypeReg:
+				return x.file(h.Name, r, modeFor(os.FileMode(h.Mode)))
+			case tar.TypeSymlink:
+				return x.symlink(h.Name, h.Linkname)
+			case tar.TypeLink:
+				return x.hardlink(h.Name, h.Linkname)
 			}
-			return symlink(h.Linkname, dst)
-		case tar.TypeLink:
-			src, err := safeJoin(dir, h.Linkname)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return err
-			}
-			return os.Link(src, dst)
-		}
-		return fmt.Errorf("tipo de entrada no soportado en %q", h.Name)
+			return fmt.Errorf("tipo de entrada no soportado en %q", h.Name)
+		})
 	})
-}
-
-func symlink(target, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	os.Remove(dst)
-	return os.Symlink(target, dst)
 }
 
 func writeFile(dst string, r io.Reader, mode os.FileMode) error {
