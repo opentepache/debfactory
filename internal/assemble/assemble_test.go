@@ -70,6 +70,22 @@ func TestExtractRejectsEscapes(t *testing.T) {
 		"link fuera":    {{Name: "a", Link: "../../etc/passwd"}},
 		"link absoluto": {{Name: "a", Link: "/etc/passwd"}},
 		"link anidado":  {{Name: "d/a", Link: "../../x"}},
+		// "d" -> "." hace que "d/d/l" esté en la raíz: ".." sale de dir.
+		"link encadenado": {
+			{Name: "d", Link: "."},
+			{Name: "d/d/l", Link: ".."},
+			{Name: "d/d/l/evil", Body: []byte("x")},
+		},
+		// Un destino que pasa por otro enlace: "d/.." con "d" -> "." es "..".
+		"destino por enlace": {
+			{Name: "d", Link: "."},
+			{Name: "l", Link: "d/.."},
+		},
+		"archivo bajo enlace": {
+			{Name: "sub", Dir: true},
+			{Name: "l", Link: "sub"},
+			{Name: "l/evil", Body: []byte("x")},
+		},
 	}
 	for name, entries := range cases {
 		for format, data := range map[string][]byte{"tar.gz": testutil.TarGz(entries), "tar.xz": testutil.TarXz(entries), "zip": testutil.Zip(entries)} {
@@ -80,8 +96,10 @@ func TestExtractRejectsEscapes(t *testing.T) {
 				if err == nil {
 					t.Fatal("se esperaba error")
 				}
-				if _, err := os.Stat(filepath.Join(outer, "evil")); err == nil {
-					t.Fatal("se escribió fuera del directorio")
+				for _, p := range []string{"evil", "../evil", "../x/evil"} {
+					if _, err := os.Stat(filepath.Join(outer, p)); err == nil {
+						t.Fatalf("se escribió fuera del directorio: %s", p)
+					}
 				}
 			})
 		}

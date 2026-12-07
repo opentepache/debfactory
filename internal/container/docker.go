@@ -282,10 +282,10 @@ func CopyOut(ctx context.Context, id, dir, dst string) error {
 		switch {
 		case h.Typeflag == tar.TypeDir && (name == "" || name == "."):
 			continue
-		case h.Typeflag != tar.TypeReg || name == "" || strings.Contains(name, "/") || name == "..":
+		case h.Typeflag != tar.TypeReg || name == "" || name == ".." || filepath.Base(name) != name:
 			return fmt.Errorf("tar de %s: entrada no admitida %q", dir, h.Name)
 		}
-		fh, err := os.OpenFile(filepath.Join(dst, name), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+		fh, err := os.OpenFile(filepath.Join(dst, filepath.Base(name)), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 		if err != nil {
 			return err
 		}
