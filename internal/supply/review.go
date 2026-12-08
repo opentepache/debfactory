@@ -2,22 +2,15 @@ package supply
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 )
-
-// ModelsAPI es el endpoint de inferencia de GitHub Models.
-const ModelsAPI = "https://models.github.ai/inference/chat/completions"
 
 // Diff es la comparación determinista del fuente de dos versiones (research
 // D13): lo que un revisor debe mirar primero.
@@ -140,68 +133,11 @@ func (d *Diff) Markdown(pkg, from, to string) string {
 	return b.String()
 }
 
-// Summarize pide a GitHub Models un resumen en español con "cambios
-// sospechosos" a partir de la parte determinista. Sin token, sin cuota o con
-// error devuelve "" y el error: el comentario dice "resumen no disponible".
-func Summarize(ctx context.Context, c *http.Client, endpoint, token, model, deterministic string) (string, error) {
-	if token == "" {
-		return "", fmt.Errorf("sin GITHUB_TOKEN")
-	}
-	if c == nil {
-		c = &http.Client{Timeout: 2 * time.Minute}
-	}
-	if endpoint == "" {
-		endpoint = ModelsAPI
-	}
-	body, _ := json.Marshal(map[string]any{
-		"model": model,
-		"messages": []map[string]string{
-			{"role": "system", "content": "Eres un revisor de seguridad de paquetes Debian. Responde en español, en markdown breve. " +
-				"Resume el cambio entre versiones y termina con una sección «Cambios sospechosos» (endpoints de red nuevos, " +
-				"código ofuscado, binarios en el fuente, cambios en scripts de build o instalación). Si no ves nada, dilo. " +
-				"No inventes archivos que no estén en la lista."},
-			{"role": "user", "content": deterministic},
-		},
-	})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "debfactory")
-	resp, err := c.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("GitHub Models: HTTP %d", resp.StatusCode)
-	}
-	var out struct {
-		Choices []struct {
-			Message struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Choices) == 0 {
-		return "", fmt.Errorf("GitHub Models: respuesta ilegible")
-	}
-	return strings.TrimSpace(out.Choices[0].Message.Content), nil
-}
-
-// ReviewMarkdown une la parte determinista, el resumen con IA (o "resumen no
-// disponible") y la puntuación de Scorecard en el comentario del PR.
-func ReviewMarkdown(deterministic, summary string, sc *Scorecard, upstream string) string {
+// ReviewMarkdown une la parte determinista y la puntuación de Scorecard en el
+// comentario del PR.
+func ReviewMarkdown(deterministic string, sc *Scorecard, upstream string) string {
 	var b strings.Builder
 	b.WriteString(deterministic)
-	b.WriteString("\n### Resumen asistido por IA\n\n")
-	if summary == "" {
-		b.WriteString("Resumen no disponible.\n")
-	} else {
-		b.WriteString(summary + "\n")
-	}
 	if sc != nil {
 		b.WriteString("\n" + sc.Markdown(upstream) + "\n")
 	}

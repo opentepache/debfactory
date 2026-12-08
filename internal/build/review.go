@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"debfactory/internal/config"
 	"debfactory/internal/manifest"
 	"debfactory/internal/report"
 	"debfactory/internal/supply"
@@ -15,10 +14,9 @@ import (
 
 // SupplyReview es el comentario de aviso de un PR que cambia la versión de
 // un paquete (specs/009, research D13, FR-017, FR-018): diff determinista del
-// fuente entre los tags de las dos versiones, resumen con GitHub Models (si
-// hay token y cuota) y Scorecard. Nunca bloquea: los fallos de la IA o de
-// Scorecard salen como "no disponible".
-func (e *Env) SupplyReview(ctx context.Context, name, from, to, token string) (string, error) {
+// fuente entre los tags de las dos versiones y Scorecard. Nunca bloquea: si
+// Scorecard falla, sale como "no disponible".
+func (e *Env) SupplyReview(ctx context.Context, name, from, to string) (string, error) {
 	m, err := manifest.Validate(e.Root, e.Cfg, name)
 	if err != nil {
 		return "", err
@@ -56,14 +54,9 @@ func (e *Env) SupplyReview(ctx context.Context, name, from, to, token string) (s
 		return "", fail(err)
 	}
 	det := d.Markdown(m.Name, from, to)
-	model := e.Cfg.Watch.AIModel
-	if model == "" {
-		model = config.DefaultAIModel
-	}
-	summary, _ := supply.Summarize(ctx, nil, "", token, model, det)
 	var sc *supply.Scorecard
 	if e.Scorecard != nil && m.OnGitHub() {
 		sc = e.Scorecard(ctx, m.Upstream)
 	}
-	return supply.ReviewMarkdown(det, summary, sc, m.Upstream), nil
+	return supply.ReviewMarkdown(det, sc, m.Upstream), nil
 }

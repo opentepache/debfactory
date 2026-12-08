@@ -24,8 +24,7 @@ var hostedPermissions = map[string]string{
 	"contents":      "read",
 	"id-token":      "write", // atestación
 	"attestations":  "write", // atestación
-	"models":        "read",  // resumen con IA (jobs de PR sin secretos)
-	"pull-requests": "write", // comentario del PR (job sin IA)
+	"pull-requests": "write", // comentario del PR
 }
 
 var pinnedAction = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$`)

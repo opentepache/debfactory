@@ -9,8 +9,8 @@ import (
 // Review escribe en la salida el comentario de aviso de un PR (specs/009,
 // FR-017, FR-018): por cada paquete que cambia de versión respecto a lo
 // publicado en la base, el resumen del cambio de su fuente y Scorecard. Corre
-// en un job sin secretos ni escritura (models: read); otro job, sin IA, lo
-// publica. Nunca falla por la IA o Scorecard.
+// en un job sin secretos ni escritura; otro job lo publica. Nunca falla por
+// Scorecard.
 func (r *Runner) Review(ctx context.Context, o Options) error {
 	if o.Base == "" {
 		return &InputError{"ci review necesita --base REF"}
@@ -36,7 +36,7 @@ func (r *Runner) Review(ctx context.Context, o Options) error {
 		}
 		b := r.Build()
 		b.Root = r.Root
-		md, err := b.SupplyReview(ctx, ap.Package, from, to, r.Env.Token)
+		md, err := b.SupplyReview(ctx, ap.Package, from, to)
 		if err != nil {
 			parts = append(parts, fmt.Sprintf("### %s %s → %s\n\nResumen no disponible: %v\n", ap.Package, from, to, err))
 			continue

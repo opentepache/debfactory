@@ -432,8 +432,8 @@ entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
   Solo entonces firma y publica. Si `packages` no es público, el modo hospedado se niega
   (FR-012).
 - **Las PR corren enteras en GitHub** (`pr.yml`), sin runners propios. Los jobs `review`
-  (GitHub Models, `models: read`) y `comment` (sin IA) dejan un comentario de aviso con el
-  cambio del fuente y Scorecard; no bloquean.
+  (solo `contents: read`) y `comment` dejan un comentario de aviso con el cambio del fuente y
+  Scorecard; no bloquean.
 - **Modo local** (respaldo si GitHub no está disponible): `debfactory ci main --local` hace todo
   en la PC como en la fase 008.
 - **Ampliaciones** (suite o arquitectura nueva en una versión ya publicada): desde la fase 010
