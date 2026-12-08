@@ -1,0 +1,25 @@
+# Regenera y sube el sitio web sin CI (specs/011-site-app, research D10): repara
+# un sitio atrasado, por ejemplo tras un fallo del paso site. Con una
+# publicación en curso, opentepache-site termina con el código 3 y no es un
+# fallo. Sin token de GitHub: un fallo solo se ve en `just ci-doctor` y en el
+# journal; la siguiente ejecución del flujo lo vuelve a intentar.
+[Unit]
+Description=opentepache-site: regenera y sube el sitio web
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/srv/debfactory/site/current/opentepache-site
+
+[Service]
+Type=oneshot
+User=dfpub
+Group=dfpub
+Environment=LANG=C.UTF-8 TZ=UTC RCLONE_CONFIG=/srv/debfactory/rclone/rclone.conf
+ExecStart=/srv/debfactory/site/current/opentepache-site publish
+SuccessExitStatus=3
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+ProtectSystem=strict
+# rclone escribe su caché en el home de dfpub.
+ReadWritePaths=/srv/debfactory/data -/var/lib/dfpub
+ProtectHome=yes
+PrivateTmp=yes

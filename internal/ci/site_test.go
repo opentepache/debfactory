@@ -149,3 +149,65 @@ func TestCISiteDisabled(t *testing.T) {
 		t.Error("el sitio no debía subirse")
 	}
 }
+
+// TestCISiteApp (specs/011-site-app, T031): con site.app, el paso site exporta
+// site.json de la generación vigente y ejecuta la aplicación. Si falla, el
+// paquete queda publicado, la ejecución termina con error y se abre el issue
+// site; la siguiente ejecución que pasa lo cierra. ci site sigue el mismo
+// camino (FR-011).
+func TestCISiteApp(t *testing.T) {
+	f := newMainFixture(t)
+	calls := filepath.Join(t.TempDir(), "calls")
+	fail := filepath.Join(t.TempDir(), "fail")
+	// Comprueba que site.json existe y describe la generación vigente, como la
+	// aplicación real (código 4 si no).
+	f.cfg.Site.App = fakeApp(t, `d="$3"
+echo x >> `+calls+`
+s=$(sed -n 's/^  "serial": \([0-9]*\),$/\1/p' "$d/site/site.json")
+g=$(sed -n 's/.*"serial": *\([0-9]*\).*/\1/p' "$d/public/$(readlink "$d/public/current").json")
+[ -n "$s" ] && [ "$s" = "$g" ] || { echo "opentepache-site: site.json $s, generación $g" >&2; exit 4; }
+if [ -f `+fail+` ]; then echo "opentepache-site: r2: rclone: sin red" >&2; exit 1; fi
+echo "site: serial $s, 18 páginas, 20 KB la mayor; ci-local: subidas 5, borradas 0 (opentepache-site 1.0.0)"`)
+	ncalls := func() int {
+		data, _ := os.ReadFile(calls)
+		return strings.Count(string(data), "x")
+	}
+
+	if err := f.main(); err != nil {
+		t.Fatalf("%v\n%s", err, f.out.String())
+	}
+	if ncalls() != 1 || !strings.Contains(f.out.String(), "site: serial 1, 18 páginas, 20 KB la mayor; ci-local: subidas 5, borradas 0 (opentepache-site 1.0.0)") {
+		t.Fatalf("la aplicación no corrió o su resumen no llegó al log:\n%s", f.out.String())
+	}
+	if _, err := os.Stat(filepath.Join(f.cfg.Repo.Destinations["ci-local"].Remote, "index.html")); err == nil {
+		t.Error("con site.app, el generador interno no debe subir nada")
+	}
+	f.mergeStatePR()
+
+	// Falla la aplicación: fnm queda publicado y se notifica.
+	os.WriteFile(fail, nil, 0o644)
+	f.bump("fnm")
+	err := f.main()
+	if err == nil || !strings.Contains(err.Error(), "opentepache-site (código 1): opentepache-site: r2: rclone: sin red") {
+		t.Fatalf("se esperaba el fallo del sitio: %v\n%s", err, f.out.String())
+	}
+	if f.state().Serial != 2 {
+		t.Errorf("la publicación debía completarse (serial %d)", f.state().Serial)
+	}
+	if !siteIssue(f) {
+		t.Errorf("falta la notificación del sitio: %+v", f.gh.OpenIssues())
+	}
+	f.mergeStatePR()
+
+	// ci site con la aplicación arreglada: pasa y cierra el issue.
+	os.Remove(fail)
+	if err := f.dispatch("site", Options{}, time.Time{}); err != nil {
+		t.Fatalf("site: %v\n%s", err, f.out.String())
+	}
+	if siteIssue(f) {
+		t.Error("el issue del sitio debía cerrarse")
+	}
+	if !strings.Contains(f.out.String(), "site: serial 2, ") {
+		t.Errorf("ci site no exportó la generación vigente:\n%s", f.out.String())
+	}
+}

@@ -26,20 +26,20 @@ description: "Tareas de la fase 011: sitio web como aplicación propia"
 
 **Purpose**: dejar listo `opentepache/site` con la misma forma que debfactory.
 
-- [ ] T001 Crear el repositorio público `opentepache/site`: lo hace el mantenedor, porque publica
+- [X] T001 Crear el repositorio público `opentepache/site`: lo hace el mantenedor, porque publica
   algo. Configurarlo con protección de `main`, borrado automático de ramas y sin GitHub Pages, y
   clonarlo en `../site`.
-- [ ] T002 Inicializar `site/go.mod` (módulo `opentepache-site`, `go 1.26.4`, `GOTOOLCHAIN=local`)
+- [X] T002 Inicializar `site/go.mod` (módulo `opentepache-site`, `go 1.26.4`, `GOTOOLCHAIN=local`)
   con la única dependencia `go.yaml.in/yaml/v3` (la misma versión de `go.mod` de debfactory), más
   `site/LICENSE` (MIT, igual que debfactory) y `site/.gitignore`.
-- [ ] T003 [P] Crear `site/justfile` con las recetas:
+- [X] T003 [P] Crear `site/justfile` con las recetas:
   - `check`: gofmt, `go vet` y `go test ./...`;
   - `bin`: compila `bin/opentepache-site` con `-trimpath` y la versión por `-ldflags`;
   - `site` y `site-serve`: vista previa desde `testdata/site/site.json`, como hoy `just site` de
     debfactory.
-- [ ] T004 [P] Crear `site/.github/workflows/check.yml`: `just check` en PR y en `main`, con
+- [X] T004 [P] Crear `site/.github/workflows/check.yml`: `just check` en PR y en `main`, con
   permisos `contents: read` y acciones fijadas por sha, como `ci/workflows/tool.yml`.
-- [ ] T005 [P] Crear `site/CLAUDE.md` y `site/README.md`: qué es la aplicación, su contrato
+- [X] T005 [P] Crear `site/CLAUDE.md` y `site/README.md`: qué es la aplicación, su contrato
   (enlace a `specs/011-site-app/contracts/` de debfactory) y las convenciones (español, RFC 2119
   en inglés, commits `área: qué cambia (#PR)` sin pies generados).
 
@@ -50,24 +50,24 @@ description: "Tareas de la fase 011: sitio web como aplicación propia"
 **Purpose**: el contrato `site.json` de los dos lados y el render ya funcionando en el
 repositorio nuevo. Bloquea todas las historias.
 
-- [ ] T006 Agregar `Export(m *Model, dataDir string) error` en `internal/site/model.go`.
+- [X] T006 Agregar `Export(m *Model, dataDir string) error` en `internal/site/model.go`.
   - Escribe `<data>/site/site.json` con un temporal en el mismo directorio y `rename` atómico
     (data-model §1).
   - Lo llama quien ya tiene `<data>/lock` tomado.
-- [ ] T007 Agregar en debfactory la prueba de contrato en `internal/site/export_test.go`.
+- [X] T007 Agregar en debfactory la prueba de contrato en `internal/site/export_test.go`.
   - Exporta el modelo de `testdata/project` y lo compara con el nuevo fixture
     `testdata/site/site.json`.
   - Con `-update`, regenera el fixture.
   - Comprueba la escritura atómica: si el `rename` falla, no queda ningún `site.json` a medias.
-- [ ] T008 [P] Crear `site/internal/model/model.go` con los tipos de `site.json` `schema: 1`
+- [X] T008 [P] Crear `site/internal/model/model.go` con los tipos de `site.json` `schema: 1`
   (contracts/site-data.md), copiados de `internal/site/model.go` de debfactory.
   - Lectura estricta.
   - Un `schema` distinto de 1 da el error tipado `ErrSchema`, con el mensaje
     `site.json: schema N no soportado (esta versión entiende: 1)`.
   - Los campos desconocidos se ignoran: son cambio compatible.
-- [ ] T009 [P] Crear `site/internal/model/model_test.go` con la copia del fixture en
+- [X] T009 [P] Crear `site/internal/model/model_test.go` con la copia del fixture en
   `site/testdata/site/site.json`. Casos: lectura correcta, schema 99 y campo extra ignorado.
-- [ ] T010 Mudar el render a `site/internal/render/`.
+- [X] T010 Mudar el render a `site/internal/render/`.
   - Desde `internal/site/`: `render.go`, `seo.go`, `i18n.go`, `embed.go`, `templates/`,
     `assets/` e `i18n/`.
   - Se adaptan solo los imports al tipo `model.Model`.
@@ -75,14 +75,14 @@ repositorio nuevo. Bloquea todas las historias.
   - `reservedFiles` se reemplaza por un conjunto de rutas que recibe el render: las de `files` de
     `gen-N.json` (T020). En `preview`, sin `<data>`, queda `debfactory.gpg` como valor por
     defecto.
-- [ ] T011 Mudar a `site/internal/render/` las pruebas del render, ajustadas para cargar el
+- [X] T011 Mudar a `site/internal/render/` las pruebas del render, ajustadas para cargar el
   modelo desde `testdata/site/site.json` en vez de construirlo desde `testdata/project`:
   `render_test.go`, `quality_test.go`, `provenance_test.go`, `level2_test.go` y
   `preview_test.go`.
-- [ ] T012 Agregar la meta `generator` (`opentepache-site X.Y.Z`) y la versión en el pie, en
+- [X] T012 Agregar la meta `generator` (`opentepache-site X.Y.Z`) y la versión en el pie, en
   `site/internal/render/templates/base.html` (FR-018). La versión entra por
   `site/internal/version/version.go`, fijada con `-ldflags` y con `dev` por defecto.
-- [ ] T013 Verificar los nombres reservados en `site/internal/model/model.go`: ningún
+- [X] T013 Verificar los nombres reservados en `site/internal/model/model.go`: ningún
   `packages[].name` puede coincidir con una ruta de primer nivel del sitio. Es la copia de
   `manifest.ReservedNames` (contracts/site-data.md), con una prueba que falla si un paquete se
   llama `assets`.
@@ -101,17 +101,17 @@ fixture.
 
 ### Tests for User Story 1
 
-- [ ] T014 [P] [US1] Pruebas de `site/internal/lock/lock_test.go`.
+- [X] T014 [P] [US1] Pruebas de `site/internal/lock/lock_test.go`.
   - Con `<data>/lock` tomado por otro proceso (flock), `Acquire` devuelve `ErrBusy` sin esperar.
   - Libre, lo toma y lo suelta.
-- [ ] T015 [P] [US1] Pruebas de la generación vigente en `site/internal/model/generation_test.go`
+- [X] T015 [P] [US1] Pruebas de la generación vigente en `site/internal/model/generation_test.go`
   (data-model §2).
   - Sin `<data>/public/current`: "nada publicado".
   - `current` apunta a `gen-N` y `gen-N.json` dice el serial N: coincide con `site.json.serial`,
     o da `ErrStale` nombrando los dos seriales.
   - El conjunto `files` se devuelve completo, por ejemplo con `debfactory.gpg` y un archivo nuevo
     de la raíz.
-- [ ] T016 [P] [US1] Mudar a `site/internal/upload/upload_test.go` las pruebas de
+- [X] T016 [P] [US1] Mudar a `site/internal/upload/upload_test.go` las pruebas de
   `internal/sync/site_test.go`, con un remoto rclone local (`:local:`). Se agregan estos casos:
   - una ruta del repositorio (`dists/trixie/InRelease`, o un archivo de la raíz que solo está en
     `files` de `gen-N.json`) en `previous_files` o `pending` del registro: error, y nada subido
@@ -122,27 +122,27 @@ fixture.
   - un árbol que trae una ruta de `keep` (`BingSiteAuth.xml`): error sin subir nada;
   - el registro viejo sin `app_version` ni `data_schema` se lee y se continúa;
   - `--dry-run` no escribe en el destino ni en el registro.
-- [ ] T017 [P] [US1] Prueba de la configuración en `site/internal/config/config_test.go`
+- [X] T017 [P] [US1] Prueba de la configuración en `site/internal/config/config_test.go`
   (data-model §4).
   - Rechaza claves desconocidas, y un `default` que no esté en `destinations`.
   - Lee `keep` y `cache_control` (`immutable` y `mutable`). Los destinos solo tienen `remote` y
     `public_url`.
-- [ ] T018 [P] [US1] Pruebas de la CLI en `site/cmd/opentepache-site/main_test.go`: códigos de
+- [X] T018 [P] [US1] Pruebas de la CLI en `site/cmd/opentepache-site/main_test.go`: códigos de
   salida 0, 1, 2, 3, 4 y 5, y las tres formas de la última línea de stdout (contracts/cli.md).
 
 ### Implementation for User Story 1
 
-- [ ] T019 [P] [US1] Implementar `site/internal/lock/lock.go`: flock no bloqueante de
+- [X] T019 [P] [US1] Implementar `site/internal/lock/lock.go`: flock no bloqueante de
   `<data>/lock`, el mismo archivo y la misma semántica que `repo.Acquire` de debfactory
   (research D4).
-- [ ] T020 [P] [US1] Implementar `site/internal/model/generation.go`, que lee de
+- [X] T020 [P] [US1] Implementar `site/internal/model/generation.go`, que lee de
   `<data>/public/current` → `gen-N.json` el `serial` y el conjunto `files` de rutas del
   repositorio (data-model §2).
-- [ ] T021 [P] [US1] Implementar `site/internal/config/config.go` (data-model §4).
+- [X] T021 [P] [US1] Implementar `site/internal/config/config.go` (data-model §4).
   - Claves: `data`, `destinations.<nombre>` (`remote`, `public_url`), `default`, `keep` y
     `cache_control.immutable` / `cache_control.mutable`.
   - Valor por defecto de la ruta: `/srv/debfactory/site/config.yaml`.
-- [ ] T022 [US1] Mudar la subida a `site/internal/upload/`.
+- [X] T022 [US1] Mudar la subida a `site/internal/upload/`.
   - Origen: `SyncSite`, `SiteDeletions` y `SiteRecord` de `internal/sync/site.go`, y la parte
     necesaria de `internal/sync/rclone.go` (`copy --files-from` y `delete --files-from`, nunca
     `sync`).
@@ -150,7 +150,7 @@ fixture.
     `<data>/sync/<dest>.site.json`.
   - Agregar la protección de las rutas del repositorio (`dists/`, `pool/` y todas las de `files`
     de `gen-N.json`) y de los archivos protegidos (research D7, FR-016a, FR-016c).
-- [ ] T023 [US1] Implementar `publish` en `site/cmd/opentepache-site/main.go` (contracts/cli.md),
+- [X] T023 [US1] Implementar `publish` en `site/cmd/opentepache-site/main.go` (contracts/cli.md),
   con `--data`, `--dest`, `--dry-run` y `--config`.
   - Pasos: lock → leer `site.json` → serial → render en `<data>/site/<digest>/` → subida por
     fases → registro.
@@ -160,14 +160,14 @@ fixture.
   - Tras una subida real, `HEAD` a cada ruta de `keep` en `public_url`. Una respuesta distinta de
     200 es un aviso en stderr, sin cambiar el código de salida (contracts/cli.md). Probarlo con
     `httptest` en T018.
-- [ ] T024 [P] [US1] Implementar `preview --in --out`, `serve --dir --addr` (solo loopback, como
+- [X] T024 [P] [US1] Implementar `preview --in --out`, `serve --dir --addr` (solo loopback, como
   `debfactory site serve`) y `version`, en `site/cmd/opentepache-site/main.go`.
-- [ ] T025 [US1] Agregar `debfactory site export [--root] [--data] [--out FILE|-]` en
+- [X] T025 [US1] Agregar `debfactory site export [--root] [--data] [--out FILE|-]` en
   `cmd/debfactory/site.go`.
   - Arma el modelo (`site.FromData`) y lo verifica.
   - Toma `<data>/lock` con `repo.Acquire`, salvo con `--out`, y llama `site.Export`.
   - Reemplaza `site data`, que queda como alias hasta el release B.
-- [ ] T026 [US1] Pruebas de `site export` en `cmd/debfactory/main_test.go`: con `<data>/lock`
+- [X] T026 [US1] Pruebas de `site export` en `cmd/debfactory/main_test.go`: con `<data>/lock`
   tomado, falla con "otra operación está en curso"; `--out -` escribe en stdout sin tomar el
   bloqueo.
 
@@ -183,20 +183,20 @@ después `opentepache-site publish`.
 
 **Independent Test**: quickstart, escenarios 1, 2 y 9.
 
-- [ ] T027 [US2] Crear `site/.github/workflows/release.yml`, inspirado en `ci/workflows/tool.yml`.
+- [X] T027 [US2] Crear `site/.github/workflows/release.yml`, inspirado en `ci/workflows/tool.yml`.
   - Se dispara con un tag `vX.Y.Z`.
   - Compila `opentepache-site-linux-amd64` de forma reproducible (`-trimpath`, `-buildvcs=false`,
     versión por `-ldflags`, `CGO_ENABLED=0`).
   - Atesta con `actions/attest-build-provenance` y publica el release.
   - Permisos mínimos (`contents: write`, `id-token: write`, `attestations: write`) y acciones
     fijadas por sha.
-- [ ] T028 [P] [US2] Escribir la prueba de paridad en `site/internal/render/parity_test.go`
+- [X] T028 [P] [US2] Escribir la prueba de paridad en `site/internal/render/parity_test.go`
   (SC-004).
   - Compila `debfactory site build` desde el commit de debfactory fijado en
     `site/testdata/parity/debfactory.version`, sobre `testdata/site/site.json`.
   - Compara los dos árboles byte a byte, salvo la meta `generator` y el pie.
   - Va detrás de la etiqueta de compilación `parity`; `just parity` la ejecuta.
-- [ ] T029 [US2] Agregar la receta `site-install VERSION=""` al `justfile` de debfactory
+- [X] T029 [US2] Agregar la receta `site-install VERSION=""` al `justfile` de debfactory
   (contracts/cli.md).
   - Pasos: `gh release download` → `gh attestation verify --repo opentepache/site
     --signer-workflow opentepache/site/.github/workflows/release.yml` → `version` igual a la
@@ -221,7 +221,7 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
 
 ### Tests for User Story 3
 
-- [ ] T031 [P] [US3] Pruebas de `internal/ci/site_test.go` con un binario falso, que es un script
+- [X] T031 [P] [US3] Pruebas de `internal/ci/site_test.go` con un binario falso, que es un script
   en `t.TempDir()` que imprime líneas y sale con el código pedido.
   - Salida 0: `StagePassed(site)`.
   - Salida 3 y después 0: se reintenta y la etapa pasa sin issue. Usar un reloj y una espera
@@ -233,14 +233,14 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
   - El entorno del hijo solo tiene `PATH`, `HOME`, `LANG` y `TZ`: el falso vuelca `env` y la
     prueba busca `GITHUB_TOKEN` y `GNUPGHOME`.
   - Con `site.app` vacío, se usa el generador interno.
-- [ ] T032 [P] [US3] Pruebas de la configuración en `internal/config/config_test.go`: `site.app`
+- [X] T032 [P] [US3] Pruebas de la configuración en `internal/config/config_test.go`: `site.app`
   opcional, y si se da, debe ser una ruta absoluta.
 
 ### Implementation for User Story 3
 
-- [ ] T033 [US3] Agregar `App string \`yaml:"app"\`` a `config.Site` en
+- [X] T033 [US3] Agregar `App string \`yaml:"app"\`` a `config.Site` en
   `internal/config/config.go`, validado como ruta absoluta.
-- [ ] T034 [US3] Reescribir `siteUpload` en `internal/ci/site.go` (contracts/cli.md, etapa
+- [X] T034 [US3] Reescribir `siteUpload` en `internal/ci/site.go` (contracts/cli.md, etapa
   `site`).
   - Arma, verifica y exporta el modelo con `<data>/lock` tomado, y lo suelta.
   - Si `Cfg.Site.App` está vacío, sigue el camino actual (`BuildDigest` y `SyncSite`).
@@ -248,7 +248,7 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
     copia stdout y stderr al log, y convierte una salida distinta de 0 en un `report.Site` con la
     última línea de stderr.
   - Con el código 3, reintenta cada 10 segundos durante 2 minutos como máximo (research D4).
-- [ ] T035 [US3] Ampliar `SiteChecks` en `internal/ci/doctor.go` (contracts/hosting.md). No lee
+- [X] T035 [US3] Ampliar `SiteChecks` en `internal/ci/doctor.go` (contracts/hosting.md). No lee
   la configuración de la aplicación.
   - `favicon.ico`, `apple-touch-icon.png` y `robots.txt` responden 200.
   - Aviso si la meta `generator` de la portada no coincide con `app_version` del registro.
@@ -256,7 +256,7 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
     `systemctl show -p Result -p ExecMainStatus` a través de la interfaz `Host` que ya usa
     `HostChecks`. Aviso si nunca corrió (FR-010, research D10).
   - Probarlo con `httptest` y un `Host` falso en `internal/ci/doctor_test.go`.
-- [ ] T036 [US3] E2E en `internal/repotest/site_test.go`, con un binario falso de la aplicación,
+- [X] T036 [US3] E2E en `internal/repotest/site_test.go`, con un binario falso de la aplicación,
   sin depender de `../site` ni de la red (CLAUDE.md).
   - El falso es un programa Go de `internal/repotest/fakesite/`, compilado en la prueba. Lee
     `<data>/site/site.json`, comprueba su `schema` y su `serial` contra `gen-N.json`, y escribe
@@ -283,14 +283,14 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
 
 **Independent Test**: quickstart, escenario 10.
 
-- [ ] T039 [P] [US4] Crear `ci/host/opentepache-site.service`.
+- [X] T039 [P] [US4] Crear `ci/host/opentepache-site.service`.
   - `Type=oneshot`, `User=dfpub`.
   - `ExecStart=/srv/debfactory/site/current/opentepache-site publish`.
   - `SuccessExitStatus=3`, endurecimiento como `debfactory-refresh.service`, y
     `Environment=` solo con `LANG` y `TZ`.
-- [ ] T040 [P] [US4] Crear `ci/host/opentepache-site.timer`: `OnCalendar=*-*-* 00/6:17:00`,
+- [X] T040 [P] [US4] Crear `ci/host/opentepache-site.timer`: `OnCalendar=*-*-* 00/6:17:00`,
   `RandomizedDelaySec=10m` y `Persistent=true`.
-- [ ] T041 [US4] Instalar y habilitar los dos archivos en `ci/host/setup.sh`, junto a
+- [X] T041 [US4] Instalar y habilitar los dos archivos en `ci/host/setup.sh`, junto a
   `debfactory-refresh`, y crear `/srv/debfactory/site/{releases}` con dueño `root` y
   `config.yaml` de ejemplo `dfpub` 0600 (data-model §3, §4), si no existen.
 

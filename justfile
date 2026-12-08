@@ -173,6 +173,41 @@ tool-install mode="":
     fi
     echo "para usarla, en packages: echo $commit > debfactory.version  (y abre un PR)"
 
+# Instala opentepache-site, el generador del sitio (specs/011-site-app,
+# contracts/cli.md): baja el release vVERSIÓN (sin versión, el último),
+# verifica su atestación (repositorio y workflow exactos), comprueba que dice
+# esa versión y lo instala como root en /srv/debfactory/site/releases/<v>/.
+# Solo entonces mueve el enlace current; si algo falla, current no cambia.
+# Instala un release verificado de opentepache-site (sin versión, el último).
+site-install version="":
+    #!/bin/sh
+    set -eu
+    repo=opentepache/site
+    asset=opentepache-site-linux-amd64
+    tag="{{version}}"
+    if [ -z "$tag" ]; then
+        tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+    fi
+    tag="v${tag#v}"
+    v="${tag#v}"
+    case "$v" in
+        *[!0-9.]*|"") echo "site-install: versión no válida '$v' (X.Y.Z)" >&2; exit 2 ;;
+    esac
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    gh release download "$tag" --repo "$repo" --pattern "$asset" --dir "$out"
+    gh attestation verify "$out/$asset" --repo "$repo" \
+        --signer-workflow "$repo/.github/workflows/release.yml"
+    chmod 755 "$out/$asset"
+    got=$("$out/$asset" version)
+    [ "$got" = "$v" ] || { echo "site-install: el binario dice $got y se pidió $v" >&2; exit 1; }
+    base=/srv/debfactory/site
+    sudo install -D -m 755 -o root -g root "$out/$asset" "$base/releases/$v/opentepache-site"
+    sudo ln -sfn "releases/$v" "$base/current.tmp"
+    sudo mv -T "$base/current.tmp" "$base/current"
+    echo "site-install: opentepache-site $v instalado en $base/current"
+    [ -f "$base/config.yaml" ] || echo "site-install: aviso: falta $base/config.yaml (docs/operacion-ci.md)" >&2
+
 # Comprueba la configuración de GitHub y de la PC (GH_TOKEN del mantenedor).
 ci-doctor *args: bin
     bin/debfactory ci doctor --root {{root}} {{args}}

@@ -58,10 +58,11 @@ func (a *app) siteNoConfig(ctx context.Context, sub string, args []string) error
 	return usageError{"orden de site desconocida: " + sub}
 }
 
-// site atiende data y sync, que leen la configuración, el estado y <data>.
+// site atiende export, data y sync, que leen la configuración, el estado y
+// <data>.
 func (a *app) site(ctx context.Context, pos []string) error {
 	if len(pos) == 0 {
-		return usageError{"site necesita una suborden: data, build, serve o sync"}
+		return usageError{"site necesita una suborden: export, data, build, serve o sync"}
 	}
 	sub := pos[0]
 	if len(pos) != 1 {
@@ -81,6 +82,40 @@ func (a *app) site(ctx context.Context, pos []string) error {
 	}
 	warn := func(s string) { fmt.Fprintln(a.p.Err, s) }
 	switch sub {
+	case "export":
+		// specs/011-site-app (contracts/cli.md): el archivo de datos de
+		// opentepache-site. En <data>/site/site.json, con <data>/lock tomado
+		// mientras se lee la generación y se escribe, para que la aplicación
+		// nunca lea uno a medias ni de otra generación; con --out, donde se
+		// pida y sin bloqueo.
+		if a.opts.out == "" {
+			release, err := repo.Acquire(e.DataDir)
+			if err != nil {
+				return err
+			}
+			defer release()
+		}
+		m, err := site.FromData(a.cfg, a.opts.root, st, e.DataDir, warn)
+		if err != nil {
+			return err
+		}
+		if a.opts.out == "-" {
+			js, err := json.MarshalIndent(m, "", "  ")
+			if err != nil {
+				return err
+			}
+			_, err = a.p.Out.Write(append(js, '\n'))
+			return err
+		}
+		path := a.opts.out
+		if path == "" {
+			path = site.DataPath(e.DataDir)
+		}
+		if err := site.Export(m, path); err != nil {
+			return err
+		}
+		fmt.Fprintf(a.p.Out, "site: serial %d exportado en %s\n", m.Serial, path)
+		return nil
 	case "data":
 		m, err := site.FromData(a.cfg, a.opts.root, st, e.DataDir, warn)
 		if err != nil {

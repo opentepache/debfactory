@@ -192,6 +192,28 @@ fi
 install -d -m 755 -o dfpub -g dfpub /srv/debfactory/pub
 install -d -m 700 -o dfpub -g dfpub /srv/debfactory/pub/work
 install -d -m 700 -o dfpub -g dfpub /srv/debfactory/data /srv/debfactory/rclone /srv/debfactory/cache-pub
+# opentepache-site (specs/011-site-app, data-model §3): los releases los instala
+# `just site-install` como root; config.yaml es de dfpub y solo él lo lee.
+install -d -m 755 -o root -g root /srv/debfactory/site /srv/debfactory/site/releases
+if [ ! -e /srv/debfactory/site/config.yaml ]; then
+    install -m 600 -o dfpub -g dfpub /dev/null /srv/debfactory/site/config.yaml
+    cat > /srv/debfactory/site/config.yaml <<'EOT'
+# Configuración de opentepache-site (specs/011-site-app de debfactory, data-model §4).
+data: /srv/debfactory/data
+destinations:
+  r2:                               # mismo nombre que en repo.destinations
+    remote: "r2:debfactory-apt"
+    public_url: "https://apt.opentepache.org"
+default: r2
+keep:                               # nunca se borran ni se generan; se suben a mano
+  - googlef57dfebf1575ae7f.html
+  - BingSiteAuth.xml
+cache_control:
+  immutable: "public, max-age=31536000, immutable"
+  mutable: "public, max-age=60"
+EOT
+    say "creado /srv/debfactory/site/config.yaml: revisa remote y public_url"
+fi
 
 # 6. Scripts y unidades.
 install -d -m 755 "$libdir"
@@ -200,7 +222,7 @@ for f in jitconfig.sh run-runner.sh cleanup.sh dispatch.sh; do
 done
 rm -f "$libdir/dispatch-refresh.sh"   # sustituido por dispatch.sh (fase 005)
 for f in debfactory-runner@.service debfactory-refresh.service debfactory-refresh.timer \
-    debfactory-watch.service debfactory-watch.timer; do
+    debfactory-watch.service debfactory-watch.timer opentepache-site.service opentepache-site.timer; do
     install -m 644 "$here/$f" "/etc/systemd/system/$f"
 done
 
@@ -284,6 +306,15 @@ systemctl daemon-reload
 if [ -n "$repository" ] && [ -s "$credstore" ]; then
     systemctl enable --now debfactory-refresh.timer >/dev/null
     say "temporizador de refirmado activo"
+fi
+# El temporizador del sitio (specs/011-site-app) necesita opentepache-site
+# instalado (just site-install) y rclone en el host.
+if [ -x /srv/debfactory/site/current/opentepache-site ]; then
+    systemctl enable --now opentepache-site.timer >/dev/null
+    say "temporizador del sitio activo"
+    command -v rclone >/dev/null 2>&1 || say "aviso: falta rclone en el host para el temporizador del sitio (sudo apt install rclone)"
+else
+    say "sitio: instala opentepache-site (just site-install) y vuelve a ejecutar setup.sh para activar su temporizador"
 fi
 # El detector de versiones (fase 005) se activa a mano cuando watch.yml ya está
 # en main de packages; antes, cada disparo daría HTTP 404.
