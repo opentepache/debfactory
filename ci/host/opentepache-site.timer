@@ -1,0 +1,10 @@
+[Unit]
+Description=opentepache-site: regenera el sitio web cada 6 horas
+
+[Timer]
+OnCalendar=*-*-* 00/6:17:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -2,13 +2,16 @@ package ci
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -20,6 +23,7 @@ import (
 	"debfactory/internal/forge"
 	"debfactory/internal/manifest"
 	"debfactory/internal/report"
+	reposync "debfactory/internal/sync"
 )
 
 // Check es una comprobación de ci doctor.
@@ -36,8 +40,11 @@ type Host struct {
 	LookupUser func(name string) (*user.User, error)
 	GroupNames func(u *user.User) ([]string, error)
 	Run        func(name string, args ...string) error
-	ReadDir    func(path string) ([]fs.DirEntry, error)
-	Home       string
+	// Output ejecuta y devuelve la salida estándar (systemctl show); nil en
+	// las pruebas que no la usan.
+	Output  func(name string, args ...string) ([]byte, error)
+	ReadDir func(path string) ([]fs.DirEntry, error)
+	Home    string
 }
 
 // ToolsDir es donde `just tool-install` deja cada versión de la herramienta
@@ -64,8 +71,9 @@ func RealHost() Host {
 			}
 			return names, nil
 		},
-		Run:  func(name string, args ...string) error { return exec.Command(name, args...).Run() },
-		Home: home,
+		Run:    func(name string, args ...string) error { return exec.Command(name, args...).Run() },
+		Output: func(name string, args ...string) ([]byte, error) { return exec.Command(name, args...).Output() },
+		Home:   home,
 	}
 }
 
@@ -158,10 +166,66 @@ func (r *Runner) SiteChecks(ctx context.Context, client *http.Client) []Check {
 	}
 	defer resp.Body.Close()
 	ct := resp.Header.Get("Content-Type")
-	if resp.StatusCode == http.StatusOK && strings.HasPrefix(ct, "text/html") {
-		return []Check{{Name: name, OK: true}}
+	if resp.StatusCode != http.StatusOK || !strings.HasPrefix(ct, "text/html") {
+		return []Check{{Name: name, Info: fmt.Sprintf("HTTP %d (%s); falta la regla de reescritura de / a /index.html o el sitio aún no se subió (docs/operacion-ci.md)", resp.StatusCode, ct)}}
 	}
-	return []Check{{Name: name, Info: fmt.Sprintf("HTTP %d (%s); falta la regla de reescritura de / a /index.html o el sitio aún no se subió (docs/operacion-ci.md)", resp.StatusCode, ct)}}
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	cs := []Check{{Name: name, OK: true}}
+	// Archivos de la raíz que nunca se borran (specs/011-site-app, FR-016c).
+	// Los de keep (subidos a mano) los comprueba opentepache-site al subir.
+	for _, f := range []string{"favicon.ico", "apple-touch-icon.png", "robots.txt"} {
+		cs = append(cs, getCheck(ctx, client, url+f))
+	}
+	if r.Cfg.Site.App != "" {
+		cs = append(cs, r.siteVersionCheck(string(body)))
+	}
+	return cs
+}
+
+// getCheck comprueba que url responde 200.
+func getCheck(ctx context.Context, client *http.Client, url string) Check {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return Check{Name: url, Info: err.Error()}
+	}
+	req.Header.Set("User-Agent", "debfactory")
+	resp, err := client.Do(req)
+	if err != nil {
+		return Check{Name: url, Warn: true, Info: "no se pudo consultar: " + err.Error()}
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return Check{Name: url, Info: fmt.Sprintf("HTTP %d", resp.StatusCode)}
+	}
+	return Check{Name: url, OK: true}
+}
+
+var generatorRe = regexp.MustCompile(`<meta name="generator" content="opentepache-site ([^"]+)">`)
+
+// siteVersionCheck avisa si la versión que dice la portada no es la del
+// registro de subida (specs/011-site-app, contracts/hosting.md): un sitio
+// que no se subió con la última versión instalada.
+func (r *Runner) siteVersionCheck(home string) Check {
+	name := "versión del sitio"
+	m := generatorRe.FindStringSubmatch(home)
+	if m == nil {
+		return Check{Name: name, Warn: true, Info: "la portada no tiene la meta generator de opentepache-site (¿la generó el generador interno?)"}
+	}
+	if r.Repo == nil {
+		return Check{Name: name, Warn: true, Info: "opentepache-site " + m[1] + "; sin <data> no se compara con el registro"}
+	}
+	data, err := os.ReadFile(reposync.SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination))
+	if err != nil {
+		return Check{Name: name, Warn: true, Info: "opentepache-site " + m[1] + "; no se pudo leer el registro de subida (¿sin permisos de dfpub?)"}
+	}
+	var rec struct {
+		AppVersion string `json:"app_version"`
+	}
+	json.Unmarshal(data, &rec)
+	if rec.AppVersion != m[1] {
+		return Check{Name: name, Warn: true, Info: fmt.Sprintf("la portada dice %s y el registro %q", m[1], rec.AppVersion)}
+	}
+	return Check{Name: name, OK: true, Info: "opentepache-site " + m[1]}
 }
 
 // GitHubChecks comprueba la configuración del repositorio en GitHub.
@@ -449,13 +513,61 @@ func (r *Runner) HostChecks(h Host) []Check {
 		cs = append(cs, Check{Name: "PAT en /etc/credstore/debfactory-gh-runner", Warn: true,
 			Info: "no se puede comprobar sin root (el directorio es root:700); sudo ls -l /etc/credstore"})
 	}
+	cs = append(cs, r.siteAppChecks(h, owner)...)
 	units := []string{"debfactory-runner@pub.service", "debfactory-refresh.timer"}
+	if r.Cfg.Site.App != "" {
+		units = append(units, "opentepache-site.timer")
+	}
 	if r.watchInstalled() {
 		units = append(units, "debfactory-watch.timer")
 	}
 	for _, unit := range units {
 		err := h.Run("systemctl", "is-enabled", "--quiet", unit)
 		add(unit+" habilitado", err == nil, "")
+	}
+	return cs
+}
+
+// siteAppChecks comprueba, con site.app, que opentepache-site está instalado
+// como root y que el último disparo del temporizador terminó bien
+// (specs/011-site-app, research D10): la aplicación no abre issues, así que un
+// fallo del temporizador solo se ve aquí.
+func (r *Runner) siteAppChecks(h Host, owner func(fs.FileInfo) string) []Check {
+	if r.Cfg.Site.App == "" {
+		return nil
+	}
+	var cs []Check
+	name := "opentepache-site instalado (" + r.Cfg.Site.App + ")"
+	switch fi, err := h.Stat(r.Cfg.Site.App); {
+	case err != nil:
+		cs = append(cs, Check{Name: name, Info: "no existe: just site-install"})
+	case owner(fi) != "root" || fi.Mode().Perm()&0o022 != 0:
+		cs = append(cs, Check{Name: name, Info: fmt.Sprintf("es de %s con permisos %o; debe ser de root y sin escritura para grupo ni otros", owner(fi), fi.Mode().Perm())})
+	default:
+		cs = append(cs, Check{Name: name, OK: true})
+	}
+	if h.Output == nil {
+		return cs
+	}
+	name = "último disparo de opentepache-site.service"
+	out, err := h.Output("systemctl", "show", "opentepache-site.service", "-p", "Result", "-p", "ExecMainStatus", "-p", "ExecMainStartTimestamp")
+	if err != nil {
+		return append(cs, Check{Name: name, Warn: true, Info: "systemctl show: " + err.Error()})
+	}
+	props := map[string]string{}
+	for _, l := range strings.Split(string(out), "\n") {
+		if k, v, ok := strings.Cut(l, "="); ok {
+			props[k] = v
+		}
+	}
+	switch {
+	case props["ExecMainStartTimestamp"] == "":
+		cs = append(cs, Check{Name: name, Warn: true, Info: "todavía no corrió"})
+	case props["Result"] == "success":
+		cs = append(cs, Check{Name: name, OK: true, Info: props["ExecMainStartTimestamp"]})
+	default:
+		cs = append(cs, Check{Name: name, Info: fmt.Sprintf("%s (código %s, %s); journalctl -u opentepache-site.service",
+			props["Result"], props["ExecMainStatus"], props["ExecMainStartTimestamp"])})
 	}
 	return cs
 }

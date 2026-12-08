@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"debfactory/internal/repo"
 	"debfactory/internal/report"
+	"debfactory/internal/site"
 	"debfactory/internal/testutil"
 )
 
@@ -108,5 +110,31 @@ func TestSiteBuild(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(out, f)); err != nil {
 			t.Errorf("falta %s", f)
 		}
+	}
+}
+
+// TestSiteExport (specs/011-site-app, T026): sin --out, site export toma
+// <data>/lock antes de leer la generación; con el bloqueo tomado falla sin
+// escribir nada. Sin generación publicada, falla al cargar el modelo.
+func TestSiteExport(t *testing.T) {
+	root := testutil.ProjectRoot()
+	data := t.TempDir()
+	release, err := repo.Acquire(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), []string{"site", "export", "--root", root, "--data", data}, &stdout, &stderr)
+	release()
+	if code == 0 || !strings.Contains(stderr.String(), "otra operación está en curso") {
+		t.Errorf("con el bloqueo tomado: código %d, %q", code, stderr.String())
+	}
+	if _, err := os.Stat(site.DataPath(data)); err == nil {
+		t.Error("escribió site.json con el bloqueo tomado")
+	}
+	stderr.Reset()
+	code = run(context.Background(), []string{"site", "export", "--root", root, "--data", data, "--out", "-"}, &stdout, &stderr)
+	if code == 0 || !strings.Contains(stderr.String(), "no hay generación publicada") {
+		t.Errorf("sin generación: código %d, %q", code, stderr.String())
 	}
 }

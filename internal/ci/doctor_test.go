@@ -19,7 +19,9 @@ import (
 	"debfactory/internal/ci/citest"
 	"debfactory/internal/config"
 	"debfactory/internal/forge"
+	"debfactory/internal/repo"
 	"debfactory/internal/report"
+	reposync "debfactory/internal/sync"
 	"debfactory/internal/testutil"
 )
 
@@ -258,7 +260,7 @@ func TestDoctorSite(t *testing.T) {
 	r.Cfg.Repo.Destinations[r.Cfg.CI.Destination] = d
 
 	cs := r.SiteChecks(ctx, srv.Client())
-	if len(cs) != 1 || !cs[0].OK || ua != "debfactory" {
+	if len(cs) != 4 || ua != "debfactory" || slices.ContainsFunc(cs, func(c Check) bool { return !c.OK }) {
 		t.Errorf("sitio servido: %+v (User-Agent %q)", cs, ua)
 	}
 	status, ctype = http.StatusNotFound, "application/xml"
@@ -297,5 +299,91 @@ func TestDoctorSignedCommitsAndPublicTool(t *testing.T) {
 	got := strings.Join(failing(r.GitHubChecks(ctx, c, false)), "; ")
 	if !strings.Contains(got, "commits firmados") || !strings.Contains(got, "herramienta pública") {
 		t.Fatalf("fallos = %s", got)
+	}
+}
+
+// TestDoctorSiteApp (specs/011-site-app, T035): con site.app, los archivos
+// protegidos responden 200, la versión de la portada coincide con el
+// registro, y opentepache-site está instalado y su último disparo terminó
+// bien.
+func TestDoctorSiteApp(t *testing.T) {
+	ctx := context.Background()
+	r, _, _ := doctorRunner(t)
+	r.Cfg.Site.App = "/srv/debfactory/site/current/opentepache-site"
+	r.Repo = &repo.Env{DataDir: t.TempDir()}
+	missing := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if missing != "" && req.URL.Path == "/"+missing {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Write([]byte(`<meta name="generator" content="opentepache-site 1.0.0">`))
+	}))
+	defer srv.Close()
+	d := r.Cfg.Repo.Destinations[r.Cfg.CI.Destination]
+	d.PublicURL = srv.URL
+	r.Cfg.Repo.Destinations[r.Cfg.CI.Destination] = d
+	find := func(cs []Check, name string) Check {
+		for _, c := range cs {
+			if strings.Contains(c.Name, name) {
+				return c
+			}
+		}
+		t.Fatalf("falta la comprobación %q en %+v", name, cs)
+		return Check{}
+	}
+
+	if c := find(r.SiteChecks(ctx, srv.Client()), "versión del sitio"); !c.Warn {
+		t.Errorf("sin registro debía avisar: %+v", c)
+	}
+	rec := reposync.SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination)
+	os.MkdirAll(filepath.Dir(rec), 0o700)
+	os.WriteFile(rec, []byte(`{"schema": 1, "app_version": "1.0.0"}`), 0o600)
+	if c := find(r.SiteChecks(ctx, srv.Client()), "versión del sitio"); !c.OK {
+		t.Errorf("versión igual al registro: %+v", c)
+	}
+	os.WriteFile(rec, []byte(`{"schema": 1, "app_version": "0.9.0"}`), 0o600)
+	if c := find(r.SiteChecks(ctx, srv.Client()), "versión del sitio"); !c.Warn || !strings.Contains(c.Info, "0.9.0") {
+		t.Errorf("versión distinta: %+v", c)
+	}
+	missing = "robots.txt"
+	if c := find(r.SiteChecks(ctx, srv.Client()), "robots.txt"); c.OK || !strings.Contains(c.Info, "404") {
+		t.Errorf("robots.txt ausente: %+v", c)
+	}
+
+	show := "Result=success\nExecMainStatus=0\nExecMainStartTimestamp=Tue 2026-12-08 12:17:00 CST\n"
+	var units []string
+	h := Host{Stat: func(p string) (fs.FileInfo, error) {
+		if p == r.Cfg.Site.App {
+			return os.Stat("/bin/sh") // de root y 755
+		}
+		return nil, os.ErrNotExist
+	},
+		LookupUser: func(string) (*user.User, error) { return nil, errors.New("no") },
+		GroupNames: func(*user.User) ([]string, error) { return nil, nil },
+		Run: func(_ string, args ...string) error {
+			units = append(units, args[len(args)-1])
+			return nil
+		},
+		Output: func(string, ...string) ([]byte, error) { return []byte(show), nil },
+	}
+	cs := r.HostChecks(h)
+	if c := find(cs, "opentepache-site instalado"); !c.OK {
+		t.Errorf("aplicación instalada: %+v", c)
+	}
+	if c := find(cs, "último disparo"); !c.OK {
+		t.Errorf("último disparo bien: %+v", c)
+	}
+	if !slices.Contains(units, "opentepache-site.timer") {
+		t.Errorf("no comprueba el temporizador: %v", units)
+	}
+	show = "Result=exit-code\nExecMainStatus=1\nExecMainStartTimestamp=Tue 2026-12-08 12:17:00 CST\n"
+	if c := find(r.HostChecks(h), "último disparo"); c.OK || c.Warn || !strings.Contains(c.Info, "código 1") {
+		t.Errorf("último disparo fallido: %+v", c)
+	}
+	show = "Result=success\nExecMainStatus=0\nExecMainStartTimestamp=\n"
+	if c := find(r.HostChecks(h), "último disparo"); !c.Warn {
+		t.Errorf("nunca corrió: %+v", c)
 	}
 }

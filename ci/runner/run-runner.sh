@@ -49,6 +49,12 @@ if [ "$level" = pub ]; then
             -e DEBFACTORY_DATA=/srv/debfactory/data \
             -e DEBFACTORY_CACHE=/srv/debfactory/cache-pub \
             -e RCLONE_CONFIG=/srv/debfactory/rclone/rclone.conf
+        # opentepache-site y su config.yaml (specs/011-site-app): el paso
+        # site del flujo los ejecuta desde el contenedor. Solo lectura: solo
+        # `just site-install`, como root en el host, los cambia.
+        if [ -d /srv/debfactory/site ]; then
+            set -- "$@" --mount type=bind,src=/srv/debfactory/site,dst=/srv/debfactory/site,readonly
+        fi
     fi
 fi
 

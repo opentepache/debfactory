@@ -1,0 +1,499 @@
+{
+  "schema": 1,
+  "name": "OpenTepache",
+  "url": "https://apt.opentepache.org",
+  "source": "https://github.com/opentepache/debfactory",
+  "serial": 1,
+  "updated": "2026-12-01",
+  "repo": {
+    "suites": [
+      {
+        "name": "bookworm",
+        "distro": "debian",
+        "label": "Debian 12",
+        "version": "12",
+        "catchall": false
+      },
+      {
+        "name": "trixie",
+        "distro": "debian",
+        "label": "Debian 13",
+        "version": "13",
+        "catchall": false
+      },
+      {
+        "name": "forky",
+        "distro": "debian",
+        "label": "Debian 14 (testing)",
+        "version": "14",
+        "catchall": false
+      },
+      {
+        "name": "sid",
+        "distro": "debian",
+        "label": "Debian sid",
+        "version": "sid",
+        "catchall": true
+      },
+      {
+        "name": "noble",
+        "distro": "ubuntu",
+        "label": "Ubuntu 24.04",
+        "version": "24.04",
+        "catchall": false
+      },
+      {
+        "name": "resolute",
+        "distro": "ubuntu",
+        "label": "Ubuntu 26.04",
+        "version": "26.04",
+        "catchall": false
+      }
+    ],
+    "architectures": [
+      "amd64",
+      "arm64"
+    ],
+    "component": "main",
+    "keyring": {
+      "path": "debfactory.gpg",
+      "installed_as": "/etc/apt/keyrings/debfactory.gpg",
+      "fingerprints": [
+        "7267 1CD2 2168 4BF7 FDCD  FB39 65B2 7897 5D4F E04B"
+      ]
+    },
+    "own_suffix": "opentepache"
+  },
+  "commands": {
+    "detect": {
+      "step": "add",
+      "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsuite=$(. /etc/os-release; s=\"${UBUNTU_CODENAME:-${DEBIAN_CODENAME:-$VERSION_CODENAME}}\"; case \"$s\" in bookworm|trixie|forky|noble|resolute) echo \"$s\" ;; *) { [ \"$ID\" = debian ] \u0026\u0026 grep -qs sid /etc/debian_version \u0026\u0026 echo sid; } ;; esac)\n[ -n \"$suite\" ] || echo \"OpenTepache: this distribution is not supported; the repository was not added\" \u003e\u00262\n[ -n \"$suite\" ] \u0026\u0026 sudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: $suite\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+    },
+    "suites": [
+      {
+        "suite": "bookworm",
+        "distro": "debian",
+        "label": "Debian 12",
+        "step": "add-bookworm",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: bookworm\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      },
+      {
+        "suite": "trixie",
+        "distro": "debian",
+        "label": "Debian 13",
+        "step": "add-trixie",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: trixie\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      },
+      {
+        "suite": "forky",
+        "distro": "debian",
+        "label": "Debian 14 (testing)",
+        "step": "add-forky",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: forky\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      },
+      {
+        "suite": "sid",
+        "distro": "debian",
+        "label": "Debian sid",
+        "step": "add-sid",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: sid\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      },
+      {
+        "suite": "noble",
+        "distro": "ubuntu",
+        "label": "Ubuntu 24.04",
+        "step": "add-noble",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: noble\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      },
+      {
+        "suite": "resolute",
+        "distro": "ubuntu",
+        "label": "Ubuntu 26.04",
+        "step": "add-resolute",
+        "script": "sudo apt-get update \u0026\u0026 sudo apt-get install -y curl ca-certificates\nsudo install -d -m 0755 /etc/apt/keyrings\nsudo curl -fsSLo /etc/apt/keyrings/debfactory.gpg https://apt.opentepache.org/debfactory.gpg\nsudo tee /etc/apt/sources.list.d/debfactory.sources \u003e/dev/null \u003c\u003cEOF\nTypes: deb\nURIs: https://apt.opentepache.org/\nSuites: resolute\nComponents: main\nArchitectures: amd64 arm64\nSigned-By: /etc/apt/keyrings/debfactory.gpg\nEOF\nsudo apt-get update"
+      }
+    ],
+    "verify": {
+      "step": "verify-key",
+      "script": "sudo apt-get install -y gnupg\ngpg --show-keys --with-fingerprint /etc/apt/keyrings/debfactory.gpg"
+    },
+    "remove": {
+      "step": "remove",
+      "script": "sudo rm -f /etc/apt/sources.list.d/debfactory.sources /etc/apt/keyrings/debfactory.gpg\nsudo apt-get update"
+    }
+  },
+  "packages": [
+    {
+      "name": "aqua",
+      "summary": {
+        "en": "declarative CLI version manager",
+        "es": null
+      },
+      "description": {
+        "en": [
+          "aqua installs command line tools at the versions declared in a project configuration file, with checksum and policy verification."
+        ],
+        "es": null
+      },
+      "license": "MIT",
+      "homepage": "https://aquaproj.github.io",
+      "upstream": "aquaproj/aqua",
+      "excluded": [],
+      "install": "sudo apt install aqua",
+      "install_own": [
+        {
+          "suite": "bookworm",
+          "label": "Debian 12",
+          "cmd": "sudo apt install -t bookworm-opentepache aqua"
+        },
+        {
+          "suite": "trixie",
+          "label": "Debian 13",
+          "cmd": "sudo apt install -t trixie-opentepache aqua"
+        },
+        {
+          "suite": "forky",
+          "label": "Debian 14 (testing)",
+          "cmd": "sudo apt install -t forky-opentepache aqua"
+        },
+        {
+          "suite": "sid",
+          "label": "Debian sid",
+          "cmd": "sudo apt install -t sid-opentepache aqua"
+        },
+        {
+          "suite": "noble",
+          "label": "Ubuntu 24.04",
+          "cmd": "sudo apt install -t noble-opentepache aqua"
+        },
+        {
+          "suite": "resolute",
+          "label": "Ubuntu 26.04",
+          "cmd": "sudo apt install -t resolute-opentepache aqua"
+        }
+      ],
+      "versions": [
+        {
+          "version": "2.66.1-0~tepache1",
+          "upstream": "2.66.1",
+          "published": "2026-11-13",
+          "suites": [
+            "bookworm",
+            "trixie",
+            "forky",
+            "sid",
+            "noble",
+            "resolute"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 12, 13, 14, sid · Ubuntu 24.04, 26.04",
+          "missing": "",
+          "install": "sudo apt install --allow-downgrades aqua=2.66.1-0~tepache1"
+        }
+      ]
+    },
+    {
+      "name": "bob",
+      "summary": {
+        "en": "version manager for Neovim",
+        "es": null
+      },
+      "description": {
+        "en": [
+          "bob installs, switches and removes Neovim versions (stable, nightly or a specific release) without touching the system Neovim."
+        ],
+        "es": null
+      },
+      "license": "MIT",
+      "homepage": "https://github.com/MordechaiHadad/bob",
+      "upstream": "MordechaiHadad/bob",
+      "excluded": [
+        {
+          "suite": "bookworm",
+          "reason": "Upstream builds on Ubuntu 24.04 and requires glibc \u003e= 2.39; bookworm has 2.36."
+        }
+      ],
+      "install": "sudo apt install bob",
+      "install_own": [
+        {
+          "suite": "trixie",
+          "label": "Debian 13",
+          "cmd": "sudo apt install -t trixie-opentepache bob"
+        },
+        {
+          "suite": "forky",
+          "label": "Debian 14 (testing)",
+          "cmd": "sudo apt install -t forky-opentepache bob"
+        },
+        {
+          "suite": "sid",
+          "label": "Debian sid",
+          "cmd": "sudo apt install -t sid-opentepache bob"
+        },
+        {
+          "suite": "noble",
+          "label": "Ubuntu 24.04",
+          "cmd": "sudo apt install -t noble-opentepache bob"
+        },
+        {
+          "suite": "resolute",
+          "label": "Ubuntu 26.04",
+          "cmd": "sudo apt install -t resolute-opentepache bob"
+        }
+      ],
+      "versions": [
+        {
+          "version": "4.3.0-0~tepache1",
+          "upstream": "4.3.0",
+          "published": "2026-11-13",
+          "suites": [
+            "trixie",
+            "forky",
+            "sid",
+            "noble",
+            "resolute"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 13, 14, sid · Ubuntu 24.04, 26.04",
+          "missing": "Debian 12",
+          "install": "sudo apt install --allow-downgrades bob=4.3.0-0~tepache1"
+        },
+        {
+          "version": "4.2.1-0~tepache1",
+          "upstream": "4.2.1",
+          "published": "2026-10-03",
+          "suites": [
+            "trixie",
+            "forky",
+            "sid",
+            "noble",
+            "resolute"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 13, 14, sid · Ubuntu 24.04, 26.04",
+          "missing": "Debian 12",
+          "install": "sudo apt install --allow-downgrades bob=4.2.1-0~tepache1"
+        }
+      ]
+    },
+    {
+      "name": "buf",
+      "summary": {
+        "en": "tooling for Protocol Buffers linting, breaking checks and codegen",
+        "es": null
+      },
+      "description": {
+        "en": [
+          "buf lints and formats Protocol Buffers, detects breaking changes and generates code. Includes the protoc-gen-buf-lint and protoc-gen-buf-breaking protoc plugins."
+        ],
+        "es": null
+      },
+      "license": "Apache-2.0",
+      "homepage": "https://buf.build",
+      "upstream": "bufbuild/buf",
+      "excluded": [],
+      "install": "sudo apt install buf",
+      "install_own": [
+        {
+          "suite": "bookworm",
+          "label": "Debian 12",
+          "cmd": "sudo apt install -t bookworm-opentepache buf"
+        },
+        {
+          "suite": "trixie",
+          "label": "Debian 13",
+          "cmd": "sudo apt install -t trixie-opentepache buf"
+        },
+        {
+          "suite": "forky",
+          "label": "Debian 14 (testing)",
+          "cmd": "sudo apt install -t forky-opentepache buf"
+        },
+        {
+          "suite": "sid",
+          "label": "Debian sid",
+          "cmd": "sudo apt install -t sid-opentepache buf"
+        },
+        {
+          "suite": "noble",
+          "label": "Ubuntu 24.04",
+          "cmd": "sudo apt install -t noble-opentepache buf"
+        },
+        {
+          "suite": "resolute",
+          "label": "Ubuntu 26.04",
+          "cmd": "sudo apt install -t resolute-opentepache buf"
+        }
+      ],
+      "versions": [
+        {
+          "version": "1.75.0-0~tepache1",
+          "upstream": "1.75.0",
+          "published": "2026-11-13",
+          "suites": [
+            "bookworm",
+            "trixie",
+            "forky",
+            "sid",
+            "noble",
+            "resolute"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 12, 13, 14, sid · Ubuntu 24.04, 26.04",
+          "missing": "",
+          "install": "sudo apt install --allow-downgrades buf=1.75.0-0~tepache1"
+        }
+      ]
+    },
+    {
+      "name": "fnm",
+      "summary": {
+        "en": "fast and simple Node.js version manager",
+        "es": null
+      },
+      "description": {
+        "en": [
+          "fnm (Fast Node Manager) installs Node.js versions and switches between them per directory. Single static binary written in Rust."
+        ],
+        "es": null
+      },
+      "license": "GPL-3.0-only",
+      "homepage": "https://github.com/Schniz/fnm",
+      "upstream": "Schniz/fnm",
+      "excluded": [],
+      "install": "sudo apt install fnm",
+      "install_own": [
+        {
+          "suite": "bookworm",
+          "label": "Debian 12",
+          "cmd": "sudo apt install -t bookworm-opentepache fnm"
+        },
+        {
+          "suite": "trixie",
+          "label": "Debian 13",
+          "cmd": "sudo apt install -t trixie-opentepache fnm"
+        },
+        {
+          "suite": "forky",
+          "label": "Debian 14 (testing)",
+          "cmd": "sudo apt install -t forky-opentepache fnm"
+        },
+        {
+          "suite": "sid",
+          "label": "Debian sid",
+          "cmd": "sudo apt install -t sid-opentepache fnm"
+        },
+        {
+          "suite": "noble",
+          "label": "Ubuntu 24.04",
+          "cmd": "sudo apt install -t noble-opentepache fnm"
+        },
+        {
+          "suite": "resolute",
+          "label": "Ubuntu 26.04",
+          "cmd": "sudo apt install -t resolute-opentepache fnm"
+        }
+      ],
+      "versions": [
+        {
+          "version": "1.39.0-0~tepache1",
+          "upstream": "1.39.0",
+          "published": "2026-11-13",
+          "suites": [
+            "bookworm",
+            "trixie",
+            "forky",
+            "sid",
+            "noble",
+            "resolute"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 12, 13, 14, sid · Ubuntu 24.04, 26.04",
+          "missing": "",
+          "install": "sudo apt install --allow-downgrades fnm=1.39.0-0~tepache1"
+        }
+      ]
+    },
+    {
+      "name": "tepache-hello",
+      "summary": {
+        "en": "prints the OpenSSL version it links against",
+        "es": null
+      },
+      "description": {
+        "en": [
+          "Test package for level-2 source builds; never published in production."
+        ],
+        "es": null
+      },
+      "license": "MIT",
+      "homepage": "https://github.com/opentepache/tepache-hello",
+      "upstream": "opentepache/tepache-hello",
+      "excluded": [
+        {
+          "suite": "forky",
+          "reason": "acotar la prueba de nivel 2 (tasks T003)"
+        },
+        {
+          "suite": "sid",
+          "reason": "acotar la prueba de nivel 2 (tasks T003)"
+        },
+        {
+          "suite": "resolute",
+          "reason": "acotar la prueba de nivel 2 (tasks T003)"
+        }
+      ],
+      "install": "sudo apt install tepache-hello",
+      "install_own": [
+        {
+          "suite": "bookworm",
+          "label": "Debian 12",
+          "cmd": "sudo apt install -t bookworm-opentepache tepache-hello"
+        },
+        {
+          "suite": "trixie",
+          "label": "Debian 13",
+          "cmd": "sudo apt install -t trixie-opentepache tepache-hello"
+        }
+      ],
+      "versions": [
+        {
+          "version": "1.0.0-0~tepache1",
+          "upstream": "1.0.0",
+          "published": "2026-12-01",
+          "suites": [
+            "bookworm",
+            "trixie"
+          ],
+          "architectures": [
+            "amd64",
+            "arm64"
+          ],
+          "available": "Debian 12, 13",
+          "missing": "Debian 14 (testing), Debian sid, Ubuntu 24.04, Ubuntu 26.04",
+          "install": "sudo apt install --allow-downgrades 'tepache-hello=1.0.0-0~tepache1+*'",
+          "suite_versions": {
+            "bookworm": "1.0.0-0~tepache1+deb12",
+            "trixie": "1.0.0-0~tepache1+deb13"
+          },
+          "source": "apt-get source tepache-hello"
+        }
+      ]
+    }
+  ]
+}

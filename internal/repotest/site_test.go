@@ -4,7 +4,9 @@ package repotest
 
 import (
 	"context"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -169,5 +171,39 @@ func TestE2ESite(t *testing.T) {
 	})
 	if _, err := os.Stat(filepath.Join(www, "dists")); err != nil {
 		t.Error("el sitio pisó el repositorio")
+	}
+}
+
+// TestE2ESiteApp (specs/011-site-app, T036): debfactory exporta site.json de
+// una generación real y la aplicación (aquí fakesite, compilado en la prueba)
+// lo lee, comprueba el serial contra la generación vigente y ve todos los
+// paquetes publicados.
+func TestE2ESiteApp(t *testing.T) {
+	ctx := context.Background()
+	e := e2eEnv(t)
+	st := publishAll(t, ctx, e)
+	m, err := site.FromData(e.Cfg, e.Root, st, e.DataDir, func(s string) { t.Log(s) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := site.Export(m, site.DataPath(e.DataDir)); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(t.TempDir(), "fakesite")
+	if out, err := exec.CommandContext(ctx, "go", "build", "-o", app, "./fakesite").CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	out, err := exec.CommandContext(ctx, app, "publish", "--data", e.DataDir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("fakesite: %v\n%s", err, out)
+	}
+	var names []string
+	for n := range st.Packages {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	want := fmt.Sprintf("site: serial %d, paquetes %s (fakesite)\n", st.Serial, strings.Join(names, " "))
+	if string(out) != want {
+		t.Errorf("salida de la aplicación:\n%s\nse esperaba:\n%s", out, want)
 	}
 }

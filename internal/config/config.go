@@ -330,11 +330,18 @@ func (w Watch) validate(stateBranch string) error {
 type Site struct {
 	Enabled bool   `yaml:"enabled"` // genera y sube el sitio en cada publicación
 	Name    string `yaml:"name"`    // nombre que muestra el sitio
+	// App es opentepache-site instalado en la PC (specs/011-site-app,
+	// contracts/cli.md). Vacío, el paso site usa el generador interno (solo
+	// hasta el release B de la fase 011).
+	App string `yaml:"app"`
 }
 
 func (s Site) validate(r *RepoConfig) error {
 	if strings.ContainsAny(s.Name, "\r\n") {
 		return errors.New("site.name: debe ser una sola línea")
+	}
+	if s.App != "" && (!filepath.IsAbs(s.App) || filepath.Clean(s.App) != s.App) {
+		return errors.New("site.app: debe ser una ruta absoluta")
 	}
 	if !s.Enabled {
 		return nil

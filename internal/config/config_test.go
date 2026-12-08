@@ -178,6 +178,7 @@ func TestLoadRejects(t *testing.T) {
 		"site.name vacío":      {`name: OpenTepache        #`, `name: ""        #`, "site.name: obligatorio si site.enabled"},
 		"site.name multilínea": {`name: OpenTepache        #`, `name: "a\nb"        #`, "site.name: debe ser una sola línea"},
 		"site sin repo.url":    {`url: "https://apt.opentepache.org"`, `url: ""`, "site.enabled exige repo.url"},
+		"site.app relativa":    {`name: OpenTepache        #`, "name: OpenTepache\n  app: bin/opentepache-site #", "site.app: debe ser una ruta absoluta"},
 		"site desconocido":     {`enabled: true            #`, "enabled: true\n  theme: dark #", "field theme not found"},
 	}
 	for name, tc := range cases {

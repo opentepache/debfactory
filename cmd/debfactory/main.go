@@ -59,6 +59,7 @@ const usage = `uso: debfactory <orden> [opciones]
   repo rebuild                                 regenera el árbol desde repo/state.yaml
   repo status                                  muestra lo publicado y lo sincronizado
   repo serve [--port 8080]                     sirve el destino local por HTTP
+  site export [--state FILE] [--out FILE|-]   exporta site.json para opentepache-site (<data>/site/site.json)
   site data [--state FILE] [--out FILE]        modelo del sitio web (site.json) de lo publicado
   site build --in FILE --out DIR               genera el sitio desde un site.json
   site serve --dir DIR [--addr 127.0.0.1:8080] sirve un sitio generado en local
