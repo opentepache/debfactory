@@ -226,6 +226,12 @@ distinto, sin IA, lo publica como comentario. Así el job con IA no tiene permis
 respuesta o sin cuota: "resumen no disponible", sin bloquear. Modelo configurable en
 `config/debfactory.yaml` (`watch.ai_model`).
 
+**Retirado (2026-12-08)**: GitHub retira GitHub Models (changelog del 2026-06-16) y
+`models.github.ai` responde `200` con el texto "OK" a cualquier petición, así que cada PR decía
+"Resumen no disponible". Se quitaron la llamada, el permiso `models: read` y `watch.ai_model`. El
+comentario conserva el diff determinista y Scorecard. Cambiar a otro proveedor exigiría una llave
+como secreto en un job de PR, que el principio IX no permite (jobs hospedados sin secretos).
+
 ## D14. ghostty 1.4.0
 
 - Suites: trixie y forky; excluidas sid (transiciones de librerías), bookworm (GTK 4.8) y noble

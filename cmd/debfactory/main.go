@@ -323,7 +323,7 @@ func (a *app) dispatch(ctx context.Context, cmd string, pos []string) error {
 		if len(pos) != 2 || pos[0] != "review" || a.opts.from == "" || a.opts.to == "" {
 			return usageError{"supply necesita: review <pkg> --from V1 --to V2"}
 		}
-		md, err := a.env().SupplyReview(ctx, pos[1], a.opts.from, a.opts.to, os.Getenv("GITHUB_TOKEN"))
+		md, err := a.env().SupplyReview(ctx, pos[1], a.opts.from, a.opts.to)
 		if err != nil {
 			return err
 		}

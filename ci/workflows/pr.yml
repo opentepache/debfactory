@@ -300,7 +300,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: debfactory ci compare --base "$BASE_SHA" --artifacts "$RUNNER_TEMP/artifacts"
 
-  # Señales de aviso (FR-017, FR-018): resumen del cambio con GitHub Models y
+  # Señales de aviso (FR-017, FR-018): cambios del fuente entre versiones y
   # Scorecard. Sin secretos ni escritura; no bloquea.
   review:
     needs: plan
@@ -310,7 +310,6 @@ jobs:
     continue-on-error: true
     permissions:
       contents: read
-      models: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -321,7 +320,7 @@ jobs:
       - name: ci review
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }} # solo lectura: API de GitHub
         run: debfactory ci review --base "$BASE_SHA" > review.md
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -329,7 +328,7 @@ jobs:
           path: review.md
           retention-days: 1
 
-  # Publica el comentario; no usa IA ni ejecuta código del PR.
+  # Publica el comentario; no ejecuta código del PR.
   comment:
     needs: review
     if: ${{ !cancelled() && needs.review.result == 'success' }}

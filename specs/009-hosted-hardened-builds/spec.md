@@ -32,7 +32,8 @@ upstream `zig build --fetch` y `fetch-zig-cache.sh` no sirven); Zig 0.17.1 falla
 
 - Q: ¿Con qué servicio de IA se genera el resumen del cambio entre versiones del PR? → A: GitHub
   Models con el `GITHUB_TOKEN` del job (permiso `models: read`), sin secretos ni costo; si se agota
-  el límite o no está disponible, el PR lo indica y no bloquea.
+  el límite o no está disponible, el PR lo indica y no bloquea. *(Retirado el 2026-12-08: ver
+  FR-018.)*
 - Q: ¿En qué suites se publica ghostty? → A: trixie y forky; sid, bookworm y noble excluidas con su
   motivo (sid por sus transiciones frecuentes de librerías; bookworm y noble por GTK, libadwaita o
   `gtk4-layer-shell` insuficientes).
@@ -339,10 +340,13 @@ Los paquetes de nivel 1 y tepache-hello se siguen construyendo, probando y publi
 - **FR-017**: Al agregar o actualizar un paquete, el PR MUST mostrar (sin bloquear) la puntuación de
   OpenSSF Scorecard de upstream y sus comprobaciones más débiles.
 - **FR-018**: Al actualizar un paquete, el PR MUST mostrar (sin bloquear) un resumen del cambio entre
-  versiones generado por un job sin secretos que señale endpoints de red nuevos, código ofuscado,
-  binarios dentro del fuente y cambios en scripts de build o instalación. El modelo es GitHub
-  Models, autenticado con el `GITHUB_TOKEN` del job con solo `contents: read` y `models: read`; si
-  se agota el límite de uso o el servicio falla, el PR lo indica y nada se bloquea.
+  versiones generado por un job sin secretos que señale URLs nuevas, binarios dentro del fuente y
+  cambios en scripts de build o instalación. El resumen es determinista (diff del fuente entre los
+  tags de las dos versiones) y el job solo tiene `contents: read`.
+  *Enmienda 2026-12-08*: la versión original añadía un resumen con GitHub Models (`models: read`)
+  que también buscaba código ofuscado. GitHub retira GitHub Models (anuncio del 2026-06-16) y el
+  servicio dejó de responder: cada PR decía "Resumen no disponible". Se quitó la parte de IA; la
+  detección de código ofuscado queda fuera de alcance.
 - **FR-019**: La guía de usuario MUST explicar qué garantiza OpenTepache (integridad, procedencia,
   reproducibilidad, retiro rápido) y qué no (que el proyecto upstream sea de fiar).
 
@@ -428,9 +432,9 @@ Los paquetes de nivel 1 y tepache-hello se siguen construyendo, probando y publi
   posteriores con el mismo mecanismo.
 - Zig 0.17.0 es la versión del toolchain de ghostty 1.4.0; 0.17.1 falla en el spike.
 - Suites de ghostty: trixie y forky (clarify); quien use sid puede instalar el paquete de forky.
-- El resumen del cambio entre versiones lo genera GitHub Models en un job sin secretos (principio X,
-  clarify); el uso gratuito tiene límites, suficientes para unas pocas actualizaciones al día.
+- El resumen del cambio entre versiones es determinista, en un job sin secretos (FR-018; la parte
+  con GitHub Models se retiró el 2026-12-08).
 - Fuera de alcance: compilación cruzada, runners de pago o propios arm64, tests de upstream durante
   la compilación, antivirus, y que el detector de versiones (fase 005) maneje paquetes de nivel 2:
   sigue omitiéndolos, así que las versiones nuevas de ghostty se suben por PR manual (con `debfactory
-  lock`); el resumen con IA y Scorecard aplican igual a esas PR.
+  lock`); el resumen del cambio y Scorecard aplican igual a esas PR.
