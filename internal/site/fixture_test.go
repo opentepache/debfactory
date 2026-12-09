@@ -130,21 +130,23 @@ func contains(list []string, v string) bool {
 	return false
 }
 
-// build genera el sitio del modelo en un directorio nuevo.
-func build(t *testing.T, m *Model) string {
+// addLevel2 publica en el estado del fixture el paquete de prueba de nivel 2
+// en bookworm y trixie, con su manifiesto.
+func (f *fixture) addLevel2(t *testing.T) {
 	t.Helper()
-	out := filepath.Join(t.TempDir(), "site")
-	if err := Build(m, out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func read(t *testing.T, dir, name string) string {
-	t.Helper()
-	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	data, err := os.ReadFile("../../testdata/fixtures/level2/tepache-hello.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	os.WriteFile(filepath.Join(f.root, "packages", "tepache-hello.yaml"), data, 0o644)
+	h := strings.Repeat("a", 64)
+	b := func(v string) repo.Build {
+		return repo.Build{Version: v, DSC: h, DebianTar: h, Debs: map[string]string{"amd64": h, "arm64": h},
+			Buildinfo: map[string]string{"amd64": h, "arm64": h}}
+	}
+	f.st.Packages["tepache-hello"] = []repo.Published{{Version: "1.0.0-0~tepache1", Level: 2,
+		Published: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Suites: []string{"bookworm", "trixie"},
+		Orig:   &repo.Orig{File: "tepache-hello_1.0.0.orig.tar.gz", SHA256: h},
+		Builds: map[string]repo.Build{"bookworm": b("1.0.0-0~tepache1+deb12"), "trixie": b("1.0.0-0~tepache1+deb13")}}}
+	f.sync(t)
 }

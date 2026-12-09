@@ -50,14 +50,10 @@ func TestE2EVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmp := filepath.Join(t.TempDir(), "site")
-	if err := site.Build(sm, tmp); err != nil {
-		t.Fatal(err)
-	}
 	www := filepath.Join(t.TempDir(), "www")
 	gen, _ := filepath.EvalSymlinks(filepath.Join(repo.PublicDir(e.DataDir), "current"))
 	copyDir(t, gen, www)
-	copyDir(t, tmp, www)
+	writeSiteData(t, sm, www)
 	srv, err := StartServer(ctx, e.Cfg, www, 0)
 	if err != nil {
 		t.Fatal(err)

@@ -21,7 +21,6 @@ import (
 	"debfactory/internal/forge"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
-	reposync "debfactory/internal/sync"
 	"debfactory/internal/testutil"
 )
 
@@ -260,7 +259,7 @@ func TestDoctorSite(t *testing.T) {
 	r.Cfg.Repo.Destinations[r.Cfg.CI.Destination] = d
 
 	cs := r.SiteChecks(ctx, srv.Client())
-	if len(cs) != 4 || ua != "debfactory" || slices.ContainsFunc(cs, func(c Check) bool { return !c.OK }) {
+	if len(cs) != 5 || ua != "debfactory" || slices.ContainsFunc(cs[:4], func(c Check) bool { return !c.OK }) || !cs[4].Warn {
 		t.Errorf("sitio servido: %+v (User-Agent %q)", cs, ua)
 	}
 	status, ctype = http.StatusNotFound, "application/xml"
@@ -337,7 +336,7 @@ func TestDoctorSiteApp(t *testing.T) {
 	if c := find(r.SiteChecks(ctx, srv.Client()), "versión del sitio"); !c.Warn {
 		t.Errorf("sin registro debía avisar: %+v", c)
 	}
-	rec := reposync.SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination)
+	rec := SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination)
 	os.MkdirAll(filepath.Dir(rec), 0o700)
 	os.WriteFile(rec, []byte(`{"schema": 1, "app_version": "1.0.0"}`), 0o600)
 	if c := find(r.SiteChecks(ctx, srv.Client()), "versión del sitio"); !c.OK {

@@ -54,7 +54,7 @@ func TestLoadRepoConfig(t *testing.T) {
 	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Labels.RebuildAll != "rebuild-all" || c.CI.Destination != "r2" {
 		t.Errorf("ci = %+v", c.CI)
 	}
-	if c.Site != (Site{Enabled: true, Name: "OpenTepache"}) {
+	if c.Site != (Site{Enabled: true, Name: "OpenTepache", App: "/srv/debfactory/site/current/opentepache-site"}) {
 		t.Errorf("site = %+v", c.Site)
 	}
 	w := c.Watch
@@ -178,7 +178,8 @@ func TestLoadRejects(t *testing.T) {
 		"site.name vacío":      {`name: OpenTepache        #`, `name: ""        #`, "site.name: obligatorio si site.enabled"},
 		"site.name multilínea": {`name: OpenTepache        #`, `name: "a\nb"        #`, "site.name: debe ser una sola línea"},
 		"site sin repo.url":    {`url: "https://apt.opentepache.org"`, `url: ""`, "site.enabled exige repo.url"},
-		"site.app relativa":    {`name: OpenTepache        #`, "name: OpenTepache\n  app: bin/opentepache-site #", "site.app: debe ser una ruta absoluta"},
+		"site.app relativa":    {`app: /srv/debfactory/site/current/opentepache-site`, "app: bin/opentepache-site", "site.app: debe ser una ruta absoluta"},
+		"site.app vacía":       {`app: /srv/debfactory/site/current/opentepache-site`, `app: ""`, "site.app: obligatorio si site.enabled"},
 		"site desconocido":     {`enabled: true            #`, "enabled: true\n  theme: dark #", "field theme not found"},
 	}
 	for name, tc := range cases {

@@ -4,6 +4,7 @@ package repotest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,19 +19,17 @@ import (
 	"debfactory/internal/site"
 )
 
-// serveSite publica todo, genera el sitio de la generación vigente y sirve
-// los dos juntos en http://repo, como el hosting (FR-023). Devuelve el
+// serveSite publica todo y sirve en http://repo la generación vigente con
+// los archivos del sitio que leen los clientes (writeSiteData), como el
+// hosting (FR-023). Las páginas las genera opentepache-site y se prueban en
+// su repositorio (specs/011-site-app). Devuelve el modelo del sitio, el
 // directorio servido y el estado.
-func serveSite(t *testing.T, ctx context.Context) (*repo.Env, string, *repo.State) {
+func serveSite(t *testing.T, ctx context.Context) (*repo.Env, *site.Model, string, *repo.State) {
 	t.Helper()
 	e := e2eEnv(t)
 	st := publishAll(t, ctx, e)
 	m, err := site.FromData(e.Cfg, e.Root, st, e.DataDir, func(s string) { t.Log(s) })
 	if err != nil {
-		t.Fatal(err)
-	}
-	tmp := filepath.Join(t.TempDir(), "site")
-	if err := site.Build(m, tmp); err != nil {
 		t.Fatal(err)
 	}
 	www := filepath.Join(t.TempDir(), "www")
@@ -39,25 +38,48 @@ func serveSite(t *testing.T, ctx context.Context) (*repo.Env, string, *repo.Stat
 		t.Fatal(err)
 	}
 	copyDir(t, gen, www)
-	copyDir(t, tmp, www)
+	writeSiteData(t, m, www)
 	srv, err := StartServer(ctx, e.Cfg, www, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Stop)
-	return e, www, st
+	return e, m, www, st
 }
 
-// TestE2ESite ejecuta tal cual los bloques de la portada, extraídos del HTML
-// generado, en todas las suites configuradas en amd64, e instala todos los paquetes
-// publicados en cada suite (SC-002).
-func TestE2ESite(t *testing.T) {
-	ctx := context.Background()
-	e, www, st := serveSite(t, ctx)
-	blocks, err := SiteBlocks(filepath.Join(www, "index.html"))
+// writeSiteData escribe en www lo que debfactory verify lee del sitio
+// publicado (contracts/site-data.md de specs/011-site-app): site.json en la
+// raíz y packages/<p>/<versión>/provenance.json, byte a byte.
+func writeSiteData(t *testing.T, m *site.Model, www string) {
+	t.Helper()
+	js, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}
+	files := map[string][]byte{site.ModelFile: append(js, '\n')}
+	for _, p := range m.Packages {
+		for _, v := range p.Versions {
+			if len(v.ProvenanceFile) > 0 {
+				files[filepath.Join("packages", p.Name, v.Version, "provenance.json")] = v.ProvenanceFile
+			}
+		}
+	}
+	for name, data := range files {
+		p := filepath.Join(www, name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestE2ESite ejecuta tal cual los bloques de la portada, los del modelo que
+// opentepache-site escribe en el HTML, en todas las suites configuradas en amd64, e instala todos los paquetes
+// publicados en cada suite (SC-002).
+func TestE2ESite(t *testing.T) {
+	ctx := context.Background()
+	e, m, _, st := serveSite(t, ctx)
+	blocks := ModelBlocks(m)
 	steps := []string{"add", "verify-key", "remove"}
 	for _, s := range e.Cfg.Suites {
 		steps = append(steps, "add-"+s.Name)
@@ -169,9 +191,6 @@ func TestE2ESite(t *testing.T) {
 			})
 		}
 	})
-	if _, err := os.Stat(filepath.Join(www, "dists")); err != nil {
-		t.Error("el sitio pisó el repositorio")
-	}
 }
 
 // TestE2ESiteApp (specs/011-site-app, T036): debfactory exporta site.json de

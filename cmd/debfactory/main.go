@@ -60,10 +60,6 @@ const usage = `uso: debfactory <orden> [opciones]
   repo status                                  muestra lo publicado y lo sincronizado
   repo serve [--port 8080]                     sirve el destino local por HTTP
   site export [--state FILE] [--out FILE|-]   exporta site.json para opentepache-site (<data>/site/site.json)
-  site data [--state FILE] [--out FILE]        modelo del sitio web (site.json) de lo publicado
-  site build --in FILE --out DIR               genera el sitio desde un site.json
-  site serve --dir DIR [--addr 127.0.0.1:8080] sirve un sitio generado en local
-  site sync --dest D [--state FILE] [--dry-run] genera y sube el sitio a un destino
   ci <orden> [opciones]                        pipeline de GitHub Actions (debfactory ci help)
   supply review <pkg> --from V1 --to V2      resumen de aviso del cambio entre versiones (markdown)
   verify <pkg> <version> [--suite S] [--arch A] [--site URL] [--keyring F] [--no-rebuild]
@@ -118,8 +114,8 @@ type options struct {
 	stage, stageFile, against string
 	fix                       bool
 
-	// site (specs/006-repo-website/contracts/cli.md)
-	state, in, out, dir, addr string
+	// site export (specs/011-site-app/contracts/cli.md)
+	state, out string
 }
 
 type app struct {
@@ -196,12 +192,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fs.IntVar(&o.port, "port", 8080, "")
 	case "site":
 		fs.StringVar(&o.state, "state", "", "")
-		fs.StringVar(&o.in, "in", "", "")
 		fs.StringVar(&o.out, "out", "", "")
-		fs.StringVar(&o.dir, "dir", "", "")
-		fs.StringVar(&o.addr, "addr", "127.0.0.1:8080", "")
-		fs.StringVar(&o.dest, "dest", "", "")
-		fs.BoolVar(&o.dryRun, "dry-run", false, "")
 	case "migrate":
 	case "supply":
 		fs.StringVar(&o.from, "from", "", "")
@@ -269,9 +260,6 @@ func (a *app) dispatch(ctx context.Context, cmd string, pos []string) error {
 	a.opts.root = root
 	if a.opts.arch != "" && a.opts.arch != "amd64" && a.opts.arch != "arm64" {
 		return usageError{fmt.Sprintf("--arch %q: se admite amd64 o arm64", a.opts.arch)}
-	}
-	if cmd == "site" && len(pos) > 0 && (pos[0] == "build" || pos[0] == "serve") {
-		return a.siteNoConfig(ctx, pos[0], pos[1:])
 	}
 	if cmd == "verify" {
 		return a.verify(ctx, pos)

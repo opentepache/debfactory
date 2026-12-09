@@ -147,11 +147,12 @@ day and proposes new stable versions (48 h after they are published) as PRs, wit
 App; auto-merge is optional per package and never covers major version jumps or license changes
 ([specs/005](specs/005-upstream-release-watch/spec.md)).
 
-The **website** (`debfactory site`, phase 006) is the repository's home page at
+The **website** (phases 006 and 011) is the repository's home page at
 `https://apt.opentepache.org/`: commands to add it, fingerprint and a page per package, in
-English and Spanish (`/es/`), without JavaScript. It is generated from what is published and
-uploaded at the end of each `ci main`, `retire`, `refresh` and `site`; `just site-serve` shows a
-preview ([specs/006](specs/006-repo-website/spec.md)).
+English and Spanish (`/es/`), without JavaScript. It is generated and uploaded by
+[opentepache-site](https://github.com/opentepache/site), a separate application, from the
+`site.json` that debfactory exports at the end of each `ci main`, `retire`, `refresh` and `site`
+([specs/011](specs/011-site-app/spec.md)).
 
 The **incremental pipeline** (phase 010) extends a published version to a new suite or
 architecture on GitHub, only with its new combinations, and the PC verifies only that and

@@ -19,6 +19,15 @@ func fakeApp(t *testing.T, body string) string {
 	return p
 }
 
+// fakePublishApp es un opentepache-site falso que copia el site.json
+// exportado a published, como si lo subiera, y escribe una línea de resumen.
+func fakePublishApp(t *testing.T, published string) string {
+	t.Helper()
+	return fakeApp(t, `cp "$3/site/site.json" `+published+` || exit 4
+s=$(sed -n 's/^  "serial": \([0-9]*\),$/\1/p' `+published+`)
+echo "site: serial $s publicado (opentepache-site falso)"`)
+}
+
 // shortWaits acorta los reintentos y el límite de tiempo durante la prueba.
 func shortWaits(t *testing.T) {
 	t.Helper()
