@@ -3,63 +3,74 @@
 package ci
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"debfactory/internal/report"
-	reposync "debfactory/internal/sync"
+	"debfactory/internal/site"
 )
 
-// TestCISite recorre el paso site (specs/006-repo-website, US3): la primera
-// publicación sube el sitio; sin nada que publicar no se sube nada; un fallo
-// del sitio se notifica sin afectar a la publicación y el siguiente run lo
-// repara; retire y refresh lo mantienen al día.
+// TestCISite recorre el paso site (specs/006-repo-website, US3; specs/011):
+// cada ejecución exporta site.json de la generación vigente y lo entrega a
+// opentepache-site, también sin nada que publicar; un fallo del sitio se
+// notifica sin afectar a la publicación y el siguiente run lo repara; retire,
+// refresh y site lo mantienen al día.
 func TestCISite(t *testing.T) {
 	f := newMainFixture(t)
-	remote := f.cfg.Repo.Destinations["ci-local"].Remote
-	page := func(name string) string {
-		data, _ := os.ReadFile(filepath.Join(remote, filepath.FromSlash(name)))
-		return string(data)
+	model := func() *site.Model {
+		t.Helper()
+		data, err := os.ReadFile(f.published)
+		if err != nil {
+			t.Fatalf("la aplicación no recibió site.json: %v\n%s", err, f.out.String())
+		}
+		var m site.Model
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		return &m
+	}
+	versions := func(m *site.Model, name string) []string {
+		var vs []string
+		for _, p := range m.Packages {
+			if p.Name == name {
+				for _, v := range p.Versions {
+					vs = append(vs, v.Version)
+				}
+			}
+		}
+		return vs
 	}
 
 	if err := f.main(); err != nil {
 		t.Fatalf("%v\n%s", err, f.out.String())
 	}
-	// 10 páginas + la de procedencia de cada versión publicada en los dos
-	// idiomas (specs/009, T036): 4 paquetes × 2 = 8.
-	if !strings.Contains(f.out.String(), "site: serial 1, 18 páginas, ") || !strings.Contains(f.out.String(), "ci-local: subidas ") {
+	if !strings.Contains(f.out.String(), "site: serial 1 publicado (opentepache-site falso)") {
 		t.Errorf("salida:\n%s", f.out.String())
 	}
-	for _, name := range []string{"index.html", "es/index.html", "packages/bob/index.html", "es/packages/fnm/index.html", "site.json", "dists/trixie/InRelease",
-		"packages/fnm/1.39.0-0~tepache1/index.html", "packages/fnm/1.39.0-0~tepache1/provenance.json"} {
-		if page(name) == "" {
-			t.Errorf("falta %s en el destino", name)
-		}
-	}
-	if !strings.Contains(page("packages/fnm/index.html"), "1.39.0-0~tepache1") {
-		t.Error("la página de fnm no muestra la versión publicada")
-	}
-	rec, _ := reposync.ReadSiteRecord(f.data, "ci-local")
-	if rec == nil || rec.Serial != 1 {
-		t.Fatalf("registro del sitio = %+v", rec)
+	if m := model(); m.Serial != 1 || !slices.Contains(versions(m, "fnm"), "1.39.0-0~tepache1") {
+		t.Errorf("site.json: serial %d, fnm %v", m.Serial, versions(m, "fnm"))
 	}
 
-	// Sin nada que publicar (y con el PR de estado todavía sin integrar).
+	// Sin nada que publicar (y con el PR de estado todavía sin integrar), la
+	// aplicación corre igual: es ella quien decide que no hay nada que subir.
+	os.Remove(f.published)
 	if err := f.main(); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(f.out.String(), "ci: nada que publicar") || !strings.Contains(f.out.String(), "site: serial 1 sin cambios; nada que subir") {
+	if !strings.Contains(f.out.String(), "ci: nada que publicar") || model().Serial != 1 {
 		t.Errorf("sin cambios:\n%s", f.out.String())
 	}
 	f.mergeStatePR()
 
-	// Fallo del paso site: la publicación de fnm queda hecha, el sitio sigue
-	// con la versión anterior y se notifica.
+	// Fallo del paso site: la publicación de fnm queda hecha y se notifica.
 	f.bump("fnm")
+	os.Remove(f.published)
 	TestHookSite = func() error { return errors.New("disco lleno") }
 	err := f.main()
 	TestHookSite = nil
@@ -69,8 +80,8 @@ func TestCISite(t *testing.T) {
 	if f.state().Serial != 2 || f.g.RemoteBranch("debfactory/state") == "" {
 		t.Errorf("la publicación debía completarse (serial %d)", f.state().Serial)
 	}
-	if strings.Contains(page("packages/fnm/index.html"), "tepache2") {
-		t.Error("el sitio no debía cambiar tras el fallo")
+	if _, err := os.Stat(f.published); err == nil {
+		t.Error("la aplicación no debía correr tras el fallo")
 	}
 	if !siteIssue(f) {
 		t.Errorf("falta la notificación del sitio: %+v", f.gh.OpenIssues())
@@ -80,9 +91,11 @@ func TestCISite(t *testing.T) {
 	if err := f.main(); err != nil {
 		t.Fatalf("%v\n%s", err, f.out.String())
 	}
-	if !strings.Contains(page("packages/fnm/index.html"), "1.39.0-0~tepache2") ||
-		!strings.Contains(page("packages/fnm/index.html"), "--allow-downgrades fnm=1.39.0-0~tepache1") {
-		t.Error("el sitio no se puso al día")
+	if m := model(); m.Serial != 2 || !slices.Contains(versions(m, "fnm"), "1.39.0-0~tepache2") {
+		t.Errorf("el sitio no se puso al día: serial %d, fnm %v", m.Serial, versions(m, "fnm"))
+	}
+	if siteIssue(f) {
+		t.Error("el issue del sitio debía cerrarse")
 	}
 	f.mergeStatePR()
 
@@ -90,38 +103,36 @@ func TestCISite(t *testing.T) {
 	if err := f.dispatch("retire", Options{Package: "fnm", Version: "1.39.0-0~tepache1", Reason: "prueba"}, time.Time{}); err != nil {
 		t.Fatalf("retire: %v\n%s", err, f.out.String())
 	}
-	if strings.Contains(page("packages/fnm/index.html"), "fnm=1.39.0-0~tepache1") {
+	if slices.Contains(versions(model(), "fnm"), "1.39.0-0~tepache1") {
 		t.Error("la versión retirada sigue en el sitio")
 	}
 	f.mergeStatePR()
 
-	// refresh repara un sitio atrasado (aquí, borrado del destino).
-	os.Remove(filepath.Join(remote, "index.html"))
-	os.Remove(reposync.SiteRecordPath(f.data, "ci-local"))
+	// refresh vuelve a entregar el sitio.
+	os.Remove(f.published)
 	if err := f.dispatch("refresh", Options{}, time.Time{}); err != nil {
 		t.Fatalf("refresh: %v\n%s", err, f.out.String())
 	}
-	if page("index.html") == "" {
-		t.Error("refresh no repuso el sitio")
-	}
+	model()
 
-	// site sube solo el sitio: la generación, InRelease, state.yaml y la
+	// site solo entrega el sitio: la generación, InRelease, state.yaml y la
 	// auditoría no cambian.
-	os.Remove(filepath.Join(remote, "index.html"))
-	os.Remove(reposync.SiteRecordPath(f.data, "ci-local"))
-	inRelease := page("dists/trixie/InRelease")
+	os.Remove(f.published)
+	remote := f.cfg.Repo.Destinations["ci-local"].Remote
+	inRelease, _ := os.ReadFile(filepath.Join(remote, "dists", "trixie", "InRelease"))
 	serial := f.state().Serial
 	state, _ := os.ReadFile(filepath.Join(f.data, "ci", "state.yaml"))
 	audit, _ := os.ReadFile(filepath.Join(f.data, "ci", "audit.jsonl"))
 	if err := f.dispatch("site", Options{}, time.Time{}); err != nil {
 		t.Fatalf("site: %v\n%s", err, f.out.String())
 	}
-	if page("index.html") == "" {
-		t.Error("site no repuso el sitio")
+	if model().Serial != serial {
+		t.Error("site no entregó la generación vigente")
 	}
+	inRelease2, _ := os.ReadFile(filepath.Join(remote, "dists", "trixie", "InRelease"))
 	state2, _ := os.ReadFile(filepath.Join(f.data, "ci", "state.yaml"))
 	audit2, _ := os.ReadFile(filepath.Join(f.data, "ci", "audit.jsonl"))
-	if page("dists/trixie/InRelease") != inRelease || f.state().Serial != serial ||
+	if string(inRelease) != string(inRelease2) || len(inRelease) == 0 || f.state().Serial != serial ||
 		string(state) != string(state2) || string(audit) != string(audit2) {
 		t.Error("site cambió la generación, los índices, state.yaml o la auditoría")
 	}
@@ -144,13 +155,12 @@ func TestCISiteDisabled(t *testing.T) {
 	if err := f.main(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(f.cfg.Repo.Destinations["ci-local"].Remote, "index.html")); err == nil ||
-		strings.Contains(f.out.String(), "site:") {
-		t.Error("el sitio no debía subirse")
+	if _, err := os.Stat(f.published); err == nil || strings.Contains(f.out.String(), "site:") {
+		t.Error("el sitio no debía generarse")
 	}
 }
 
-// TestCISiteApp (specs/011-site-app, T031): con site.app, el paso site exporta
+// TestCISiteApp (specs/011-site-app, T031): el paso site exporta
 // site.json de la generación vigente y ejecuta la aplicación. Si falla, el
 // paquete queda publicado, la ejecución termina con error y se abre el issue
 // site; la siguiente ejecución que pasa lo cierra. ci site sigue el mismo
@@ -178,9 +188,6 @@ echo "site: serial $s, 18 páginas, 20 KB la mayor; ci-local: subidas 5, borrada
 	}
 	if ncalls() != 1 || !strings.Contains(f.out.String(), "site: serial 1, 18 páginas, 20 KB la mayor; ci-local: subidas 5, borradas 0 (opentepache-site 1.0.0)") {
 		t.Fatalf("la aplicación no corrió o su resumen no llegó al log:\n%s", f.out.String())
-	}
-	if _, err := os.Stat(filepath.Join(f.cfg.Repo.Destinations["ci-local"].Remote, "index.html")); err == nil {
-		t.Error("con site.app, el generador interno no debe subir nada")
 	}
 	f.mergeStatePR()
 

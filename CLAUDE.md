@@ -33,7 +33,8 @@ reciente (ver `README.md`). Los paquetes y el estado publicado viven en otro rep
   - `repo`, `sign`, `sync`, `restore`: repositorio APT, llavero, subida y reconstrucción.
   - `ci`, `forge`, `watch`: pipeline de GitHub Actions, cliente REST de GitHub y detector de
     versiones upstream.
-  - `site`, `verify`: sitio web estático y verificación pública de un `.deb`.
+  - `site`, `verify`: modelo y exportación del sitio web (`site.json`; las páginas las genera
+    [opentepache/site](https://github.com/opentepache/site)) y verificación pública de un `.deb`.
   - `report`, `redact`, `version`, `zon`, `testutil`, `repotest`: errores tipados, filtrado de
     secretos, commit compilado, parser de `build.zig.zon` y apoyo de pruebas.
 - `ci/workflows/`: los workflows de `packages` (se copian allí; no corren en este repo).

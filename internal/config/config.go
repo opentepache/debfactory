@@ -331,8 +331,7 @@ type Site struct {
 	Enabled bool   `yaml:"enabled"` // genera y sube el sitio en cada publicación
 	Name    string `yaml:"name"`    // nombre que muestra el sitio
 	// App es opentepache-site instalado en la PC (specs/011-site-app,
-	// contracts/cli.md). Vacío, el paso site usa el generador interno (solo
-	// hasta el release B de la fase 011).
+	// contracts/cli.md): el paso site la ejecuta. Obligatorio con Enabled.
 	App string `yaml:"app"`
 }
 
@@ -351,6 +350,9 @@ func (s Site) validate(r *RepoConfig) error {
 	}
 	if r.URL == "" {
 		return errors.New("site.enabled exige repo.url")
+	}
+	if s.App == "" {
+		return errors.New("site.app: obligatorio si site.enabled (opentepache-site instalado con just site-install)")
 	}
 	return nil
 }

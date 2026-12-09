@@ -150,11 +150,12 @@ una GitHub App propia; el auto-merge es opcional por paquete y nunca cubre salto
 mayor ni cambios de licencia
 ([specs/005](specs/005-upstream-release-watch/spec.md); [operación](docs/operacion-ci.md#6-detector-de-versiones-fase-005)).
 
-El **sitio web** (`debfactory site`, fase 006) es la portada del repositorio en
+El **sitio web** (fases 006 y 011) es la portada del repositorio en
 `https://apt.opentepache.org/`: comandos para agregarlo, fingerprint y una página por paquete,
-en inglés y en español (`/es/`), sin JavaScript. Se genera desde lo publicado y se sube al final
-de cada `ci main`, `retire`, `refresh` y `site`; `just site-serve` muestra una vista previa
-([specs/006](specs/006-repo-website/spec.md); [operación](docs/operacion-ci.md#7-sitio-web-fase-006)).
+en inglés y en español (`/es/`), sin JavaScript. Lo genera y lo sube
+[opentepache-site](https://github.com/opentepache/site), una aplicación aparte, desde el
+`site.json` que exporta debfactory al final de cada `ci main`, `retire`, `refresh` y `site`
+([specs/011](specs/011-site-app/spec.md); [operación](docs/operacion-ci.md#7-sitio-web-fases-006-y-011)).
 
 El **pipeline incremental** (fase 010) amplía una versión publicada a una suite o arquitectura
 nueva en GitHub, solo con sus combinaciones nuevas, y la PC verifica solo eso y repone lo

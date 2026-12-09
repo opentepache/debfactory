@@ -6,6 +6,10 @@ import (
 	"path/filepath"
 )
 
+// ModelFile es el nombre del archivo de datos del sitio: el que exporta
+// debfactory en <data>/site y el que opentepache-site publica en la raíz.
+const ModelFile = "site.json"
+
 // DataPath es el archivo de datos del sitio en <data> (specs/011-site-app,
 // contracts/site-data.md): la única entrada de opentepache-site.
 func DataPath(dataDir string) string {

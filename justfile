@@ -70,20 +70,6 @@ sync dest: bin
 serve: bin
     bin/debfactory repo serve
 
-# Vista previa del sitio web (specs/006-repo-website) en dist/site/: el estado
-# de testdata/project con una versión anterior de bob y una generación
-# simulada, sin llave ni repositorio publicado. Para el sitio real de un
-# destino: `debfactory site sync --dest D`.
-site:
-    #!/bin/sh
-    set -eu
-    DEBFACTORY_SITE_OUT="$PWD/dist/site" go test -count=1 -run '^TestPreview$' ./internal/site/ >/dev/null
-    echo "$PWD/dist/site"
-
-# Sirve la vista previa del sitio en http://127.0.0.1:8080/.
-site-serve: site bin
-    bin/debfactory site serve --dir dist/site --addr 127.0.0.1:8080
-
 # Pruebas E2E del repositorio (SC-001, SC-003, SC-004) y del nivel 2
 # (specs/008-source-builds: compilar, publicar, instalar y recompilar). El
 # proyecto de prueba (el canario bob y el sintético tepache-tiny) se compila al

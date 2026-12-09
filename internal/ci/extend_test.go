@@ -3,14 +3,15 @@
 package ci
 
 import (
+	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"debfactory/internal/config"
+	"debfactory/internal/site"
 )
 
 // withoutSuite quita una suite de la configuración y devuelve la función que
@@ -73,9 +74,19 @@ func TestCIExtend(t *testing.T) {
 	if strings.Count(audit, `"op":"extend"`) != 3 || !strings.Contains(audit, `"package":"bob","version":"4.3.0-0~tepache1","suites":["forky"]`) {
 		t.Errorf("auditoría:\n%s", audit)
 	}
-	remote := f.cfg.Repo.Destinations["ci-local"].Remote
-	if page, _ := os.ReadFile(filepath.Join(remote, "packages", "bob", "index.html")); !strings.Contains(string(page), "Debian 14 (testing)") {
-		t.Error("el sitio no muestra forky")
+	// El site.json que recibe opentepache-site lleva la suite nueva.
+	var m site.Model
+	if js, err := os.ReadFile(f.published); err != nil || json.Unmarshal(js, &m) != nil {
+		t.Fatalf("site.json: %v", err)
+	}
+	bobForky := false
+	for _, p := range m.Packages {
+		if p.Name == "bob" && len(p.Versions) > 0 && slices.Contains(p.Versions[0].Suites, "forky") {
+			bobForky = true
+		}
+	}
+	if !bobForky {
+		t.Error("el sitio no muestra bob en forky")
 	}
 
 	// La ejecución siguiente reintenta fnm y cierra el aviso (FR-014).

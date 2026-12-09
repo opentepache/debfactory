@@ -204,7 +204,7 @@ después `opentepache-site publish`.
     sobre `current`.
   - Sin versión, toma el último release.
   - Si algo falla, `current` no cambia.
-- [ ] T030 [US2] Sacar `v1.0.0` del sitio después de que pase la paridad (T028). Lo hace el
+- [X] T030 [US2] Sacar `v1.0.0` del sitio después de que pase la paridad (T028). Lo hace el
   mantenedor, porque publica.
 
 **Checkpoint**: en la PC, `just site-install 1.0.0` y `opentepache-site publish --dry-run`
@@ -265,10 +265,10 @@ maneja el issue `site` (FR-009, FR-010, SC-003).
     paquete nuevo y que la línea de resumen llega al log.
   - La prueba real de la aplicación contra un `site.json` exportado vive en el repositorio del
     sitio (T009 y T011).
-- [ ] T037 [US3] Release A de debfactory: PR, integración y bump de `debfactory.version` en
+- [X] T037 [US3] Release A de debfactory: PR, integración y bump de `debfactory.version` en
   `packages` con commit firmado. Sin `site.app` en `packages` no cambia el comportamiento
   (research D8, paso 2).
-- [ ] T038 [US3] PR en `packages` que pone `site.app: /srv/debfactory/site/current/opentepache-site`
+- [X] T038 [US3] PR en `packages` que pone `site.app: /srv/debfactory/site/current/opentepache-site`
   en `packages/config/debfactory.yaml`, con commit firmado, después de T030 en la PC. Validarlo
   con el escenario 8 del quickstart.
 
@@ -304,24 +304,24 @@ publicación en curso.
 **Purpose**: quitar el sitio de debfactory (FR-003, SC-006) y documentar. Solo después de que
 T038 lleve al menos una semana funcionando.
 
-- [ ] T042 Quitar de debfactory:
+- [X] T042 Quitar de debfactory:
   - `internal/site/{render,seo,i18n,embed}.go`, `templates/`, `assets/` e `i18n/`, con sus
     pruebas (`render_test.go`, `quality_test.go`, `provenance_test.go`, `level2_test.go` y
     `preview_test.go`);
   - `SyncSite`, `SiteDeletions` y `SiteRecord` de `internal/sync/site.go`, con su prueba.
   - Conservar `model.go`, `verify.go`, `commands.go` y `Export`.
-- [ ] T043 Quitar `site build`, `site serve`, `site sync` y el alias `site data` de
+- [X] T043 Quitar `site build`, `site serve`, `site sync` y el alias `site data` de
   `cmd/debfactory/site.go` y de `main_test.go`, y las recetas `site` y `site-serve` del
   `justfile`.
-- [ ] T044 En `internal/ci/site.go`, quitar el camino del generador interno. En
+- [X] T044 En `internal/ci/site.go`, quitar el camino del generador interno. En
   `internal/config/config.go`, `site.app` pasa a ser obligatorio si `site.enabled`.
-- [ ] T045 [P] Reescribir la § 7 (sitio web) de `docs/operacion-ci.md`: instalar o actualizar con
+- [X] T045 [P] Reescribir la § 7 (sitio web) de `docs/operacion-ci.md`: instalar o actualizar con
   `just site-install`, regenerar a mano, el temporizador, la lista `keep`, el issue `site` y cómo
   volver a un release anterior (mover `current`).
-- [ ] T046 [P] Actualizar el mapa de `CLAUDE.md`: `site` ahora es "modelo y exportación del
+- [X] T046 [P] Actualizar el mapa de `CLAUDE.md`: `site` ahora es "modelo y exportación del
   sitio; la generación vive en opentepache/site". Actualizar también el comentario
   `// Package site` de `internal/site/doc.go`.
-- [ ] T047 Comprobar SC-006: `grep -r "html/template" internal/` sin resultados en el sitio, y
+- [X] T047 Comprobar SC-006: `grep -r "html/template" internal/` sin resultados en el sitio, y
   `just check` y `just e2e` pasan.
 - [ ] T048 Release B de debfactory y bump en `packages`.
 - [ ] T049 Ejecutar el quickstart completo (escenarios 1–10) y anotar los resultados en el PR del

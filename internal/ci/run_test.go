@@ -45,6 +45,9 @@ type mainFixture struct {
 	// reconstrucción (specs/010): por defecto uno vacío, para no clonar de
 	// GitHub en las pruebas (un commit desconocido = comparar todo).
 	toolDir string
+	// published es la copia del último site.json que recibió el
+	// opentepache-site falso de site.app (fakePublishApp).
+	published string
 }
 
 func newMainFixture(t *testing.T) *mainFixture { return newMainFixtureWith(t, nil) }
@@ -85,6 +88,8 @@ func newMainFixtureWith(t *testing.T, extra func(files map[string]string)) *main
 	cfg.Repo.Destinations["ci-local"] = config.Destination{Remote: t.TempDir()}
 	cfg.CI.Destination = "ci-local"
 	f.cfg = cfg
+	f.published = filepath.Join(t.TempDir(), "site.json")
+	f.cfg.Site.App = fakePublishApp(t, f.published)
 	f.data = t.TempDir()
 	if err := os.Symlink(home, filepath.Join(f.data, "gnupg")); err != nil {
 		t.Fatal(err)

@@ -23,7 +23,6 @@ import (
 	"debfactory/internal/forge"
 	"debfactory/internal/manifest"
 	"debfactory/internal/report"
-	reposync "debfactory/internal/sync"
 )
 
 // Check es una comprobación de ci doctor.
@@ -176,10 +175,7 @@ func (r *Runner) SiteChecks(ctx context.Context, client *http.Client) []Check {
 	for _, f := range []string{"favicon.ico", "apple-touch-icon.png", "robots.txt"} {
 		cs = append(cs, getCheck(ctx, client, url+f))
 	}
-	if r.Cfg.Site.App != "" {
-		cs = append(cs, r.siteVersionCheck(string(body)))
-	}
-	return cs
+	return append(cs, r.siteVersionCheck(string(body)))
 }
 
 // getCheck comprueba que url responde 200.
@@ -200,6 +196,12 @@ func getCheck(ctx context.Context, client *http.Client, url string) Check {
 	return Check{Name: url, OK: true}
 }
 
+// SiteRecordPath es el registro de subida que opentepache-site escribe por
+// destino (specs/011-site-app, data-model §5).
+func SiteRecordPath(dataDir, dest string) string {
+	return filepath.Join(dataDir, "sync", dest+".site.json")
+}
+
 var generatorRe = regexp.MustCompile(`<meta name="generator" content="opentepache-site ([^"]+)">`)
 
 // siteVersionCheck avisa si la versión que dice la portada no es la del
@@ -209,12 +211,12 @@ func (r *Runner) siteVersionCheck(home string) Check {
 	name := "versión del sitio"
 	m := generatorRe.FindStringSubmatch(home)
 	if m == nil {
-		return Check{Name: name, Warn: true, Info: "la portada no tiene la meta generator de opentepache-site (¿la generó el generador interno?)"}
+		return Check{Name: name, Warn: true, Info: "la portada no tiene la meta generator de opentepache-site"}
 	}
 	if r.Repo == nil {
 		return Check{Name: name, Warn: true, Info: "opentepache-site " + m[1] + "; sin <data> no se compara con el registro"}
 	}
-	data, err := os.ReadFile(reposync.SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination))
+	data, err := os.ReadFile(SiteRecordPath(r.Repo.DataDir, r.Cfg.CI.Destination))
 	if err != nil {
 		return Check{Name: name, Warn: true, Info: "opentepache-site " + m[1] + "; no se pudo leer el registro de subida (¿sin permisos de dfpub?)"}
 	}

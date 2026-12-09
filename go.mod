@@ -7,9 +7,10 @@ require (
 	github.com/goreleaser/nfpm/v2 v2.48.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/net v0.60.0
 	golang.org/x/text v0.43.0
 )
+
+require golang.org/x/net v0.60.0 // indirect
 
 require (
 	dario.cat/mergo v1.0.2 // indirect

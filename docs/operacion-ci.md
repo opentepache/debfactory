@@ -35,7 +35,8 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | GitHub App `opentepache-updates` | organización `opentepache` | Identidad del detector: sus PR disparan `verify` sin aprobación y su merge dispara `main.yml` |
 | `/srv/debfactory/data` | PC, dueño `dfpub` | Llavero de la subllave, almacén, generaciones y la copia del pipeline (`ci/`) |
 | PR de estado | rama `debfactory/state` de `packages` | `repo/state.yaml` y `repo/audit.jsonl` tras cada publicación; lo integras tú |
-| paso `site` | `ci main`, `retire`, `refresh` y `site` | Genera el sitio web desde la generación vigente y lo sube a `ci.destination` (§ 7) |
+| paso `site` | `ci main`, `retire`, `refresh` y `site` | Exporta `site.json` de la generación vigente y ejecuta opentepache-site, que genera el sitio web y lo sube (§ 7) |
+| `opentepache-site.timer` | PC, systemd | Vuelve a generar y subir el sitio cada 6 horas, sin CI (§ 7) |
 | regla de reescritura | zona de Cloudflare `opentepache.org` | Hace que `…/` sirva `…/index.html`; sin ella la raíz del sitio da 404 (§ 7) |
 | Issues `pipeline-failure` | `packages` (públicos) | Un issue por paquete, versión y etapa que falla; se cierran solos |
 
@@ -123,7 +124,7 @@ Para una instalación nueva:
   | `rebuild` | paquete, versión | Construye y prueba desde el commit que la declaró, con la herramienta que fija hoy `main`; si está publicada compara los sha256 y no publica |
   | `retire` | paquete, versión, motivo, `last` | Retira, sincroniza, verifica y deja el retiro en la auditoría |
   | `refresh` | — | Vuelve a firmar con `Valid-Until` nuevo, sincroniza y verifica |
-  | `site` | — | Solo vuelve a generar y subir el sitio web; no firma, no sincroniza y no toca los paquetes, los índices, el estado ni la auditoría |
+  | `site` | — | Solo exporta `site.json` y ejecuta opentepache-site; no firma, no sincroniza y no toca los paquetes, los índices, el estado ni la auditoría |
   | `restore-state-pr` | — | Vuelve a crear el PR de estado desde la copia del pipeline |
 
 ## 3. Actualizar la herramienta
@@ -138,14 +139,15 @@ Para una instalación nueva:
 2. En `~/Develop/packages`, en una rama: `echo <commit> > debfactory.version`, commit, PR.
 3. Si el diff entre las dos versiones toca alguna ruta de `build-paths.txt`, el check reconstruye
    todos los paquetes publicados con la versión nueva y compara los sha256; si no (p. ej. un
-   cambio que solo toca el sitio, `internal/site/`), no reconstruye nada. Su resumen empieza con
+   cambio que solo toca el modelo del sitio, `internal/site/`), no reconstruye nada. Su resumen empieza con
    el enlace a las diferencias entre las dos versiones. Si un `.deb`
    publicado cambia, falla nombrando el paquete: sube su `revision` en el mismo PR o corrige la
    herramienta.
 4. Integra. Hasta ese momento, `main` sigue usando la versión anterior sin fallar. El push a
-   `main` sube el sitio con la versión nueva; si solo cambió el sitio, no publica nada más.
-   Para volver a subirlo sin un push (p. ej. tras un fallo del paso `site`), lanza la acción
-   `site`.
+   `main` vuelve a exportar `site.json` y a ejecutar opentepache-site; si no hay paquetes que
+   publicar, no publica nada más. Para volver a subir el sitio sin un push (p. ej. tras un fallo
+   del paso `site`), lanza la acción `site`. Un cambio de las páginas no pasa por aquí: es un
+   release de opentepache-site (§ 7).
 5. **Podar versiones viejas.** `ci doctor` avisa de las instaladas que `main` no fija. Antes de
    borrar una, comprueba que ningún PR abierto la fija (el aviso no lo consulta):
    `sudo rm -r /srv/debfactory/tools/<commit>`.
@@ -264,13 +266,19 @@ para no esperar a `watch.interval`). Probarlo en local sin escribir nada:
 Para que el detector proponga una versión desde cero, cierra su PR (y borra la rama
 `debfactory/update/<pkg>` si tiene commits tuyos).
 
-## 7. Sitio web (fase 006)
+## 7. Sitio web (fases 006 y 011)
 
 `https://apt.opentepache.org/` es la portada del repositorio: qué es, los comandos para agregarlo
 en Debian y Ubuntu, el fingerprint de la llave, la lista de paquetes y una página por paquete
 (versión, fecha, licencia, suites, versiones anteriores). Inglés en la raíz y español en `/es/`.
-Sin JavaScript ni recursos de terceros. Lo genera `debfactory site` desde el estado publicado, los
-manifiestos y la configuración, y nunca se edita a mano (specs/006-repo-website).
+Sin JavaScript ni recursos de terceros. Nunca se edita a mano.
+
+Desde la fase 011 lo genera y lo sube **opentepache-site**, una aplicación del repositorio
+[opentepache/site](https://github.com/opentepache/site) con sus propios releases
+(specs/011-site-app). debfactory solo exporta sus datos: `<data>/site/site.json`, con lo
+publicado, los manifiestos y la configuración. La aplicación sube con rclone al mismo bucket y con
+las mismas credenciales que el repositorio APT. Nunca genera, sube ni borra `dists/`, `pool/`,
+los archivos de la generación ni `debfactory.gpg`.
 
 ### Instalación (una vez)
 
@@ -283,34 +291,61 @@ manifiestos y la configuración, y nunca se edita a mano (specs/006-repo-website
 
    La regla no toca las rutas del repositorio APT (`dists/…`, `pool/…`, `debfactory.gpg`), que
    no terminan en `/`.
-2. **Activar.** `just tool-install` con la versión que trae `debfactory site` y un PR en
-   `packages` que la fija y agrega a `config/debfactory.yaml`:
+2. **Instalar la aplicación.** Con `gh` 2.49 o posterior (necesita `gh attestation`):
+   `just site-install` (el último release) o `just site-install X.Y.Z`. Baja el binario, comprueba
+   su atestación contra `release.yml` de opentepache/site y su versión, lo deja como root en
+   `/srv/debfactory/site/releases/X.Y.Z/` y mueve el enlace `current`.
+3. **Configurar.** `sudo ci/host/setup.sh` crea `/srv/debfactory/site/config.yaml` (de `dfpub`,
+   modo 600: tu usuario no lo puede leer, `sudo -u dfpub cat …`) e instala y activa
+   `opentepache-site.timer` si la aplicación ya está instalada. Revisa `remote` y `public_url`
+   con `sudo -u dfpub -e /srv/debfactory/site/config.yaml`; deben coincidir con
+   `repo.destinations` de `packages`. El host necesita `rclone`.
+4. **Activar** en `packages/config/debfactory.yaml` (`site.app` es obligatorio con
+   `site.enabled`):
 
    ```yaml
    site:
      enabled: true
      name: OpenTepache
+     app: /srv/debfactory/site/current/opentepache-site
    ```
 
    Opcionalmente, `i18n.es` en los manifiestos para el resumen y la descripción en español.
-   Al integrarlo, `main.yml` no tiene paquetes que publicar, pero su paso `site` sube el sitio.
-3. **Comprobar.** `curl -sI https://apt.opentepache.org/` responde 200 y `GH_TOKEN=$(gh auth token)
-   just ci-doctor` muestra ✅ en "sitio web en https://apt.opentepache.org/".
+5. **Comprobar.** Lanza la acción `site`, y después `GH_TOKEN=$(gh auth token) just ci-doctor`
+   muestra ✅ en el sitio web, sus archivos protegidos, la versión del sitio, la aplicación
+   instalada y el último disparo del temporizador.
 
 ### Operación
 
-- **Vista previa en local:** `just site` (genera `dist/site/` desde `testdata/project`) y
-  `just site-serve` (lo sirve en `http://127.0.0.1:8080/`).
-- **Subir a mano a un destino** (p. ej. el de pruebas):
-  `debfactory site sync --root ../packages --data /srv/debfactory/data --dest r2test`, como `dfpub`
-  o con las credenciales de rclone del destino. `--dry-run` muestra qué subiría y borraría.
-- **Solo el sitio:** la acción manual `site` lo genera de nuevo desde la generación vigente y lo
-  sube, sin firmar ni sincronizar nada. Úsala para un cambio de la herramienta que solo toca la
-  página, o para reparar un sitio atrasado sin cambiar el `Date` de los índices.
-- **En cada `main`, `retire`, `refresh` y `site`** el log termina con
-  `site: serial N, P páginas, K KB la mayor; r2: subidas S, borradas B`, o con
-  `site: serial N sin cambios; nada que subir`. Las páginas se ven al día en 1–2 minutos
-  (`Cache-Control` mutable de 60 s).
+- **En cada `main`, `retire`, `refresh` y `site`**, el paso `site` exporta `site.json` de la
+  generación vigente y ejecuta `opentepache-site publish`. El log termina con su línea:
+  `site: serial N, P páginas, K KB la mayor; r2: subidas S, borradas B (opentepache-site X.Y.Z)`,
+  o `site: serial N sin cambios en r2; nada que subir (…)`. Las páginas se ven al día en 1–2
+  minutos (`Cache-Control` mutable de 60 s).
+- **Cambiar solo la página** es un release de opentepache-site (`vX.Y.Z` en ese repositorio) y
+  `just site-install X.Y.Z`; no hace falta release de debfactory ni PR en `packages`. El siguiente
+  disparo del temporizador, o la acción `site`, sube el sitio nuevo.
+- **Regenerar a mano en la PC**, sin CI:
+
+  ```sh
+  sudo -u dfpub env RCLONE_CONFIG=/srv/debfactory/rclone/rclone.conf \
+    /srv/debfactory/site/current/opentepache-site publish [--dry-run]
+  ```
+
+  Usa el último `site.json` exportado. Si una publicación está en curso termina con el código 3
+  sin tocar nada; con el código 4, `site.json` no describe la generación vigente: lanza la acción
+  `site`, que lo exporta de nuevo.
+- **El temporizador** `opentepache-site.timer` repite lo mismo cada 6 horas (`journalctl -u
+  opentepache-site.service`). Repara un sitio atrasado; un fallo no abre issue, solo se ve en
+  `just ci-doctor` y en el journal.
+- **Volver a un release anterior:** `just site-install X.Y.Z` con la versión anterior (las
+  instaladas quedan en `releases/`), o
+  `sudo ln -sfn releases/X.Y.Z /srv/debfactory/site/current.tmp && sudo mv -T
+  /srv/debfactory/site/current.tmp /srv/debfactory/site/current`.
+- **Archivos que nunca se borran:** `favicon.ico`, `apple-touch-icon.png` y `robots.txt`, y los de
+  la lista `keep` de `config.yaml` (hoy, las verificaciones de Google y Bing), que se suben a mano
+  y la aplicación nunca genera. Tras cada subida, la aplicación avisa si alguno de `keep` no
+  responde 200.
 - **Un paquete que se retira del todo** desaparece del sitio; sus páginas se borran una
   sincronización después (borrado diferido, como el repositorio).
 
@@ -318,7 +353,7 @@ manifiestos y la configuración, y nunca se edita a mano (specs/006-repo-website
 
 | Issue | Qué pasó | Qué hacer |
 |---|---|---|
-| `fallo: pipeline - en site` | No se pudo generar o subir el sitio: el estado no coincide con la generación, una página supera 100 KB, rclone falló | Los paquetes ya están publicados y cada página en línea sigue completa. Mira el log; la siguiente ejecución de `main.yml` (o la acción `site`) vuelve a intentarlo y cierra el issue. |
+| `fallo: pipeline - en site` | No se pudo exportar `site.json` o `opentepache-site` falló: el estado no coincide con la generación, una página supera 100 KB, rclone falló, la aplicación no está instalada o no está montada en el runner | Los paquetes ya están publicados y cada página en línea sigue completa. El issue trae la última línea de error de la aplicación. Mira el log; la siguiente ejecución de `main.yml` (o la acción `site`) vuelve a intentarlo y cierra el issue. |
 
 ## 8. Agregar una suite (fase 007)
 
