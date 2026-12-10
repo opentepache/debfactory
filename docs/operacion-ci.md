@@ -392,9 +392,11 @@ Ubuntu (o renombrarla) es un PR en `packages`, sin cambiar la herramienta
 ## 9. Paquetes de nivel 2 (fase 008)
 
 Un paquete de nivel 2 se compila desde el código fuente, uno por cada suite y arquitectura
-(constitución II; specs/008-source-builds). Solo se justifica cuando el binario oficial no sirve:
-upstream no publica binarios para Linux, o el programa enlaza con librerías del sistema que cambian
-entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble).
+(constitución II; specs/008-source-builds). El nivel 1 es el predeterminado; el nivel 2 lo elige el
+mantenedor cuando compilar aporta algo que el binario oficial no da, con su `justification` en el
+manifiesto. Por ejemplo: upstream no publica binarios para Linux, el programa enlaza con librerías
+del sistema que cambian entre suites (`libssl3` en bookworm, `libssl3t64` en trixie y noble), o el
+binario oficial incluye telemetría que el código fuente no trae.
 
 1. **El PR** en `packages`: `packages/<p>/<p>.yaml` con `level: 2`, `justification`, `source` (el
    tarball del release o del tag en GitHub) y, en `packages/<p>/debian/`, una carpeta `debian/`

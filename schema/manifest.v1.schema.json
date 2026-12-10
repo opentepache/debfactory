@@ -159,7 +159,7 @@
       "minLength": 20
     },
     "justification": {
-      "description": "Nivel 2: por qué no basta el binario oficial (constitución II).",
+      "description": "Nivel 2: por qué el mantenedor eligió compilar desde el fuente en lugar del binario oficial (constitución II).",
       "type": "string",
       "minLength": 20
     },
