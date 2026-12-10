@@ -72,7 +72,8 @@ func TestCILevel2(t *testing.T) {
 }
 
 // TestCIToolBumpHostedSkipsLevel2: en modo hospedado (artefactos de GitHub),
-// el paso 3b tras subir la herramienta compara de nuevo el nivel 1 en la PC
+// el paso 3b tras subir la herramienta con una PR rebuild-all (specs/012,
+// T017) compara de nuevo el nivel 1 en la PC
 // pero no recompila el nivel 2: ya lo reconstruyó y comparó el job compare de
 // la PR en GitHub (antes recompilaba ghostty en la PC con arm64 emulado y el
 // job publish llegaba a su límite de 2 horas).
@@ -85,8 +86,9 @@ func TestCIToolBumpHostedSkipsLevel2(t *testing.T) {
 	next := strings.Repeat("8", 40)
 	c := f.g.Clone()
 	c.Write(ToolFile, next+"\n")
-	c.Commit("subir la herramienta")
+	sha := c.Commit("subir la herramienta")
 	c.Push()
+	f.gh.AddMergedPR([]string{"rebuild-all"}, sha)
 	version.Commit = next
 	f.all.Write(f.out.Bytes())
 	f.out.Reset()

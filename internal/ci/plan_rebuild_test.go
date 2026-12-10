@@ -13,11 +13,12 @@ import (
 	"debfactory/internal/repo"
 )
 
-// TestPlanPRRebuild (specs/010, T019): un cambio de debfactory.version sin
-// cambios de construcción no compara lo publicado (salvo los paquetes con
-// manifiesto o lockfile cambiado); con cambios de construcción, con config/
-// cambiado o con la etiqueta rebuild-all, compara todo; la decisión queda en
-// el JSON del plan; y con paths no vacío nada deja all en falso (FR-009).
+// TestPlanPRRebuild (specs/012, T006, T015, T016): un cambio de
+// debfactory.version o de config/ no compara lo publicado, toque o no rutas de
+// construcción o política de contenido (solo avisa); los paquetes con
+// manifiesto o lockfile cambiado se prueban o comparan como siempre; solo la
+// etiqueta rebuild-all o no poder leerla compara todo; y la decisión queda en
+// el JSON del plan.
 func TestPlanPRRebuild(t *testing.T) {
 	cfg := testConfig(t)
 	ctx := context.Background()
@@ -54,68 +55,97 @@ func TestPlanPRRebuild(t *testing.T) {
 		}
 		return p
 	}
-	bump := func(branch, to string) {
+	branch := func(name string) {
 		t.Helper()
 		git("checkout", "-q", "main")
-		git("checkout", "-qb", branch)
+		git("checkout", "-qb", name)
+	}
+	bump := func(name, to string) {
+		t.Helper()
+		branch(name)
 		os.WriteFile(filepath.Join(root, ToolFile), []byte(to+"\n"), 0o644)
 		git("commit", "-qam", "tool")
 	}
 	in := PRInput{ToolGit: tool.dir}
+	none := func(name string, p *Plan) {
+		t.Helper()
+		if len(p.Compare) != 0 || p.Rebuild == nil || p.Rebuild.All || p.Rebuild.Reason != ReasonNone {
+			t.Errorf("%s: se compara lo publicado: %s %+v", name, p.Summary(), p.Rebuild)
+		}
+	}
 
-	// Sin cambios de construcción: solo validar.
+	// Sin cambios de construcción: nada.
 	bump("docs", docs)
 	p := plan(in)
-	if len(p.Compare) != 0 || p.Rebuild == nil || p.Rebuild.Reason != ReasonNone || p.Rebuild.All {
-		t.Errorf("sin cambios de construcción: %s %+v", p.Summary(), p.Rebuild)
-	}
+	none("sin cambios de construcción", p)
 	b, _ := json.Marshal(p)
 	if !strings.Contains(string(b), `"rebuild":{"from":"`+v1) {
 		t.Errorf("Plan.Rebuild no está en el JSON: %s", b)
 	}
 	// Con la etiqueta: todo. Otra etiqueta no cambia nada; PR_LABELS ilegible
-	// cuenta como la etiqueta.
+	// cuenta como la etiqueta, con su propio motivo.
 	if p := plan(PRInput{ToolGit: tool.dir, Labels: []string{"rebuild-all"}}); len(p.Compare) != published || p.Rebuild.Reason != ReasonLabel {
 		t.Errorf("rebuild-all: %s %+v", p.Summary(), p.Rebuild)
 	}
 	if p := plan(PRInput{ToolGit: tool.dir, Labels: []string{"otra"}}); len(p.Compare) != 0 {
 		t.Errorf("otra etiqueta: %s", p.Summary())
 	}
-	if p := plan(PRInput{ToolGit: tool.dir, LabelsUnreadable: true}); len(p.Compare) != published {
-		t.Errorf("etiquetas ilegibles: %s", p.Summary())
+	if p := plan(PRInput{ToolGit: tool.dir, LabelsUnreadable: true, LabelsError: "PR_LABELS: x"}); len(p.Compare) != published ||
+		p.Rebuild.Reason != ReasonLabelsUnreadable || p.Rebuild.LabelDetail != "PR_LABELS: x" || p.Rebuild.Detail != "" {
+		t.Errorf("etiquetas ilegibles: %s %+v", p.Summary(), p.Rebuild)
 	}
-	// Un paquete con manifiesto cambiado se compara aunque no haya cambios
-	// de construcción.
+	// Un paquete con lockfile cambiado se compara (misma versión publicada),
+	// y solo ese.
 	editFile(t, filepath.Join(root, "packages/bob/bob.lock.yaml"), "", "# cambio\n")
 	git("commit", "-qam", "bob")
 	if p := plan(in); len(p.Compare) != 1 || p.Compare[0].Package != "bob" {
 		t.Errorf("herramienta + lockfile de bob: %s", p.Summary())
 	}
 
-	// Con cambios de construcción: todo, con la ruta en el informe.
+	// Con cambios de construcción: nada, con la ruta en el aviso.
 	bump("code", code)
 	p = plan(in)
-	if len(p.Compare) != published || p.Rebuild.Reason != ReasonBuildPaths || strings.Join(p.Rebuild.Paths, " ") != "internal/build/a.go" {
-		t.Errorf("cambios de construcción: %s %+v", p.Summary(), p.Rebuild)
+	none("cambios de construcción", p)
+	if strings.Join(p.Rebuild.Paths, " ") != "internal/build/a.go" || !strings.Contains(strings.Join(p.Rebuild.Lines(), "\n"), "cambia internal/build/a.go sin comprobar lo publicado") {
+		t.Errorf("cambios de construcción: falta el aviso: %v", p.Rebuild.Lines())
 	}
-	// FR-009: con paths no vacío, ninguna combinación de entradas deja all
-	// en falso.
-	for _, alt := range []PRInput{{ToolGit: tool.dir}, {ToolGit: tool.dir, Labels: []string{}}, {ToolGit: tool.dir, Labels: []string{"no-rebuild"}},
-		{ToolGit: tool.dir, LabelsUnreadable: false}} {
-		os.Setenv("PR_LABELS", "[]")
-		if p := plan(alt); !p.Rebuild.All || len(p.Compare) != published {
-			t.Errorf("%+v: se omitió la reconstrucción con cambios de construcción", alt)
-		}
-		os.Unsetenv("PR_LABELS")
+	// La versión vieja no está en el repositorio de la herramienta: aviso.
+	p = plan(PRInput{ToolGit: newToolRepo(t).dir})
+	none("diferencia no calculable", p)
+	if p.Rebuild.Detail == "" {
+		t.Errorf("diferencia no calculable sin Detail: %+v", p.Rebuild)
 	}
 
-	// config/ cambiado: todo, aunque la herramienta no cambie.
-	git("checkout", "-q", "main")
-	git("checkout", "-qb", "config")
+	// config/ cambiado (sin política): nada.
+	branch("config")
 	editFile(t, filepath.Join(root, "config/debfactory.yaml"), "keep: 3 ", "keep: 3  ")
 	git("commit", "-qam", "config")
-	if p := plan(in); len(p.Compare) != published || p.Rebuild.Reason != ReasonConfig {
-		t.Errorf("config: %s %+v", p.Summary(), p.Rebuild)
+	p = plan(in)
+	none("config", p)
+	if strings.Join(p.Rebuild.Config, " ") != "config/debfactory.yaml" || len(p.Rebuild.Policy) != 0 {
+		t.Errorf("config: %+v", p.Rebuild)
+	}
+	// Política de contenido (lintian): nada, con la recomendación.
+	branch("policy")
+	editFile(t, filepath.Join(root, "config/debfactory.yaml"), `    - "^copyright-"`, "    - \"^copyright-\"\n    - \"^nueva-\"")
+	git("commit", "-qam", "lintian")
+	p = plan(in)
+	none("política", p)
+	if strings.Join(p.Rebuild.Policy, " ") != "lintian" || !strings.Contains(strings.Join(p.Rebuild.Lines(), "\n"), "se recomienda rebuild-all") {
+		t.Errorf("política: %+v %v", p.Rebuild, p.Rebuild.Lines())
+	}
+	if p := plan(PRInput{ToolGit: tool.dir, Labels: []string{"rebuild-all"}}); len(p.Compare) != published {
+		t.Errorf("política + rebuild-all: %s", p.Summary())
+	}
+
+	// Un paquete cambiado + config: solo ese paquete (FR-001).
+	branch("pkg-config")
+	editFile(t, filepath.Join(root, "config/debfactory.yaml"), "keep: 3 ", "keep: 3  ")
+	editFile(t, filepath.Join(root, "packages/bob/bob.lock.yaml"), "", "# cambio\n")
+	git("commit", "-qam", "bob + config")
+	p = plan(in)
+	if len(p.Compare) != 1 || p.Compare[0].Package != "bob" || len(p.Test) != 0 || p.Rebuild.All {
+		t.Errorf("paquete + config: %s %+v", p.Summary(), p.Rebuild)
 	}
 }
 

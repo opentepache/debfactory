@@ -159,9 +159,10 @@ en inglés y en español (`/es/`), sin JavaScript. Lo genera y lo sube
 
 El **pipeline incremental** (fase 010) amplía una versión publicada a una suite o arquitectura
 nueva en GitHub, solo con sus combinaciones nuevas, y la PC verifica solo eso y repone lo
-publicado desde su almacén. Un cambio de `debfactory.version` solo reconstruye lo publicado si el
-diff de la herramienta toca su `build-paths.txt` (o la PR lleva la etiqueta `rebuild-all`).
-El nivel 2 pasa lintian también en los `.deb` de GitHub y en el `.dsc` de la PC. Los issues de
+publicado desde su almacén. Un PR solo construye y prueba los paquetes que cambia: un cambio de
+`debfactory.version` o de la configuración compartida no reconstruye nada y lo dice en avisos; la
+comprobación completa de lo publicado solo se hace con la etiqueta `rebuild-all`
+([specs/012](specs/012-rebuild-on-demand/spec.md)). El nivel 2 pasa lintian también en los `.deb` de GitHub y en el `.dsc` de la PC. Los issues de
 fallo no se duplican y se cierran solos. `just tool-install` baja de ~38 a 15 minutos o menos
 ([specs/010](specs/010-incremental-fast-pipeline/spec.md);
 [operación](docs/operacion-ci.md#11-pipeline-incremental-fase-010)).

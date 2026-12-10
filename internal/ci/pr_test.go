@@ -130,10 +130,31 @@ func toolBumpPR(t *testing.T) (*mainFixture, *Runner, string, string) {
 	return f, r, summary, next
 }
 
-// TestCIPRToolBump: subir la herramienta reconstruye y compara todo lo
-// publicado y enlaza las diferencias (004 US2 escenario 1, FR-008, FR-009).
+// TestCIPRToolBumpNoLabel (specs/012, US2): sin la etiqueta, subir la
+// herramienta no reconstruye nada y lo dice en el resumen, con el enlace a
+// las diferencias.
+func TestCIPRToolBumpNoLabel(t *testing.T) {
+	f, r, summary, next := toolBumpPR(t)
+	if err := r.PR(context.Background(), Options{Base: "origin/main", Jobs: 2}); err != nil {
+		t.Fatalf("ci pr: %v\n%s", err, f.out.String())
+	}
+	if len(f.built) != 0 {
+		t.Errorf("sin rebuild-all no se reconstruye nada: %v", f.built)
+	}
+	md, _ := os.ReadFile(summary)
+	for _, want := range []string{"compare/" + testTool + "..." + next, "reconstrucción: solo los paquetes cambiados; lo publicado no se compara"} {
+		if !strings.Contains(string(md), want) {
+			t.Errorf("falta %q en el resumen:\n%s", want, md)
+		}
+	}
+}
+
+// TestCIPRToolBump: subir la herramienta con la etiqueta rebuild-all
+// reconstruye y compara todo lo publicado y enlaza las diferencias (004 US2
+// escenario 1, FR-008, FR-009; specs/012, US3).
 func TestCIPRToolBump(t *testing.T) {
 	f, r, summary, next := toolBumpPR(t)
+	r.Env.PRLabels = `["rebuild-all"]`
 	if err := r.PR(context.Background(), Options{Base: "origin/main", Jobs: 2}); err != nil {
 		t.Fatalf("ci pr: %v\n%s", err, f.out.String())
 	}
@@ -147,11 +168,12 @@ func TestCIPRToolBump(t *testing.T) {
 	}
 }
 
-// TestCIPRToolBumpChanged: si la herramienta nueva cambia el .deb de una
-// versión publicada, el check falla nombrando el paquete (004 US2
-// escenario 2).
+// TestCIPRToolBumpChanged: con rebuild-all, si la herramienta nueva cambia
+// el .deb de una versión publicada, el check falla nombrando el paquete (004
+// US2 escenario 2).
 func TestCIPRToolBumpChanged(t *testing.T) {
 	f, r, _, _ := toolBumpPR(t)
+	r.Env.PRLabels = `["rebuild-all"]`
 	f.alter = map[string]bool{"fnm": true}
 	err := r.PR(context.Background(), Options{Base: "origin/main", Jobs: 2})
 	if err == nil || !strings.Contains(err.Error(), "fnm") || !strings.Contains(err.Error(), "no es el publicado") {

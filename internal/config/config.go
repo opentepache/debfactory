@@ -159,7 +159,9 @@ type CI struct {
 	StatePRMaxAge Duration `yaml:"state_pr_max_age"`
 	FailureLabel  string   `yaml:"failure_label"`
 	Labels        CILabels `yaml:"labels"`
-	CodePaths     []string `yaml:"code_paths"`
+	// CodePaths: un cambio en alguno valida todos los manifiestos y da un
+	// aviso; comparar lo publicado solo lo pide la etiqueta (specs/012, D5).
+	CodePaths []string `yaml:"code_paths"`
 	// ToolRepository es el repositorio de la herramienta, solo para el
 	// enlace de diferencias al subir debfactory.version (004 research D6).
 	ToolRepository string `yaml:"tool_repository"`

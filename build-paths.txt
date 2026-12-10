@@ -1,10 +1,11 @@
 # Conjunto de construcción (specs/010, research D3): rutas de la herramienta
 # cuyo cambio puede alterar un paquete construido. Una entrada que termina en /
-# es un prefijo; si no, una ruta exacta. Un cambio de debfactory.version en
-# packages solo reconstruye y compara lo publicado si el diff entre las dos
-# versiones toca alguna de estas rutas (o la etiqueta rebuild-all lo pide).
-# La lista se lee siempre de la versión nueva y un cambio en ella cuenta como
-# cambio de construcción.
+# es un prefijo; si no, una ruta exacta. Desde specs/012 la lista ya no decide
+# la reconstrucción (solo la etiqueta rebuild-all compara lo publicado): un
+# cambio de debfactory.version en packages que toca alguna de estas rutas da un
+# aviso en el PR para que el mantenedor decida si pone la etiqueta. La lista se
+# lee siempre de la versión nueva y un cambio en ella cuenta como cambio de
+# construcción.
 
 # Construcción, paquete fuente y compilación de nivel 2.
 internal/build/

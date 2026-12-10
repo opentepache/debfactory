@@ -83,8 +83,8 @@ ci:                        # pipeline (specs/003-ci-pipeline/contracts/config.md
   labels:
     ci: debfactory-pr
     pub: debfactory-main
-    rebuild_all: rebuild-all   # etiqueta de PR que fuerza reconstruir todo (010 D4)
-  code_paths:              # un cambio en alguno reconstruye y compara todo (FR-010; 004 D6)
+    rebuild_all: rebuild-all   # etiqueta de PR, única que compara todo lo publicado (012 D1)
+  code_paths:              # un cambio en alguno valida todos los manifiestos y avisa (012 D5)
     - config/
     - debfactory.version
   tool_repository: "opentepache/debfactory"   # solo para el enlace de diferencias (004 D6)
