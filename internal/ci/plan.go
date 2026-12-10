@@ -83,15 +83,16 @@ type Plan struct {
 	Rebuild *RebuildDecision `json:"rebuild,omitempty"`
 }
 
-// PRInput es lo que PlanPR necesita del job para decidir si reconstruye lo
-// publicado (specs/010, D3–D5): el repositorio de la herramienta y las
-// etiquetas del PR.
+// PRInput es lo que PlanPR necesita del job para decidir si compara lo
+// publicado (specs/012, D1–D3): el repositorio de la herramienta (para los
+// avisos) y las etiquetas del PR.
 type PRInput struct {
 	ToolGit string
 	Labels  []string
 	// LabelsUnreadable: PR_LABELS no se pudo leer; cuenta como rebuild-all
-	// (falla segura).
+	// (falla segura, specs/012 D2). LabelsError dice por qué.
 	LabelsUnreadable bool
+	LabelsError      string
 }
 
 // prInput toma PRInput del entorno del job.
@@ -103,6 +104,7 @@ func (r *Runner) prInput() PRInput {
 	if s := strings.TrimSpace(r.Env.PRLabels); s != "" && s != "null" {
 		if err := json.Unmarshal([]byte(s), &in.Labels); err != nil {
 			in.LabelsUnreadable = true
+			in.LabelsError = "PR_LABELS: " + err.Error()
 		}
 	}
 	return in
@@ -309,8 +311,15 @@ func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, b
 			}
 		}
 	}
-	label := in.LabelsUnreadable || slices.Contains(in.Labels, cfg.CI.Labels.RebuildAll)
-	p.Rebuild = decideTool(ctx, root, base, in.ToolGit, toolChanged, config, label)
+	ri := RebuildInput{ToolGit: in.ToolGit, Config: config, Policy: ContentPolicy(ctx, root, base, changed),
+		Label: slices.Contains(in.Labels, cfg.CI.Labels.RebuildAll)}
+	if in.LabelsUnreadable {
+		ri.LabelDetail = in.LabelsError
+		if ri.LabelDetail == "" {
+			ri.LabelDetail = "PR_LABELS ilegible"
+		}
+	}
+	p.Rebuild = decideTool(ctx, root, base, toolChanged, ri)
 	names, err := build.ListPackages(root)
 	if err != nil {
 		return nil, err
@@ -338,6 +347,9 @@ func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, b
 		}
 		p.Test = append(p.Test, AffectedPackage{Package: name, Version: version, Commit: "HEAD", Reason: reason})
 	}
+	// Solo la etiqueta rebuild-all (o no poder leerla) compara todo lo
+	// publicado; un cambio de herramienta o de configuración solo avisa
+	// (specs/012, FR-001–FR-005).
 	if p.Rebuild.All {
 		for _, name := range names {
 			if pkgs[name] {
@@ -359,37 +371,18 @@ func PlanPR(ctx context.Context, root string, cfg *config.Config, base string, b
 
 // decideTool lee las dos versiones de la herramienta (debfactory.version en
 // base y en el checkout) y toma la decisión de reconstrucción. Si cambió y
-// alguna de las dos no se puede leer, reconstruye todo (falla segura).
-func decideTool(ctx context.Context, root, base, toolGit string, toolChanged bool, config []string, label bool) *RebuildDecision {
-	var from, to string
+// alguna de las dos no se puede leer, lo deja como aviso (specs/012, D3).
+func decideTool(ctx context.Context, root, base string, toolChanged bool, ri RebuildInput) *RebuildDecision {
 	if toolChanged {
 		old, err := (&StatePR{Root: root}).show(ctx, base, ToolFile)
-		from = strings.TrimSpace(string(old))
-		to, _ = ReadTool(root)
-		if err != nil || from == "" || to == "" {
-			d := RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
-				Detail: "no se pudo leer " + ToolFile + " de las dos versiones"}
-			return &d
+		ri.From = strings.TrimSpace(string(old))
+		ri.To, _ = ReadTool(root)
+		if err != nil || ri.From == "" || ri.To == "" {
+			ri.ToolDetail = "no se pudo leer " + ToolFile + " de las dos versiones"
 		}
 	}
-	d := Decide(ctx, toolGit, from, to, config, label)
+	d := Decide(ctx, ri)
 	return &d
-}
-
-// CodeChanges devuelve los archivos de ci.code_paths cambiados en rng
-// (por ejemplo "<last_main_sha>..HEAD"), para el paso 3b de ci main.
-func CodeChanges(ctx context.Context, root string, cfg *config.Config, rng string) ([]string, error) {
-	changed, err := changedFiles(ctx, root, rng)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, f := range changed {
-		if touchesCode(cfg, f) {
-			out = append(out, f)
-		}
-	}
-	return out, nil
 }
 
 func changedFiles(ctx context.Context, root, rng string) ([]string, error) {

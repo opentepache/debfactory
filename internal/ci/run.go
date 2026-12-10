@@ -571,21 +571,31 @@ func (r *Runner) Main(ctx context.Context, o Options) error {
 		x.fail(ctx, e)
 	}
 	// 3b. Comprobaciones de código (FR-005) con la misma decisión de
-	// reconstrucción que la PR (specs/010, D6).
+	// reconstrucción que la PR (specs/010, D6; specs/012, D6): valida todos
+	// los manifiestos si cambió la configuración o la herramienta, y solo
+	// compara lo publicado si alguna PR integrada lleva rebuild-all.
 	codeOK := true
 	if last := x.sp.ReadPushed().LastMainSHA; last != "" && last != head {
-		changed, err := CodeChanges(ctx, r.Root, r.Cfg, last+".."+head)
+		all, err := changedFiles(ctx, r.Root, last+".."+head)
+		var changed, policy []string
 		unknown := ""
 		if err != nil {
-			r.Out.Line("plan: no se puede comparar con %s (%v); se comprueba el código", short(last), err)
+			r.Out.Line("plan: no se puede comparar con %s (%v); se validan todos los manifiestos", short(last), err)
 			changed, unknown = []string{"?"}, err.Error()
+		} else {
+			for _, f := range all {
+				if touchesCode(r.Cfg, f) {
+					changed = append(changed, f)
+				}
+			}
+			policy = ContentPolicy(ctx, r.Root, last, all)
 		}
-		d := x.rebuildDecision(ctx, last, head, changed, unknown)
+		d := x.rebuildDecision(ctx, last, head, changed, policy, unknown)
 		p.Rebuild = &d
 		for _, l := range d.Lines() {
 			r.Out.Line("%s", l)
 		}
-		if len(changed) > 0 || d.All {
+		if len(changed) > 0 || len(policy) > 0 || d.All {
 			// Las versiones a ampliar no se comparan aparte: las reconstruye
 			// y compara su propia ampliación (specs/007, research D3).
 			skip := map[string]bool{}
@@ -669,59 +679,56 @@ func (x *run) sameDebs(ctx context.Context, st *repo.State, g gateResult) bool {
 	return len(errs) == 0
 }
 
-// rebuildDecision toma en la PC, por su cuenta, la decisión de
-// reconstrucción del rango last..head (specs/010, D6): el diff de la
-// herramienta en su clon parcial (<data>/tool.git) y las etiquetas de todas
-// las PR integradas en el rango. Cualquier cosa que no se pueda leer cuenta
-// como reconstruir todo (falla segura).
-func (x *run) rebuildDecision(ctx context.Context, last, head string, changed []string, unknown string) RebuildDecision {
-	if unknown != "" {
-		return RebuildDecision{All: true, Reason: ReasonDiffUnavailable, Detail: unknown}
-	}
+// rebuildDecision toma en main la misma decisión que la PR (specs/012, D6):
+// compara todo solo si alguna PR integrada en last..head lleva rebuild-all o
+// no se pueden leer sus etiquetas. La herramienta y la configuración
+// cambiadas solo dan avisos; si no se pueden comparar, también.
+func (x *run) rebuildDecision(ctx context.Context, last, head string, changed, policy []string, unknown string) RebuildDecision {
 	var config []string
 	toolChanged := false
 	for _, f := range changed {
 		if f == ToolFile {
 			toolChanged = true
-		} else {
+		} else if f != "?" {
 			config = append(config, f)
 		}
 	}
-	label := x.mergedLabel(ctx, last, head)
-	var from, to, toolGit string
-	if toolChanged {
+	ri := RebuildInput{Config: config, Policy: policy}
+	ri.Label, ri.LabelDetail = x.mergedLabel(ctx, last, head)
+	switch {
+	case unknown != "":
+		ri.ToolDetail = unknown
+	case toolChanged:
 		old, err := x.sp.show(ctx, last, ToolFile)
-		from = strings.TrimSpace(string(old))
-		to, _ = ReadTool(x.Root)
-		if err != nil || from == "" || to == "" {
-			return RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
-				Detail: "no se pudo leer " + ToolFile + " de las dos versiones"}
+		ri.From = strings.TrimSpace(string(old))
+		ri.To, _ = ReadTool(x.Root)
+		if err != nil || ri.From == "" || ri.To == "" {
+			ri.ToolDetail = "no se pudo leer " + ToolFile + " de las dos versiones"
+			break
 		}
-		toolGit = x.ToolRepoDir
-		if toolGit == "" {
-			if toolGit, err = ToolClone(ctx, x.dataDir(), x.Cfg.CI.ToolRepository); err != nil {
-				return RebuildDecision{From: from, To: to, Config: config, Label: label, All: true, Reason: ReasonDiffUnavailable,
-					Detail: "clon de la herramienta: " + err.Error()}
+		ri.ToolGit = x.ToolRepoDir
+		if ri.ToolGit == "" {
+			if ri.ToolGit, err = ToolClone(ctx, x.dataDir(), x.Cfg.CI.ToolRepository); err != nil {
+				ri.ToolDetail = "clon de la herramienta: " + err.Error()
 			}
 		}
 	}
-	return Decide(ctx, toolGit, from, to, config, label)
+	return Decide(ctx, ri)
 }
 
 // mergedLabel dice si alguna PR integrada en last..head tiene la etiqueta
-// rebuild-all; si no se puede leer, contesta que sí (falla segura).
-func (x *run) mergedLabel(ctx context.Context, last, head string) bool {
+// rebuild-all. Si no se pueden leer, devuelve por qué en detail, que cuenta
+// como la etiqueta (falla segura, specs/012 D2).
+func (x *run) mergedLabel(ctx context.Context, last, head string) (bool, string) {
 	out, err := gitOut(ctx, x.Root, "rev-list", last+".."+head)
 	if err != nil {
-		x.Out.Line("plan: no se pueden listar los commits de %s..%s (%v); se toma rebuild-all", short(last), short(head), err)
-		return true
+		return false, fmt.Sprintf("no se pueden listar los commits de %s..%s: %v", short(last), short(head), err)
 	}
 	seen := map[int]bool{}
 	for _, sha := range strings.Fields(out) {
 		prs, err := x.gh.CommitPulls(ctx, sha)
 		if err != nil {
-			x.Out.Line("plan: no se pudieron leer las PR de %s (%v); se toma rebuild-all", short(sha), err)
-			return true
+			return false, fmt.Sprintf("no se pudieron leer las PR de %s: %v", short(sha), err)
 		}
 		for _, pr := range prs {
 			if seen[pr.Number] {
@@ -729,11 +736,11 @@ func (x *run) mergedLabel(ctx context.Context, last, head string) bool {
 			}
 			seen[pr.Number] = true
 			if pr.HasLabel(x.Cfg.CI.Labels.RebuildAll) {
-				return true
+				return true, ""
 			}
 		}
 	}
-	return false
+	return false, ""
 }
 
 // checkCode es el paso 3b: si cambió la configuración o la herramienta

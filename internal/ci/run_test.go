@@ -43,7 +43,7 @@ type mainFixture struct {
 	built    []string
 	// toolDir es el repositorio de la herramienta para la decisión de
 	// reconstrucción (specs/010): por defecto uno vacío, para no clonar de
-	// GitHub en las pruebas (un commit desconocido = comparar todo).
+	// GitHub en las pruebas (un commit desconocido = solo un aviso, specs/012).
 	toolDir string
 	// published es la copia del último site.json que recibió el
 	// opentepache-site falso de site.app (fakePublishApp).
@@ -398,8 +398,9 @@ func (f *mainFixture) checkNoSecrets() {
 	}
 }
 
-// TestCIMainToolBump: tras integrar un cambio de debfactory.version, ci main
-// compara en el paso 3b todo lo publicado y no publica nada; la siguiente
+// TestCIMainToolBump: tras integrar un cambio de debfactory.version con una
+// PR rebuild-all (specs/012), ci main compara en el paso 3b todo lo
+// publicado y no publica nada; la siguiente
 // ejecución sin cambios no vuelve a comparar (004 FR-008, US2 escenario 5).
 func TestCIMainToolBump(t *testing.T) {
 	f := newMainFixture(t)
@@ -411,8 +412,9 @@ func TestCIMainToolBump(t *testing.T) {
 	next := strings.Repeat("8", 40)
 	c := f.g.Clone()
 	c.Write(ToolFile, next+"\n")
-	c.Commit("subir la herramienta")
+	sha := c.Commit("subir la herramienta")
 	c.Push()
+	f.gh.AddMergedPR([]string{"rebuild-all"}, sha)
 	version.Commit = next
 	if err := f.main(); err != nil {
 		t.Fatalf("main tras subir la herramienta: %v\n%s", err, f.out.String())

@@ -88,6 +88,8 @@ las suites ya publicadas no cambian.
 
 ### User Story 2 - Un cambio de herramienta solo reconstruye si toca la construcción (Priority: P1)
 
+> **Sustituido por [specs/012-rebuild-on-demand](../012-rebuild-on-demand/spec.md) (FR-002–FR-006)**: solo la etiqueta `rebuild-all` compara todo lo publicado; un cambio de construcción, de configuración o una diferencia no calculable solo avisan. Afecta al párrafo inicial de esta historia y a sus escenarios 2 y 4.
+
 El mantenedor sube `debfactory.version` en el repositorio de paquetes. El pipeline compara las dos
 versiones de la herramienta: si el cambio no toca el código de construcción, la PR solo valida
 (manifiestos, plan, auditoría) y no reconstruye lo publicado; si lo toca, reconstruye y compara todo
@@ -266,6 +268,7 @@ siguiente ejecución que pasa `generate` lo cierra con un comentario.
 - **FR-007**: La herramienta MUST declarar en su propio repositorio un **conjunto de construcción**:
   la lista de rutas cuyo cambio puede alterar un paquete construido (construcción, paquete fuente,
   lockfile, imágenes de compilación y prueba, gates, y la propia lista).
+- **Sustituido por [specs/012-rebuild-on-demand](../012-rebuild-on-demand/spec.md) (FR-002–FR-006)**: solo la etiqueta `rebuild-all` compara todo lo publicado; un cambio de construcción, de configuración o una diferencia no calculable solo avisan. Afecta a FR-008, a la última frase de FR-009 y a FR-010.
 - **FR-008**: Cuando una PR cambia `debfactory.version`, el plan MUST comparar la versión anterior y
   la nueva de la herramienta contra el conjunto de construcción: si ninguna ruta cambió, MUST omitir
   la reconstrucción y comparación de lo publicado (sin canario: la PR solo valida manifiestos, plan
@@ -341,6 +344,7 @@ siguiente ejecución que pasa `generate` lo cierra con un comentario.
   arquitectura nueva, sin duplicados), y la PC no compila nada.
 - **SC-003**: Una PR que solo sube `debfactory.version` sin cambios de construcción termina en menos
   de 10 minutos (hoy ~30) sin compilar ningún paquete.
+- **Sustituido por [specs/012-rebuild-on-demand](../012-rebuild-on-demand/spec.md) (FR-002–FR-006)**: solo la etiqueta `rebuild-all` compara todo lo publicado; un cambio de construcción, de configuración o una diferencia no calculable solo avisan. Afecta a SC-004.
 - **SC-004**: El 100 % de las PR con cambios de construcción o con `rebuild-all` reconstruyen y
   comparan todo lo publicado (comprobado por prueba).
 - **SC-005**: Ghostty, lazygit, uv y los demás paquetes publicados pasan lintian con la política

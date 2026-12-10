@@ -194,12 +194,13 @@ func TestPlanPR(t *testing.T) {
 	if p := plan(); len(p.Test) != 1 || p.Test[0].Package != "fnm" || len(p.Compare) != 0 {
 		t.Errorf("solo manifiesto: %s", p.Summary())
 	}
-	// Subir la herramienta fijada es un cambio de código (004 research D6).
+	// Subir la herramienta fijada es un cambio de código (004 research D6):
+	// valida todos los manifiestos, pero no compara lo publicado (specs/012).
 	os.WriteFile(filepath.Join(root, "debfactory.version"), []byte(strings.Repeat("a", 40)+"\n"), 0o644)
 	git("add", ".")
 	git("commit", "-qm", "tool")
 	p := plan()
-	if len(p.Test) != 1 || len(p.Compare) != 3 || len(p.CodeDiff) != 1 {
+	if len(p.Test) != 1 || len(p.Compare) != 0 || len(p.CodeDiff) != 1 {
 		t.Errorf("código + paquete: %s (%v)", p.Summary(), p.CodeDiff)
 	}
 	git("checkout", "-q", "main")
@@ -207,7 +208,7 @@ func TestPlanPR(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "config"), 0o755)
 	editFile(t, filepath.Join(root, "config/debfactory.yaml"), "keep: 3 ", "keep: 3  ")
 	git("commit", "-qam", "config")
-	if p := plan(); len(p.Test) != 0 || len(p.Compare) != 4 {
+	if p := plan(); len(p.Test) != 0 || len(p.Compare) != 0 || len(p.CodeDiff) != 1 {
 		t.Errorf("solo código: %s", p.Summary())
 	}
 	// Un lockfile cambiado sin subir revision: se compara (FR-010).

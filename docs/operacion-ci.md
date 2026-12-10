@@ -137,12 +137,13 @@ Para una instalación nueva:
    ni `just e2e` (úsalo solo si ya pasaron para ese commit); la comparación con el release se
    hace igual.
 2. En `~/Develop/packages`, en una rama: `echo <commit> > debfactory.version`, commit, PR.
-3. Si el diff entre las dos versiones toca alguna ruta de `build-paths.txt`, el check reconstruye
-   todos los paquetes publicados con la versión nueva y compara los sha256; si no (p. ej. un
-   cambio que solo toca el modelo del sitio, `internal/site/`), no reconstruye nada. Su resumen empieza con
-   el enlace a las diferencias entre las dos versiones. Si un `.deb`
-   publicado cambia, falla nombrando el paquete: sube su `revision` en el mismo PR o corrige la
-   herramienta.
+3. El check valida todos los manifiestos con la versión nueva y no reconstruye nada. Su resumen
+   empieza con el enlace a las diferencias entre las dos versiones y avisa si el cambio toca rutas
+   de `build-paths.txt` (`aviso: herramienta A..B cambia internal/build/level2.go (+2) sin
+   comprobar lo publicado…`). Si el cambio puede alterar los `.deb` (ver "Reconstrucción bajo
+   demanda y `rebuild-all`" en §11), pon la etiqueta `rebuild-all`: el check reconstruye todo lo
+   publicado y compara los sha256. Si un `.deb` publicado cambia, falla nombrando el paquete: sube
+   su `revision` en el mismo PR o corrige la herramienta.
 4. Integra. Hasta ese momento, `main` sigue usando la versión anterior sin fallar. El push a
    `main` vuelve a exportar `site.json` y a ejecutar opentepache-site; si no hay paquetes que
    publicar, no publica nada más. Para volver a subir el sitio sin un push (p. ej. tras un fallo
@@ -604,42 +605,63 @@ cambió cómo se genera), la ampliación falla con el archivo que difiere: publi
 El flujo local (`ci main --local`) sigue disponible como respaldo y amplía como antes,
 recompilando todo en la PC.
 
-### Reconstrucción selectiva y `rebuild-all`
+### Reconstrucción bajo demanda y `rebuild-all`
 
-Un cambio de `debfactory.version` en `packages` ya no reconstruye todo lo publicado: la PR compara
-las dos versiones de la herramienta contra su `build-paths.txt` (en la raíz de `debfactory`, una
-ruta o prefijo por línea; `#` comenta).
+Un PR solo construye y prueba los paquetes cuyo manifiesto, lockfile o carpeta cambia
+([specs/012](../specs/012-rebuild-on-demand/spec.md)). Un cambio de `debfactory.version` o de
+`config/` (`ci.code_paths`) valida todos los manifiestos, pero no reconstruye ni compara lo
+publicado; lo dice en avisos para que decidas si pones la etiqueta.
 
-- **Sin cambios de construcción** (por ejemplo, solo documentación o el sitio): la PR solo valida
-  manifiestos, plan y auditoría. El informe dice
-  `reconstrucción: herramienta A..B, sin cambios de construcción → solo validar`.
-- **Con cambios de construcción**: reconstruye y compara todo lo publicado, como antes, y lista
-  el primer archivo que cambió (`cambia internal/build/level2.go (+2) → comparar todo`).
-- **Otro `ci.code_paths` cambiado** (`config/`): compara todo.
-- **Si la diferencia no se puede calcular** (commit inexistente, historia reescrita, `.tool` sin
-  la versión vieja): compara todo e informa por qué (falla segura).
-- Los paquetes cuyo manifiesto o lockfile cambia en la misma PR se compilan y prueban siempre.
+El informe (log, resumen del check y de `ci matrix`, log de `main`) tiene una línea
+`reconstrucción:` con la decisión y una `aviso:` por cada cosa que cambió sin comprobarse:
 
-**Qué lista decide:** la de la versión nueva, leída con `git show <nueva>:build-paths.txt`. Un
-cambio en la propia lista cuenta como cambio de construcción.
+```text
+reconstrucción: solo los paquetes cambiados; lo publicado no se compara
+aviso: herramienta 3cb07c7..be2dacb cambia internal/build/level2.go (+2) sin comprobar lo publicado; pon rebuild-all para comprobarlo
+aviso: cambia config/debfactory.yaml sin comprobar lo publicado; se validaron todos los manifiestos
+aviso: cambia la política de contenido (lintian); se recomienda rebuild-all: solo una construcción revela si lo publicado la sigue cumpliendo
+```
 
-**Cómo agregar una ruta:** si un cambio de la herramienta puede alterar un `.deb` y su ruta no
-está en `build-paths.txt` (un paquete nuevo de `internal/` que usa la construcción, por ejemplo),
-agrégala en el mismo PR de `debfactory`. Ante la duda, agrégala: la decisión es conservadora a
-propósito.
+- **Rutas de construcción:** la PR compara las dos versiones de la herramienta contra el
+  `build-paths.txt` de la nueva (en la raíz de `debfactory`, una ruta o prefijo por línea; `#`
+  comenta) y lista la primera ruta que cambió; la lista completa está en el plan JSON
+  (`plan.rebuild.paths`). Si no se puede calcular (commit inexistente, historia reescrita), solo
+  avisa.
+- **Política de contenido:** si cambia `config/licenses.yaml` o alguna de las claves `lintian`,
+  `elf_dependencies`, `maintainer`, `completions_image` o `level2` de `config/debfactory.yaml`
+  (comparadas como YAML, no como texto), el aviso recomienda la etiqueta. La validación de
+  manifiestos detecta un manifiesto que ya no encaja con la configuración, pero no si lo
+  publicado sigue cumpliendo una política nueva (por ejemplo, una licencia quitada de la lista).
 
-**`rebuild-all`:** la etiqueta de PR (`ci.labels.rebuild_all`, por defecto `rebuild-all`) obliga
-a reconstruir y comparar todo, aunque no haya cambios de construcción. Ponerla vuelve a ejecutar
-la PR. Úsala cuando sospeches que un cambio afecta los paquetes aunque su ruta no esté en la
-lista (y agrega la ruta). Solo la puede poner quien tiene permiso de triage o escritura;
-`ci doctor` comprueba que exista (`ci doctor --fix` la crea). No hay ninguna forma de omitir la
-reconstrucción cuando el conjunto de construcción cambió.
+**Cuándo poner `rebuild-all`:** cuando el cambio puede alterar los `.deb` o sus gates: el armado
+del `.deb` (`internal/build`, `internal/pkg`, `internal/assemble`, nivel 2), la descarga o la
+verificación de upstream, las imágenes de compilación o de prueba, y la política de contenido.
+Para documentación, el sitio, el CI o la CLI no hace falta.
 
-**En `main`:** el paso 3b de `ci main` toma la misma decisión por su cuenta. Usa un clon parcial
-de la herramienta en `<data>/tool.git`, que crea la primera vez y actualiza con `fetch`, y lee
-la etiqueta de todas las PR integradas desde el último `main` publicado
-(`GET /repos/{repo}/commits/{sha}/pulls`). Si algo no se puede leer, compara todo. El nivel 2
-sigue sin recompilarse en la PC en modo hospedado: ya lo compara el job `compare` de la PR.
+**Qué se arriesga sin ella:** si un cambio altera sin querer un `.deb` ya publicado, no se nota
+hasta que ese paquete publique una versión o revisión nueva (la PC lo reconstruye y verifica), la
+siguiente comprobación completa o una restauración con `repo rebuild`, que exige el sha256 de
+`state.yaml` y falla nombrando el paquete. Antes de depender de una restauración, si hubo cambios
+de construcción sin comprobar, haz una PR con la etiqueta.
+
+**`rebuild-all`:** la etiqueta de PR (`ci.labels.rebuild_all`, por defecto `rebuild-all`) es la
+única forma de reconstruir y comparar todo lo publicado. Ponerla vuelve a ejecutar la PR. Solo la
+puede poner quien tiene permiso de triage o escritura; `ci doctor` comprueba que exista
+(`ci doctor --fix` la crea). Si las etiquetas no se pueden leer, se compara todo (falla segura) y
+el informe dice `reconstrucción: no se pudieron leer las etiquetas (…) → comparar todo (falla
+segura)`.
+
+**Cómo agregar una ruta a `build-paths.txt`:** si un cambio de la herramienta puede alterar un
+`.deb` y su ruta no está en la lista (un paquete nuevo de `internal/` que usa la construcción, por
+ejemplo), agrégala en el mismo PR de `debfactory`: la lista ya no decide nada, pero alimenta el
+aviso que te dice cuándo poner la etiqueta.
+
+**En `main`:** el paso 3b de `ci main` toma la misma decisión por su cuenta: valida los
+manifiestos si cambió `ci.code_paths` o la política, y compara todo solo si alguna PR integrada
+desde el último `main` publicado lleva la etiqueta (`GET /repos/{repo}/commits/{sha}/pulls`).
+Para los avisos usa un clon parcial de la herramienta en `<data>/tool.git`, que crea la primera
+vez y actualiza con `fetch`. El nivel 2 sigue sin recompilarse en la PC en modo hospedado: ya lo
+compara el job `compare` de la PR.
 
 **En los workflows de `packages`:** `pr.yml` declara `types: [opened, synchronize, reopened,
 labeled]` y pasa `PR_LABELS` y `DEBFACTORY_TOOL_DIR` como `env` del workflow, nunca interpolados

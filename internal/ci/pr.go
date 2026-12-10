@@ -46,7 +46,7 @@ func (r *Runner) PR(ctx context.Context, o Options) error {
 		fail(e)
 	}
 	if len(p.CodeDiff) > 0 {
-		r.Out.Line("cambian %s: se validan todos los manifiestos y se compara lo publicado", strings.Join(p.CodeDiff, " "))
+		r.Out.Line("cambian %s: se validan todos los manifiestos", strings.Join(p.CodeDiff, " "))
 		if err := r.validateAll(r.Root); err != nil {
 			var es report.Errors
 			if errors.As(err, &es) {

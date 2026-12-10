@@ -156,9 +156,10 @@ English and Spanish (`/es/`), without JavaScript. It is generated and uploaded b
 
 The **incremental pipeline** (phase 010) extends a published version to a new suite or
 architecture on GitHub, only with its new combinations, and the PC verifies only that and
-restores what was already published from its store. A change of `debfactory.version` only
-rebuilds what is published if the tool's diff touches its `build-paths.txt` (or the PR has the
-`rebuild-all` label). Level 2 also passes lintian on GitHub's `.deb` files and on the PC's
+restores what was already published from its store. A PR only builds and tests the packages it
+changes: a change of `debfactory.version` or of the shared configuration rebuilds nothing and
+says so in warnings; the full check of what is published only runs with the `rebuild-all` label
+([specs/012](specs/012-rebuild-on-demand/spec.md)). Level 2 also passes lintian on GitHub's `.deb` files and on the PC's
 `.dsc`. Failure issues aren't duplicated and close themselves. `just tool-install` goes from
 ~38 to 15 minutes or less ([specs/010](specs/010-incremental-fast-pipeline/spec.md)).
 
