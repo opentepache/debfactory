@@ -26,9 +26,14 @@ type ZigFetcher interface {
 // declara upstream (FR-002).
 type HashMismatchError struct {
 	Name, URL, Declared, Got string
+	// GoModule: el mensaje de un módulo de Go (contracts/level2-go.md §3).
+	GoModule bool
 }
 
 func (e *HashMismatchError) Error() string {
+	if e.GoModule {
+		return fmt.Sprintf("módulo %s: go.sum dice %s, el archivo da %s", e.Name, e.Declared, e.Got)
+	}
 	return fmt.Sprintf("dependencia %s (%s): upstream declara %s y el contenido da %s", e.Name, e.URL, e.Declared, e.Got)
 }
 
@@ -234,25 +239,34 @@ type ContainerZigFetcher struct {
 	cache string
 }
 
-// zigFetchImage es la imagen con certificados para zig fetch.
-const zigFetchImage = "debfactory-zigfetch"
+// fetchImage es la imagen con certificados para bajar dependencias del
+// lenguaje (zig fetch y go mod vendor; conserva su nombre de la fase 009).
+const fetchImage = "debfactory-zigfetch"
+
+func ensureFetchImage(ctx context.Context) error {
+	if err := container.EnsureImage(ctx, fetchImage,
+		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\n",
+		"", imageMaxAge); err != nil {
+		return fmt.Errorf("imagen para bajar dependencias: %v", err)
+	}
+	return nil
+}
 
 // NewContainerZigFetcher arranca el contenedor con el toolchain (directorio
 // del host con el binario zig, solo lectura) y la caché de Zig en cache.
 func NewContainerZigFetcher(ctx context.Context, toolchain, cache string) (*ContainerZigFetcher, error) {
-	if err := container.EnsureImage(ctx, zigFetchImage,
-		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\n",
-		"", imageMaxAge); err != nil {
-		return nil, fmt.Errorf("imagen para zig fetch: %v", err)
+	if err := ensureFetchImage(ctx); err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return nil, err
 	}
 	id, err := container.Start(ctx, container.Opts{
-		Image:   zigFetchImage,
+		Image:   fetchImage,
 		Network: "bridge",
 		User:    fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
-		Env:     []string{"HOME=/tmp", "ZIG_GLOBAL_CACHE_DIR=/cache"},
+		Env: []string{"HOME=/tmp", "ZIG_GLOBAL_CACHE_DIR=/cache",
+			"PATH=/opt/toolchain/bin:/opt/toolchain:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"},
 		Mounts: []container.Mount{{Src: toolchain, Dst: "/opt/toolchain", ReadOnly: true},
 			{Src: cache, Dst: "/cache"}},
 	})

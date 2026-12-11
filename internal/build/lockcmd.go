@@ -255,6 +255,7 @@ func diff(old, new *lock.Entry) []string {
 	add("source_sha256", old.SourceSHA256, new.SourceSHA256)
 	add("tag_archive_sha256", old.TagArchiveSHA256, new.TagArchiveSHA256)
 	add("zigdeps_sha256", old.ZigdepsSHA256, new.ZigdepsSHA256)
+	add("vendor_sha256", old.VendorSHA256, new.VendorSHA256)
 	for _, k := range unionKeys(old.Toolchain, new.Toolchain) {
 		add("toolchain."+k, old.Toolchain[k], new.Toolchain[k])
 	}
@@ -269,6 +270,7 @@ func diff(old, new *lock.Entry) []string {
 	}
 	if !slices.Equal(old.Deps, new.Deps) {
 		out = append(out, fmt.Sprintf("deps: %d → %d dependencias o hashes distintos", len(old.Deps), len(new.Deps)))
+		out = append(out, moduleDiff(old.Deps, new.Deps)...)
 	}
 	arches := map[string]bool{}
 	for a := range old.Artifacts {
@@ -348,5 +350,34 @@ func unionKeys(a, b map[string]string) []string {
 		out = append(out, k)
 	}
 	sort.Strings(out)
+	return out
+}
+
+// moduleDiff detalla, por nombre, las dependencias con versión agregadas,
+// quitadas o con otra versión (módulos de Go; specs/013 T021). Las de Zig no
+// tienen versión y no se detallan.
+func moduleDiff(old, new []lock.Dep) []string {
+	ov, nv := map[string]string{}, map[string]string{}
+	for _, d := range old {
+		if d.Version != "" {
+			ov[d.Name] = d.Version
+		}
+	}
+	for _, d := range new {
+		if d.Version != "" {
+			nv[d.Name] = d.Version
+		}
+	}
+	var out []string
+	for _, n := range unionKeys(ov, nv) {
+		switch o, nw := ov[n], nv[n]; {
+		case o == "":
+			out = append(out, fmt.Sprintf("  + %s %s", n, nw))
+		case nw == "":
+			out = append(out, fmt.Sprintf("  - %s %s", n, o))
+		case o != nw:
+			out = append(out, fmt.Sprintf("  ~ %s %s → %s", n, o, nw))
+		}
+	}
 	return out
 }

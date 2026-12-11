@@ -1,0 +1,4 @@
+# Go links statically by design (CGO_ENABLED=0). The binary is built with the
+# official Go toolchain, not Debian's golang, so there is no Built-Using entry
+# that would exempt it.
+tepache-hello-go: statically-linked-binary [usr/bin/tepache-hello-go]

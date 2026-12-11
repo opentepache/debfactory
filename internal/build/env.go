@@ -59,6 +59,9 @@ type Env struct {
 	Provenance func(ctx context.Context, repo string, want supply.AttestOrigin, file, sha256 string) (*supply.Provenance, error)
 	// ZigFetcher crea el ZigFetcher (por defecto zig fetch en un contenedor).
 	ZigFetcher ZigFetcherFactory
+	// GoFetcher crea el GoFetcher (por defecto go mod vendor en un
+	// contenedor; specs/013).
+	GoFetcher GoFetcherFactory
 }
 
 // Defaults completa Lint y Generate con las implementaciones en contenedor.

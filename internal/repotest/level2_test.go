@@ -35,9 +35,11 @@ var level2Suites = map[string]string{"bookworm": "libssl3 ", "trixie": "libssl3t
 // el paquete de prueba, y un "GitHub" local que sirve su tarball.
 func level2Env(t *testing.T) *build.Env { return level2EnvFrom(t, level2Fixture) }
 
-// level2EnvFrom es level2Env con otro fixture (el tarball de tepache-hello
-// sale siempre de level2Fixture). Solo github.com va al servidor local; el
-// resto (p. ej. ziglang.org para el toolchain) va a la red real.
+// level2EnvFrom es level2Env con otro fixture. Solo github.com y la API de
+// releases van al servidor local, que sirve el tarball de tepache-hello (de
+// level2Fixture) y el <nombre>-1.0.0.tar.gz que traiga el fixture (p. ej.
+// tepache-hello-go, specs/013); el resto (ziglang.org, dl.google.com,
+// proxy.golang.org) va a la red real.
 func level2EnvFrom(t *testing.T, fixture string) *build.Env {
 	t.Helper()
 	root := t.TempDir()
@@ -47,15 +49,31 @@ func level2EnvFrom(t *testing.T, fixture string) *build.Env {
 	pk := filepath.Join(root, "packages")
 	copyDir(t, fixture, pk)
 	os.RemoveAll(filepath.Join(pk, "src"))
-	os.Remove(filepath.Join(pk, "tepache-hello-1.0.0.tar.gz"))
-	tarball, err := os.ReadFile(filepath.Join(level2Fixture, "tepache-hello-1.0.0.tar.gz"))
-	if err != nil {
-		t.Fatal(err)
+	tarballs := map[string][]byte{}
+	read := func(dir, name string) {
+		b, err := os.ReadFile(filepath.Join(dir, name+"-1.0.0.tar.gz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tarballs["/opentepache/"+name+"/archive/refs/tags/v1.0.0.tar.gz"] = b
+		os.Remove(filepath.Join(pk, name+"-1.0.0.tar.gz"))
 	}
-	os.Chmod(filepath.Join(pk, "tepache-hello", "debian", "rules"), 0o755)
+	read(level2Fixture, "tepache-hello")
+	extra, _ := filepath.Glob(filepath.Join(fixture, "*-1.0.0.tar.gz"))
+	for _, f := range extra {
+		read(fixture, strings.TrimSuffix(filepath.Base(f), "-1.0.0.tar.gz"))
+	}
+	rules, _ := filepath.Glob(filepath.Join(pk, "*", "debian", "rules"))
+	for _, r := range rules {
+		os.Chmod(r, 0o755)
+	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host == "github.com" && r.URL.Path == "/opentepache/tepache-hello/archive/refs/tags/v1.0.0.tar.gz" {
-			w.Write(tarball)
+		if b, ok := tarballs[r.URL.Path]; ok && r.Host == "github.com" {
+			w.Write(b)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/repos/opentepache/") {
+			w.Write([]byte(`{"published_at":"2026-01-01T00:00:00Z"}`))
 			return
 		}
 		http.NotFound(w, r)
@@ -70,6 +88,7 @@ func level2EnvFrom(t *testing.T, fixture string) *build.Env {
 		Fetcher: fetch.New(filepath.Join(os.TempDir(), "debfactory-e2e-l2-cache"), 10*time.Minute, githubOnly{testutil.Redirect{Server: srv}}),
 		Out:     &report.Printer{Out: w, Err: w}}
 	e.Defaults()
+	e.GitHub = &fetch.GitHub{Client: srv.Client(), API: srv.URL}
 	return e
 }
 

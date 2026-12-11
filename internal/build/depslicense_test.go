@@ -57,7 +57,7 @@ func TestDepsLicenses(t *testing.T) {
 	deps := []lock.Dep{{Name: "a", Hash: "a-1-h"}, {Name: "b", Hash: "b-1-h"}, {Name: "c", Hash: "c-1-h"}, {Name: "d", Hash: "d-1-h"}}
 	e := &Env{Root: root, Cfg: cfg}
 	m := &manifest.Manifest{Name: "p"}
-	err = e.depsLicenses(m, dir, deps)
+	_, err = e.depsLicenses(m, zigManager{}, dir, deps)
 	if err == nil || !strings.Contains(err.Error(), "c: licencia no reconocida") ||
 		!strings.Contains(err.Error(), "d: sin archivo de licencia") || strings.Contains(err.Error(), "a:") ||
 		strings.Contains(err.Error(), "b:") {
@@ -67,11 +67,54 @@ func TestDepsLicenses(t *testing.T) {
 		{Dependency: "c", Licenses: []string{"MIT"}, Reason: "texto revisado a mano"},
 		{Dependency: "d", Licenses: []string{"MIT"}, RepoFile: "licenses/d.txt", Reason: "upstream no lo incluye"},
 	}
-	if err := e.depsLicenses(m, dir, deps); err != nil {
+	if _, err := e.depsLicenses(m, zigManager{}, dir, deps); err != nil {
 		t.Fatalf("con excepciones: %v", err)
 	}
 	m.LicenseExceptions = append(m.LicenseExceptions, manifest.LicenseException{Dependency: "zz", Licenses: []string{"MIT"}, Reason: "no existe aquí"})
-	if err := e.depsLicenses(m, dir, deps); err == nil || !strings.Contains(err.Error(), `"zz"`) {
+	if _, err := e.depsLicenses(m, zigManager{}, dir, deps); err == nil || !strings.Contains(err.Error(), `"zz"`) {
 		t.Fatalf("excepción sobrante: %v", err)
+	}
+}
+
+// TestDepsLicensesGo (specs/013 US2): con el gestor go, el texto se busca en
+// vendor/<ruta del módulo>; un módulo anidado no hereda la licencia de su
+// padre; las excepciones se emparejan por ruta de módulo.
+func TestDepsLicensesGo(t *testing.T) {
+	cfg, err := config.Load(testutil.ProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := t.TempDir()
+	put := func(p, s string) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	put(filepath.Join(tree, "example.com/a/LICENSE"), mitText)
+	put(filepath.Join(tree, "example.com/a/a.go"), "package a\n")
+	put(filepath.Join(tree, "example.com/a/sub/sub.go"), "package sub\n") // módulo anidado sin licencia
+	put(filepath.Join(tree, "example.com/b/NOTICE"), "texto que el detector no reconoce\n")
+	dep := func(n string) lock.Dep {
+		return lock.Dep{Name: n, Version: "v1.0.0", URL: "u", Hash: "h1:" + n, SHA256: "s"}
+	}
+	e := &Env{Root: t.TempDir(), Cfg: cfg}
+	m := &manifest.Manifest{Name: "p", Deps: &manifest.Deps{Manager: "go"}}
+
+	byLic, err := e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a")})
+	if err != nil || len(byLic["MIT"]) != 1 || byLic["MIT"][0] != "example.com/a" {
+		t.Fatalf("módulo con licencia: %v, %v", byLic, err)
+	}
+	_, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a"), dep("example.com/a/sub")})
+	if err == nil || !strings.Contains(err.Error(), "example.com/a/sub: sin archivo de licencia") {
+		t.Errorf("módulo anidado sin licencia: %v", err)
+	}
+	m.LicenseExceptions = []manifest.LicenseException{{Dependency: "example.com/b", Licenses: []string{"MPL-2.0"}, File: "NOTICE", Reason: "x"}}
+	byLic, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/b")})
+	if err != nil || len(byLic["MPL-2.0"]) != 1 {
+		t.Errorf("excepción por ruta de módulo: %v, %v", byLic, err)
+	}
+	m.LicenseExceptions = []manifest.LicenseException{{Dependency: "example.com/nope", Licenses: []string{"MPL-2.0"}, Reason: "x"}}
+	_, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a")})
+	if err == nil || !strings.Contains(err.Error(), `la dependencia "example.com/nope" no está entre las resueltas`) {
+		t.Errorf("excepción sin módulo: %v", err)
 	}
 }

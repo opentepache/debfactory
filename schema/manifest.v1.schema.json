@@ -300,8 +300,10 @@
       ],
       "properties": {
         "manager": {
+          "description": "Gestor del lenguaje: zig (build.zig.zon) o go (go.mod y go.sum; specs/013).",
           "enum": [
-            "zig"
+            "zig",
+            "go"
           ]
         },
         "exclude_paths": {
@@ -312,10 +314,10 @@
           }
         },
         "skip": {
-          "description": "Dependencias (nombre en build.zig.zon) que el build del paquete no usa, con su motivo (≥ 10 caracteres): no se bajan ni van al paquete fuente; si alguna hacía falta, la compilación sin red falla.",
+          "description": "Solo zig: dependencias (nombre en build.zig.zon) que el build del paquete no usa, con su motivo (≥ 10 caracteres): no se bajan ni van al paquete fuente; si alguna hacía falta, la compilación sin red falla.",
           "type": "object",
           "propertyNames": {
-            "pattern": "^[A-Za-z0-9_.@-]+$"
+            "pattern": "^[A-Za-z0-9_.@~/+-]+$"
           },
           "additionalProperties": {
             "type": "string",
@@ -655,8 +657,8 @@
         "properties": {
           "dependency": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_.@-]+$",
-            "description": "Nombre de la dependencia en build.zig.zon; omitido = el paquete."
+            "pattern": "^[A-Za-z0-9_.@~/+-]+$",
+            "description": "Nombre de la dependencia en build.zig.zon (zig) o ruta del módulo (go); omitido = el paquete."
           },
           "licenses": {
             "type": "array",

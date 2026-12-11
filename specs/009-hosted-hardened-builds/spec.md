@@ -270,7 +270,8 @@ Los paquetes de nivel 1 y tepache-hello se siguen construyendo, probando y publi
   omitir dependencias que el build del paquete no usa (`deps.skip`: nombre y motivo, p. ej. las
   que solo se piden para macOS o las que `--system` sustituye por bibliotecas del sistema): no se
   obtienen ni van al paquete fuente; cada nombre MUST aparecer en algún archivo de dependencias, y
-  si alguna hacía falta, la compilación sin red falla (falla cerrado).
+  si alguna hacía falta, la compilación sin red falla (falla cerrado). *Ampliado a Go en
+  specs/013 (módulos de `go.sum`, componente `vendor`; con Go no hay `skip`).*
 - **FR-003**: El lockfile MUST registrar cada dependencia del lenguaje (URL, hash declarado, sha256
   del archivo); generarlo es una orden explícita (`lock`), nunca el build; cualquier diferencia
   posterior MUST hacer fallar la versión.
@@ -286,7 +287,8 @@ Los paquetes de nivel 1 y tepache-hello se siguen construyendo, probando y publi
   `exception_only`, motivo y, si hace falta, `file` dentro de la dependencia o `repo_file` guardado
   en `packages/<p>/`); sin texto de licencia, con una licencia no permitida o con una excepción
   que no corresponde a ninguna dependencia, la versión falla antes de compilar. Las licencias de
-  las dependencias se listan en `debian/copyright`.
+  las dependencias se listan en `debian/copyright`. *Ampliado a Go en specs/013 (el texto se
+  busca en `vendor/<ruta del módulo>`).*
 
 **Arquitecturas**
 

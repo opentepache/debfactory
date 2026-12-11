@@ -427,8 +427,10 @@ binario oficial incluye telemetría que el código fuente no trae.
    memoria: ghostty usa ~12 GB por compilación); por defecto van una tras otra.
    `level2.timeout` limita cada compilación (90m) y `lintian.timeout` cada lintian (30m; falla
    cerrado).
-   Las dependencias de Zig verificadas se guardan en `<caché>/zigdeps/<hash>`; un build reutiliza
-   una copia solo si su árbol da exactamente el sha256 del lockfile (`lock` siempre las baja).
+   Las dependencias del lenguaje verificadas se guardan en la caché: las de Zig en
+   `<caché>/zigdeps/<hash>` (un build reutiliza una copia solo si su árbol da exactamente el sha256
+   del lockfile; `lock` siempre las baja) y los módulos de Go en `<caché>/gomod`, la caché de
+   módulos de `go mod vendor`, que se vuelve a verificar contra `go.sum` en cada uso.
 5. **arm64** va por qemu: compilar `tepache-hello` (un C mínimo) tarda unos minutos, sobre todo por
    instalar las dependencias emuladas. Un paquete grande puede tardar mucho más; un runner arm64
    nativo exigiría enmendar el principio IX.
@@ -489,6 +491,48 @@ binario oficial incluye telemetría que el código fuente no trae.
     que declara upstream) y su licencia (`license_exceptions`, constitución 1.12.0).
 - Las dependencias viajan en el paquete fuente como `.orig-zigdeps.tar.xz`.
 - Las actualizaciones de nivel 2 llegan por PR manual: el detector de versiones las omite.
+
+**Paquetes de nivel 2 en Go** (specs/013; p. ej. lazysql sin su telemetría):
+
+- El manifiesto declara `level: 2` con `justification`, `toolchain` y `deps.manager: go` (sin
+  `skip` ni `exclude_paths`):
+
+  ```yaml
+  toolchain:
+    name: go
+    version: 1.27.5
+    url: https://dl.google.com/go/go{{version}}.linux-{{arch}}.tar.gz
+    arch_map: {amd64: amd64, arm64: arm64}
+    signing:
+      gpg:
+        fingerprint: EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796
+        key_file: google-linux-signing-key.asc
+        file: https://dl.google.com/go/go{{version}}.linux-{{arch}}.tar.gz.asc
+  deps:
+    manager: go
+  ```
+
+  La llave pública de Google (`https://dl.google.com/linux/linux_signing_key.pub`) se guarda en
+  `packages/<p>/google-linux-signing-key.asc`; la subllave que firma los tarballs de Go cuelga de
+  ese fingerprint. La llave viaja en el paquete fuente (`debian/upstream/toolchain-key.asc`) para
+  que la guía de recompilación verifique sin bajarla de otro sitio.
+- `lock` corre `go mod vendor` en un contenedor contra `proxy.golang.org` y vuelve a verificar
+  cada módulo contra el `go.sum` de upstream (h1: del zip). Falla si `go.sum` cambia (upstream no
+  lo tiene completo), si el fuente ya trae `vendor/` o si no hay módulos externos (quita `deps`).
+  El lockfile registra cada módulo (versión, URL del proxy, h1, sha256) y `vendor_sha256`; los
+  módulos viajan como `.orig-vendor.tar.xz`. `lock` imprime las licencias de los módulos
+  agrupadas por SPDX: con ellas se escribe el apartado `Files: vendor/*` de `debian/copyright`
+  (los textos se buscan en `vendor/<módulo>`; las excepciones se declaran por ruta de módulo).
+- La línea `go` del `go.mod` no puede pedir más que `toolchain.version`: si upstream sube de
+  Go, `lock` falla y dice que subas `toolchain.version`.
+- `debian/rules` (plantilla en specs/013, contracts §2): `GOTOOLCHAIN=local`,
+  `GOFLAGS=-mod=vendor -trimpath -buildvcs=false`, `GOPROXY=off`, `CGO_ENABLED=0` y `GOCACHE`
+  dentro del árbol; `override_dh_dwz:` vacío (dwz no entiende los binarios de Go) y
+  `override_dh_auto_test:` si las pruebas usan red. El binario se deja en `_build/` (`dh_prep`
+  borra `debian/tmp/`). Lintian marca `statically-linked-binary` (Go enlaza estático y no hay
+  `Built-Using: golang-*` que lo exima): va en `debian/<p>.lintian-overrides` con su motivo. Lo que cambie el comportamiento del binario
+  (p. ej. apagar la telemetría) va en `-ldflags '-X …'` o en un parche de `debian/patches`, con
+  su motivo en el manifiesto.
 - La imagen de lintian lleva un parche en `debian/copyright/dep5`, que se colgaba con un XML
   "billion laughs" (libxml2 `test/recurse`). Hay un borrador del bug para Debian en specs/009.
   Lintian tiene además un límite de tiempo (`lintian.timeout`, 30m).

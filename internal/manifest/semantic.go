@@ -284,7 +284,21 @@ func (c *checker) phase009() {
 			c.add("toolchain.signing.gpg.key_file", "ruta inválida")
 		}
 	}
-	if m.Deps != nil {
+	if d := m.Deps; d != nil {
+		if m.Toolchain == nil {
+			c.add("deps", "requiere toolchain")
+		}
+		if d.Manager == "go" {
+			if m.Toolchain != nil && m.Toolchain.Name != "go" {
+				c.add("deps.manager", "con manager go, toolchain.name debe ser go (es %s)", m.Toolchain.Name)
+			}
+			if len(d.Skip) > 0 {
+				c.add("deps.skip", "no aplica con manager go (el conjunto vendorizado ya es el mínimo)")
+			}
+			if len(d.ExcludePaths) > 0 {
+				c.add("deps.exclude_paths", "no aplica con manager go (el conjunto vendorizado ya es el mínimo)")
+			}
+		}
 		for i, p := range m.Deps.ExcludePaths {
 			if path.IsAbs(p) || hasDotDot(p) {
 				c.add(fmt.Sprintf("deps.exclude_paths[%d]", i), "ruta inválida %q", p)

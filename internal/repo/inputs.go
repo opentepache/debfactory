@@ -190,19 +190,22 @@ func inputsLevel2(root string, cfg *config.Config, m *manifest.Manifest) (*Input
 		return s
 	}
 	in.Published.Orig = &Orig{File: m.OrigName(), SHA256: sha("", m.OrigName())}
-	// Los tarballs adicionales del paquete fuente (p. ej. .orig-zigdeps,
-	// specs/009 research D3) se publican junto al .orig: el .dsc los nombra y
+	// Los tarballs adicionales del paquete fuente (.orig-zigdeps, specs/009
+	// research D3; .orig-vendor, specs/013) se publican junto al .orig: el .dsc los nombra y
 	// aptly los busca a su lado.
 	lk, err := lock.Read(root, m.Name)
 	if err != nil {
 		fail("", "%v", err)
-	} else if e := lk.Versions[m.Version]; e != nil && e.ZigdepsSHA256 != "" {
-		f := srcpkg.ComponentName(m.Name, m.Version, "zigdeps")
-		got := sha("", f)
-		if got != "" && got != e.ZigdepsSHA256 {
-			fail("", "dist/%s no es el del lockfile (%s, se esperaba %s)", f, got, e.ZigdepsSHA256)
+	} else if e := lk.Versions[m.Version]; e != nil && len(e.Components()) > 0 {
+		in.Published.Orig.Components = map[string]OrigComponent{}
+		for comp, want := range e.Components() {
+			f := srcpkg.ComponentName(m.Name, m.Version, comp)
+			got := sha("", f)
+			if got != "" && got != want {
+				fail("", "dist/%s no es el del lockfile (%s, se esperaba %s)", f, got, want)
+			}
+			in.Published.Orig.Components[comp] = OrigComponent{File: f, SHA256: got}
 		}
-		in.Published.Orig.Components = map[string]OrigComponent{"zigdeps": {File: f, SHA256: got}}
 	}
 	for _, su := range cfg.Suites {
 		if _, excluded := m.Exclude.Suites[su.Name]; excluded {

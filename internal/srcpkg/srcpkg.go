@@ -38,7 +38,14 @@ type Input struct {
 	Components map[string]string
 	// Toolchain es el contenido de debian/upstream/toolchain (vacío si no hay).
 	Toolchain string
+	// ToolchainKey es la llave GPG fijada del toolchain (archivo del host);
+	// va a debian/upstream/toolchain-key.asc para que un tercero verifique
+	// la firma sin bajar la llave de otro sitio (specs/013, research D11).
+	ToolchainKey string
 }
+
+// ToolchainKeyPath es la ruta de la llave del toolchain en el paquete fuente.
+const ToolchainKeyPath = "debian/upstream/toolchain-key.asc"
 
 // ComponentName es el nombre del tarball de un componente:
 // <name>_<upstream>.orig-<componente>.tar.xz.
@@ -107,6 +114,11 @@ func Prepare(in Input, dir string) error {
 		}
 		if err := os.WriteFile(filepath.Join(deb, "upstream", "toolchain"), []byte(in.Toolchain), 0o644); err != nil {
 			return err
+		}
+		if in.ToolchainKey != "" {
+			if err := copyFile(in.ToolchainKey, filepath.Join(deb, "upstream", filepath.Base(ToolchainKeyPath)), 0o644); err != nil {
+				return err
+			}
 		}
 	}
 	for comp, src := range in.Components {

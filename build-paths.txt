@@ -19,6 +19,7 @@ internal/lock/
 internal/fetch/
 internal/supply/
 internal/zon/
+internal/gomod/
 
 # Gates: licencias, lintian, manifiesto y configuración.
 internal/license/

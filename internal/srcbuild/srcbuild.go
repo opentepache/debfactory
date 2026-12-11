@@ -140,6 +140,10 @@ type Spec struct {
 	// arquitectura (specs/009): se monta de solo lectura en /opt/toolchain y
 	// va primero en el PATH. Vacío = sin toolchain.
 	Toolchain string
+	// Env son variables fijas que el gestor de dependencias del lenguaje
+	// suma a la compilación (Go: GOTOOLCHAIN=local, GOPROXY=off; specs/013,
+	// research D8). No cambian el resultado: solo impiden descargas.
+	Env []string
 	// Timeout de la compilación; 0 = buildTimeout.
 	Timeout time.Duration
 }
@@ -195,6 +199,11 @@ func Build(ctx context.Context, spec Spec, out string) (*Binary, error) {
 	if spec.Toolchain != "" {
 		mounts = append(mounts, container.Mount{Src: spec.Toolchain, Dst: "/opt/toolchain", ReadOnly: true})
 		path = "/opt/toolchain:" + path
+		// Toolchains con bin/ (Go: go/bin/go; specs/013, research D2). Solo
+		// si existe, para que el entorno de los demás no cambie.
+		if st, err := os.Stat(filepath.Join(spec.Toolchain, "bin")); err == nil && st.IsDir() {
+			path = "/opt/toolchain/bin:" + path
+		}
 	}
 	if err := EnsureImage(ctx, spec.Suite, spec.Arch); err != nil {
 		return nil, fmt.Errorf("imagen de construcción: %v", err)
@@ -241,6 +250,7 @@ apt-get build-dep -y --no-install-recommends "/build/in/$1"
 	// La guía de recompilación fija lo mismo (FR-013).
 	env := []string{"SOURCE_DATE_EPOCH=" + strconv.FormatInt(spec.Epoch, 10), "TZ=" + v.tz, "LANG=" + v.lang,
 		"HOME=/home/" + builder, "DPKG_DEB_COMPRESSOR_TYPE=" + Compressor, "PATH=" + path}
+	env = append(env, spec.Env...)
 	res, err = container.ExecAs(ctx, id, builder, env, []string{"sh", "-c", buildScript, "sh", spec.Source.DSC, spec.Tree, v.umask})
 	if err := failure("dpkg-buildpackage", res, err); err != nil {
 		return nil, err
@@ -270,7 +280,7 @@ apt-get build-dep -y --no-install-recommends "/build/in/$1"
 // failure resume una orden fallida con el final de su salida.
 func failure(what string, res container.Result, err error) error {
 	if err != nil {
-		return fmt.Errorf("%s: %v", what, err)
+		return fmt.Errorf("%s: %w", what, err)
 	}
 	if res.ExitCode != 0 {
 		out := append(append([]byte{}, res.Stdout...), res.Stderr...)

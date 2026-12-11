@@ -143,3 +143,28 @@ func TestPrepareComponents(t *testing.T) {
 		t.Errorf("toolchain = %q", b)
 	}
 }
+
+// TestPrepareToolchainKey (specs/013): la llave GPG del toolchain va a
+// debian/upstream/toolchain-key.asc; sin llave no se escribe.
+func TestPrepareToolchainKey(t *testing.T) {
+	in := input(t)
+	in.Toolchain = "name: go\n"
+	key := filepath.Join(t.TempDir(), "k.asc")
+	os.WriteFile(key, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"), 0o644)
+	in.ToolchainKey = key
+	dir := t.TempDir()
+	if err := Prepare(in, dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, ToolchainKeyPath)); err != nil || !strings.HasPrefix(string(b), "-----BEGIN PGP") {
+		t.Errorf("llave: %v %q", err, b)
+	}
+	in.ToolchainKey = ""
+	dir = t.TempDir()
+	if err := Prepare(in, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ToolchainKeyPath)); err == nil {
+		t.Error("llave escrita sin ToolchainKey")
+	}
+}
