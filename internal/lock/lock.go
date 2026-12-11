@@ -40,6 +40,9 @@ type Entry struct {
 	Toolchain        map[string]string `yaml:"toolchain,omitempty"`          // arch -> sha256
 	Deps             []Dep             `yaml:"deps,omitempty"`               // ordenadas por hash
 	ZigdepsSHA256    string            `yaml:"zigdeps_sha256,omitempty"`     // componente .orig-zigdeps
+	// VendorSHA256 es el componente .orig-vendor de un paquete con
+	// deps.manager: go (specs/013, research D5); excluyente con zigdeps.
+	VendorSHA256 string `yaml:"vendor_sha256,omitempty"`
 	// Provenance: URL -> "verified" para los archivos con procedencia de
 	// upstream verificada, SLSA o release de GitHub (specs/009, FR-016); un
 	// build no la puede perder.
@@ -48,12 +51,34 @@ type Entry struct {
 }
 
 // Dep es una dependencia del gestor de paquetes del lenguaje: su URL, el hash
-// que declara upstream y el sha256 del árbol extraído (tar determinista).
+// que declara upstream y un sha256 propio. En Zig, el sha256 es el del árbol
+// extraído (tar determinista); en Go, el del .zip del módulo (specs/013). Un
+// módulo de Go reemplazado por un directorio del fuente no tiene url, hash ni
+// sha256: viene del fuente ya comparado contra el tag.
 type Dep struct {
-	Name   string `yaml:"name"` // nombre en build.zig.zon (el primero visto)
-	URL    string `yaml:"url"`
-	Hash   string `yaml:"hash"`
-	SHA256 string `yaml:"sha256"`
+	// Name es el nombre en build.zig.zon (el primero visto) o la ruta del
+	// módulo de Go.
+	Name    string `yaml:"name"`
+	Version string `yaml:"version,omitempty"` // versión del módulo de Go
+	URL     string `yaml:"url,omitempty"`
+	Hash    string `yaml:"hash,omitempty"`
+	SHA256  string `yaml:"sha256,omitempty"`
+}
+
+// Local indica una dependencia sin descarga (reemplazo local de Go).
+func (d Dep) Local() bool { return d.URL == "" && d.Hash == "" && d.SHA256 == "" }
+
+// Components devuelve los componentes del paquete fuente con su sha256:
+// zigdeps (Zig) o vendor (Go), o ninguno.
+func (e *Entry) Components() map[string]string {
+	out := map[string]string{}
+	if e.ZigdepsSHA256 != "" {
+		out["zigdeps"] = e.ZigdepsSHA256
+	}
+	if e.VendorSHA256 != "" {
+		out["vendor"] = e.VendorSHA256
+	}
+	return out
 }
 
 // Path devuelve la ruta relativa del lockfile de un paquete.
@@ -149,6 +174,10 @@ func (f *File) Write(root, name string) error {
 
 var hex64 = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
+// Validate comprueba que la entrada está bien formada (la misma regla que
+// Read aplica a cada versión).
+func (e *Entry) Validate() error { return e.wellFormed() }
+
 func (e *Entry) wellFormed() error {
 	if e.SourceDateEpoch <= 0 {
 		return errors.New("source_date_epoch: debe ser positivo")
@@ -162,10 +191,13 @@ func (e *Entry) wellFormed() error {
 	if e.SourceSHA256 != "" && !hex64.MatchString(e.SourceSHA256) {
 		return errors.New("source_sha256: no es un sha256")
 	}
-	for _, f := range []struct{ name, v string }{{"tag_archive_sha256", e.TagArchiveSHA256}, {"zigdeps_sha256", e.ZigdepsSHA256}} {
+	for _, f := range []struct{ name, v string }{{"tag_archive_sha256", e.TagArchiveSHA256}, {"zigdeps_sha256", e.ZigdepsSHA256}, {"vendor_sha256", e.VendorSHA256}} {
 		if f.v != "" && !hex64.MatchString(f.v) {
 			return fmt.Errorf("%s: no es un sha256", f.name)
 		}
+	}
+	if e.ZigdepsSHA256 != "" && e.VendorSHA256 != "" {
+		return errors.New("vendor_sha256: excluyente con zigdeps_sha256")
 	}
 	for k, v := range e.ExtraFiles {
 		if !hex64.MatchString(v) {
@@ -187,9 +219,19 @@ func (e *Entry) wellFormed() error {
 			return fmt.Errorf("toolchain.%s: no es un sha256", k)
 		}
 	}
-	prev := ""
+	prev, prevLocal, local := "", "", false
 	for i, d := range e.Deps {
+		if d.Local() {
+			// Reemplazos locales de Go: al final, por nombre.
+			if d.Name == "" || (local && d.Name <= prevLocal) {
+				return fmt.Errorf("deps[%d]: los reemplazos locales van al final, ordenados por nombre y sin repetir", i)
+			}
+			local, prevLocal = true, d.Name
+			continue
+		}
 		switch {
+		case local:
+			return fmt.Errorf("deps[%d]: los reemplazos locales van al final", i)
 		case d.URL == "" || d.Hash == "":
 			return fmt.Errorf("deps[%d]: url y hash son obligatorios", i)
 		case !hex64.MatchString(d.SHA256):
@@ -234,7 +276,7 @@ func (e *Entry) CompleteSource() error {
 func (e *Entry) Equal(o *Entry) bool {
 	if e.SourceDateEpoch != o.SourceDateEpoch || e.LicenseSHA256 != o.LicenseSHA256 ||
 		e.ChecksumsSHA256 != o.ChecksumsSHA256 || e.SourceSHA256 != o.SourceSHA256 ||
-		e.TagArchiveSHA256 != o.TagArchiveSHA256 || e.ZigdepsSHA256 != o.ZigdepsSHA256 ||
+		e.TagArchiveSHA256 != o.TagArchiveSHA256 || e.ZigdepsSHA256 != o.ZigdepsSHA256 || e.VendorSHA256 != o.VendorSHA256 ||
 		!maps.Equal(e.ExtraFiles, o.ExtraFiles) || !maps.Equal(e.Toolchain, o.Toolchain) ||
 		!maps.Equal(e.Signatures, o.Signatures) ||
 		!maps.Equal(e.Provenance, o.Provenance) ||

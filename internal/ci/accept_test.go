@@ -22,6 +22,7 @@ import (
 	"debfactory/internal/manifest"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
+	"debfactory/internal/srcpkg"
 	"debfactory/internal/supply"
 	"debfactory/internal/testutil"
 )
@@ -298,6 +299,14 @@ func TestAcceptLevel2(t *testing.T) {
 			b, _ = json.Marshal(hb)
 			f.write(filepath.Join(art, "build.json"), b)
 		}, "lintian"},
+		// specs/013: el componente .orig-vendor debe ser el del lockfile
+		// (último caso: cambia el lockfile).
+		{"componente vendor ajeno", func() {
+			setVendor(t, f.root, fetch.SHA256([]byte("vendor del lockfile")))
+			for _, s := range build.Level2Suites(f.cfg, m) {
+				f.write(filepath.Join(sourceArtifact(m.Name), s.Name, srcpkg.ComponentName(m.Name, m.Version, "vendor")), []byte("otro vendor"))
+			}
+		}, "verify"},
 	}
 	good := map[string][]byte{}
 	filepath.WalkDir(f.art, func(p string, d os.DirEntry, err error) error {
@@ -319,4 +328,42 @@ func TestAcceptLevel2(t *testing.T) {
 		}
 	}
 	_ = v0
+
+	// Con el componente vendor correcto en cada suite, se acepta y queda
+	// listo para publicar (specs/013).
+	os.RemoveAll(filepath.Join(f.root, "dist"))
+	for p, b := range good {
+		os.WriteFile(p, b, 0o644)
+	}
+	f.lintErr = map[string]error{}
+	vendor := []byte("vendor del lockfile")
+	setVendor(t, f.root, fetch.SHA256(vendor))
+	for _, s := range build.Level2Suites(f.cfg, m) {
+		f.write(filepath.Join(sourceArtifact(m.Name), s.Name, srcpkg.ComponentName(m.Name, m.Version, "vendor")), vendor)
+	}
+	if _, err := f.r.AcceptPackage(ctx, f.root, m.Name, f.accept(), nil); err != nil {
+		t.Fatalf("con vendor: %v", err)
+	}
+	in, err := repo.Inputs(f.root, f.cfg, m.Name, m.DebVersion())
+	if err != nil {
+		t.Fatalf("inputs con vendor: %v", err)
+	}
+	if c := in.Published.Orig.Components["vendor"]; c.SHA256 != fetch.SHA256(vendor) {
+		t.Errorf("componente vendor en los inputs: %+v", in.Published.Orig)
+	}
+}
+
+// setVendor deja en el lockfile de tepache-hello un vendor_sha256 (una sola
+// vez).
+func setVendor(t *testing.T, root, sha string) {
+	t.Helper()
+	p := filepath.Join(root, "packages", "tepache-hello.lock.yaml")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "vendor_sha256") {
+		b = append(b, []byte("    vendor_sha256: "+sha+"\n")...)
+		os.WriteFile(p, b, 0o644)
+	}
 }

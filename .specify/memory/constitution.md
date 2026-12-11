@@ -26,13 +26,18 @@ IV (licencias) y X (límites de la IA), que nunca se relajan.
 ### II. Dos niveles de construcción
 
 - **Nivel 1 — Reempaquetado** (por defecto): se usa el binario oficial publicado por upstream.
-- **Nivel 2 — Compilación desde fuente** en un entorno limpio: solo se permite cuando no existe
-  un binario upstream utilizable o el software depende de librerías del sistema. El manifiesto
-  MUST declarar el nivel y, para Nivel 2, justificarlo.
+- **Nivel 2 — Compilación desde fuente** en un entorno limpio: el mantenedor MAY elegirlo para
+  cualquier paquete, por el motivo que juzgue suficiente. Ejemplos: no existe un binario upstream
+  utilizable, el software depende de librerías del sistema, o el binario oficial incluye algo que
+  el usuario no eligió (p. ej. telemetría activada por defecto) y la compilación desde el fuente
+  lo evita. El manifiesto MUST declarar el nivel y, para Nivel 2, justificarlo; la justificación
+  se revisa en el PR como cualquier cambio de manifiesto.
 - MUST NOT publicarse un paquete fuente que no corresponda exactamente al binario publicado.
 
-*Rationale*: reempaquetar es barato y fiel a upstream; compilar es caro y solo se paga cuando
-aporta algo que el binario upstream no puede dar.
+*Rationale*: reempaquetar es barato y fiel a upstream, por eso es el nivel por defecto; compilar
+es caro y solo se paga cuando aporta algo que el binario upstream no da. Quién decide si ese costo
+vale la pena es el mantenedor, que es quien lo paga (1.17.0): una lista cerrada de motivos dejaba
+fuera casos legítimos, como un binario oficial con telemetría que el código fuente no incluye.
 
 ### III. Seguridad de la cadena de suministro
 
@@ -333,4 +338,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.16.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-04
+**Version**: 1.17.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-10

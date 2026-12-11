@@ -138,3 +138,84 @@ func TestPhase009Fields(t *testing.T) {
 		t.Error("Equal ignora deps")
 	}
 }
+
+// TestPhase013Fields (specs/013, data-model §Lockfile): vendor_sha256,
+// versión de módulo, reemplazos locales y la vista de componentes.
+func TestPhase013Fields(t *testing.T) {
+	e := &Entry{SourceDateEpoch: 1, LicenseSHA256: h("a"), SourceSHA256: h("b"),
+		Toolchain: map[string]string{"amd64": h("e")},
+		Deps: []Dep{
+			{Name: "example.com/b", Version: "v1.2.0", URL: "https://proxy.golang.org/example.com/b/@v/v1.2.0.zip", Hash: "h1:AAA=", SHA256: h("1")},
+			{Name: "example.com/a", Version: "v1.0.0", URL: "https://proxy.golang.org/example.com/a/@v/v1.0.0.zip", Hash: "h1:BBB=", SHA256: h("2")},
+			{Name: "example.com/local", Version: "v0.0.0"},
+			{Name: "example.com/zlocal", Version: "v0.0.0"},
+		},
+		VendorSHA256: h("3")}
+	if err := e.wellFormed(); err != nil {
+		t.Fatal(err)
+	}
+	if c := e.Components(); len(c) != 1 || c["vendor"] != h("3") {
+		t.Errorf("Components = %v", c)
+	}
+	if c := (&Entry{ZigdepsSHA256: h("4")}).Components(); len(c) != 1 || c["zigdeps"] != h("4") {
+		t.Errorf("Components zig = %v", c)
+	}
+	if c := (&Entry{}).Components(); len(c) != 0 {
+		t.Errorf("Components vacío = %v", c)
+	}
+	root := t.TempDir()
+	os.Mkdir(filepath.Join(root, "packages"), 0o755)
+	f := &File{Schema: 1, Versions: map[string]*Entry{"0.7.0": e}}
+	if err := f.Write(root, "x"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(root, Path("x")))
+	if !strings.Contains(string(raw), "      - name: example.com/local\n        version: v0.0.0\n") ||
+		strings.Contains(string(raw), `url: ""`) {
+		t.Errorf("reemplazo local mal escrito:\n%s", raw)
+	}
+	back, err := Read(root, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !back.Versions["0.7.0"].Equal(e) {
+		t.Fatalf("ida y vuelta: %+v", back.Versions["0.7.0"])
+	}
+	other := *e
+	other.VendorSHA256 = h("5")
+	if e.Equal(&other) {
+		t.Error("Equal ignora vendor_sha256")
+	}
+	for name, mut := range map[string]func(*Entry){
+		"excluyente":       func(x *Entry) { x.ZigdepsSHA256 = h("6") },
+		"vendor no sha256": func(x *Entry) { x.VendorSHA256 = "xyz" },
+		"local en medio":   func(x *Entry) { x.Deps = []Dep{e.Deps[2], e.Deps[0]} },
+		"locales desordenados": func(x *Entry) {
+			x.Deps = []Dep{e.Deps[0], e.Deps[3], e.Deps[2]}
+		},
+	} {
+		bad := *e
+		mut(&bad)
+		if err := bad.wellFormed(); err == nil {
+			t.Errorf("%s: se esperaba error", name)
+		}
+	}
+}
+
+// TestZigLockUnchanged: un lockfile con zigdeps_sha256 se escribe igual que
+// antes de la fase 013 (sin version ni campos vacíos).
+func TestZigLockUnchanged(t *testing.T) {
+	e := &Entry{SourceDateEpoch: 1, LicenseSHA256: h("a"),
+		Deps:          []Dep{{Name: "a", URL: "https://x/a.tar.gz", Hash: "a-0.1.0-AAA", SHA256: h("c")}},
+		ZigdepsSHA256: h("d")}
+	root := t.TempDir()
+	os.Mkdir(filepath.Join(root, "packages"), 0o755)
+	if err := (&File{Schema: 1, Versions: map[string]*Entry{"1.0.0": e}}).Write(root, "g"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(root, Path("g")))
+	want := "    deps:\n      - name: a\n        url: https://x/a.tar.gz\n        hash: a-0.1.0-AAA\n        sha256: " + h("c") + "\n    zigdeps_sha256: " + h("d") + "\n"
+	if !strings.Contains(string(raw), want) {
+		t.Errorf("formato de Zig cambió:\n%s", raw)
+	}
+}

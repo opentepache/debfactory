@@ -22,7 +22,10 @@ var licensePrefixes = []string{"license", "licence", "copying", "copyright", "un
 // en la excepción del manifiesto para esa dependencia. Con excepción, un texto
 // que la detección no reconoce se acepta: la excepción lo declara y se revisa
 // en la PR (y el contenido de la dependencia está fijado por su hash).
-func (e *Env) depsLicenses(m *manifest.Manifest, dir string, deps []lock.Dep) error {
+//
+// Devuelve, por licencia SPDX, las dependencias que la tienen (para el
+// informe de lock y el debian/copyright del mantenedor; specs/013 FR-008).
+func (e *Env) depsLicenses(m *manifest.Manifest, mgr depsManager, dir string, deps []lock.Dep) (map[string][]string, error) {
 	exc := map[string]manifest.LicenseException{}
 	for _, x := range m.LicenseExceptions {
 		if x.Dependency != "" {
@@ -30,6 +33,7 @@ func (e *Env) depsLicenses(m *manifest.Manifest, dir string, deps []lock.Dep) er
 		}
 	}
 	used := map[string]bool{}
+	byLicense := map[string][]string{}
 	var bad []string
 	for _, d := range deps {
 		name := d.Name
@@ -38,7 +42,7 @@ func (e *Env) depsLicenses(m *manifest.Manifest, dir string, deps []lock.Dep) er
 		}
 		x, hasExc := exc[d.Name]
 		used[d.Name] = hasExc
-		texts, err := e.depLicenseTexts(m, filepath.Join(dir, d.Hash), x)
+		texts, err := e.depLicenseTexts(m, mgr.DepDir(dir, d), x)
 		if err != nil {
 			bad = append(bad, fmt.Sprintf("%s: %v", name, err))
 			continue
@@ -55,6 +59,12 @@ func (e *Env) depsLicenses(m *manifest.Manifest, dir string, deps []lock.Dep) er
 			bad = append(bad, name+": licencia no reconocida (declárala en license_exceptions)")
 			continue
 		}
+		if len(ids) == 0 {
+			ids = x.Licenses
+		}
+		for _, id := range compactStrings(sortedCopy(ids)) {
+			byLicense[id] = append(byLicense[id], name)
+		}
 		for _, id := range ids {
 			if e.Cfg.LicenseAllowed(id) || license.Matches(id, e.Cfg.Licenses) || license.Matches(id, x.Licenses) {
 				continue
@@ -70,9 +80,15 @@ func (e *Env) depsLicenses(m *manifest.Manifest, dir string, deps []lock.Dep) er
 	if len(bad) > 0 {
 		sort.Strings(bad)
 		bad = compactStrings(bad)
-		return fmt.Errorf("licencias de las dependencias: %s", strings.Join(bad, "; "))
+		return nil, fmt.Errorf("licencias de las dependencias: %s", strings.Join(bad, "; "))
 	}
-	return nil
+	return byLicense, nil
+}
+
+func sortedCopy(s []string) []string {
+	c := append([]string(nil), s...)
+	sort.Strings(c)
+	return c
 }
 
 // depLicenseTexts devuelve los textos de licencia de una dependencia: el que

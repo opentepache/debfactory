@@ -41,6 +41,7 @@ type ToolchainReport struct {
 
 // DepsReport: dependencias del lenguaje verificadas y las omitidas.
 type DepsReport struct {
+	Manager string   `json:"manager,omitempty"` // zig | go (specs/013)
 	Count   int      `json:"count"`
 	Skipped []string `json:"skipped,omitempty"`
 	OK      bool     `json:"ok"`

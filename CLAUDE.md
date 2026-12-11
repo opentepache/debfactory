@@ -35,8 +35,9 @@ reciente (ver `README.md`). Los paquetes y el estado publicado viven en otro rep
     versiones upstream.
   - `site`, `verify`: modelo y exportación del sitio web (`site.json`; las páginas las genera
     [opentepache/site](https://github.com/opentepache/site)) y verificación pública de un `.deb`.
-  - `report`, `redact`, `version`, `zon`, `testutil`, `repotest`: errores tipados, filtrado de
-    secretos, commit compilado, parser de `build.zig.zon` y apoyo de pruebas.
+  - `report`, `redact`, `version`, `zon`, `gomod`, `testutil`, `repotest`: errores tipados,
+    filtrado de secretos, commit compilado, parsers de `build.zig.zon` y de `go.mod`/`go.sum`/
+    `vendor/modules.txt` y apoyo de pruebas.
 - `ci/workflows/`: los workflows de `packages` (se copian allí; no corren en este repo).
   `ci/runner/`: imagen y scripts del runner propio. `ci/host/`: servicios systemd, nftables y
   `setup.sh` de la PC de publicación.

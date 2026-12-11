@@ -394,8 +394,8 @@ func (x *accepter) level2(ctx context.Context) {
 		x.toDist(p, m.Name+"_"+m.Version+".supply.json")
 	}
 	want := map[string]string{m.OrigName(): entry.SourceSHA256}
-	if entry.ZigdepsSHA256 != "" {
-		want[srcpkg.ComponentName(m.Name, m.Version, "zigdeps")] = entry.ZigdepsSHA256
+	for comp, sha := range entry.Components() {
+		want[srcpkg.ComponentName(m.Name, m.Version, comp)] = sha
 	}
 	published := map[string]string{} // .orig y componentes del estado
 	if x.ext != nil {

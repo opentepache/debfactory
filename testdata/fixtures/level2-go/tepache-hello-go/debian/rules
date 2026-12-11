@@ -1,0 +1,26 @@
+#!/usr/bin/make -f
+# Compila con el toolchain oficial de Go que debfactory monta en el PATH
+# (debian/upstream/toolchain) y los módulos del componente vendor/, sin red
+# (specs/013, contracts/level2-go.md §2).
+export GOTOOLCHAIN := local
+export GOFLAGS := -mod=vendor -trimpath -buildvcs=false
+export GOPROXY := off
+export CGO_ENABLED := 0
+export GOCACHE := $(CURDIR)/debian/.gocache
+export GOPATH := $(CURDIR)/debian/.gopath
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	go build -ldflags '-s -w' -o _build/tepache-hello-go .
+
+override_dh_auto_install:
+	install -D -m 0755 _build/tepache-hello-go debian/tepache-hello-go/usr/bin/tepache-hello-go
+
+override_dh_auto_test:
+
+override_dh_dwz:
+
+override_dh_auto_clean:
+	rm -rf debian/.gocache debian/.gopath _build

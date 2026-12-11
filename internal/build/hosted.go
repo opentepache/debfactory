@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,7 +147,8 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 	for _, s := range targets {
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
-			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile}
+			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile,
+			ToolchainKey: extra.toolchainKey}
 		src, err := e.SourceGen(ctx, s, in, filepath.Join(work, "gen-"+s.Name))
 		if err != nil {
 			return report.Wrap(err, report.Source, m.Name, m.Version, s.Name)
@@ -209,10 +211,13 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 	src := &srcbuild.Source{Dir: sourceDir, DSC: m.Name + "_" + version + ".dsc",
 		DebianTar: m.Name + "_" + version + ".debian.tar.xz", Orig: m.OrigName()}
 	want := map[string]string{src.Orig: entry.SourceSHA256}
-	if entry.ZigdepsSHA256 != "" {
-		c := srcpkg.ComponentName(m.Name, m.Version, "zigdeps")
+	if err := checkComponents(m, entry); err != nil {
+		return fail(report.Lock, err)
+	}
+	for _, comp := range slices.Sorted(maps.Keys(entry.Components())) {
+		c := srcpkg.ComponentName(m.Name, m.Version, comp)
 		src.Components = append(src.Components, c)
-		want[c] = entry.ZigdepsSHA256
+		want[c] = entry.Components()[comp]
 	}
 	for f, sha := range want {
 		got, err := fetch.SHA256File(filepath.Join(sourceDir, f))
@@ -242,6 +247,9 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 			return err
 		}
 		spec.Toolchain = dir
+	}
+	if mgr := managerFor(m); mgr != nil {
+		spec.Env = mgr.BuildEnv()
 	}
 	bin, err := e.BinaryBuild(ctx, spec, filepath.Join(work, "out"))
 	if err != nil {

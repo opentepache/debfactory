@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 
 	"debfactory/internal/fetch"
 	"debfactory/internal/manifest"
@@ -69,7 +68,7 @@ func FetchToolchain(ctx context.Context, f *fetch.Fetcher, v *Verifier, t *manif
 }
 
 // ExtractToolchain extrae el tarball del toolchain en dst sin su directorio
-// superior (zig queda en dst/zig). Usa el tar de Debian: solo extrae, no
+// superior (zig queda en dst/zig; go, en dst/bin/go). Usa el tar de Debian: solo extrae, no
 // ejecuta nada de upstream.
 func ExtractToolchain(ctx context.Context, tarball, dst string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
@@ -82,6 +81,3 @@ func ExtractToolchain(ctx context.Context, tarball, dst string) error {
 	}
 	return nil
 }
-
-// ToolchainBinary es la ruta del binario principal del toolchain extraído.
-func ToolchainBinary(dir string, t *manifest.Toolchain) string { return filepath.Join(dir, t.Name) }

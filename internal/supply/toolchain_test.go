@@ -64,7 +64,7 @@ func TestFetchToolchain(t *testing.T) {
 	if err := ExtractToolchain(ctx, r.Tarball, dst); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(ToolchainBinary(dst, tc)); err != nil || st.Mode().Perm()&0o100 == 0 {
+	if st, err := os.Stat(filepath.Join(dst, tc.Name)); err != nil || st.Mode().Perm()&0o100 == 0 {
 		t.Errorf("binario: %v", err)
 	}
 	// Otra llave fijada.

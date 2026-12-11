@@ -114,7 +114,8 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 	for i, s := range suites {
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
-			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile}
+			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile,
+			ToolchainKey: extra.toolchainKey}
 		src, err := e.SourceGen(ctx, s, in, filepath.Join(work, s.Name))
 		if err != nil {
 			return report.Wrap(err, report.Source, m.Name, m.Version, s.Name)
@@ -166,7 +167,7 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 			}
 			spec := srcbuild.Spec{Suite: j.suite, Arch: j.arch, Source: j.src, Tree: m.Name + "-" + m.Version,
 				Package: m.Name, Version: m.SuiteVersion(j.suite.Level2Suffix), Epoch: entry.SourceDateEpoch, Tmpfs: tmpfs,
-				Toolchain: extra.toolchains[j.arch], Timeout: e.Cfg.Level2.TimeoutOrDefault()}
+				Toolchain: extra.toolchains[j.arch], Env: extra.buildEnv, Timeout: e.Cfg.Level2.TimeoutOrDefault()}
 			j.res, j.err = e.compileTwice(bctx, m, spec, filepath.Join(work, j.suite.Name+"-"+j.arch),
 				o.Parallel || e.Cfg.Level2.ParallelVariants)
 		}()
@@ -199,10 +200,15 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 		return err
 	}
 
-	// Todo pasó: a dist/ (el .orig una vez, el fuente por suite, el binario
-	// por suite y arquitectura).
+	// Todo pasó: a dist/ (el .orig y sus componentes una vez, el fuente por
+	// suite, el binario por suite y arquitectura).
 	if err := e.copyDist(tarball, m.OrigName()); err != nil {
 		return fail(report.Package, "", err)
+	}
+	for comp, p := range extra.components {
+		if err := e.copyDist(p, srcpkg.ComponentName(m.Name, m.Version, comp)); err != nil {
+			return fail(report.Package, "", err)
+		}
 	}
 	if err := e.writeSupply(supplyRep, m.Name+"_"+m.Version+".supply.json", work); err != nil {
 		return fail(report.Package, "", err)
@@ -382,8 +388,10 @@ func (e *Env) copyDist(src, name string) error {
 
 // level2Extra es lo que la fase 009 añade a la compilación de un paquete.
 type level2Extra struct {
-	components    map[string]string // componente -> tarball (zigdeps)
+	components    map[string]string // componente -> tarball (zigdeps o vendor)
+	buildEnv      []string          // variables del gestor para la compilación (specs/013)
 	toolchainFile string            // debian/upstream/toolchain
+	toolchainKey  string            // llave GPG del toolchain (host), si upstream firma con GPG
 	toolchains    map[string]string // arch -> directorio extraído
 	// Para supply.json.
 	tag       *supply.TagReport
@@ -425,9 +433,12 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 		return x, nil
 	}
 	v := &supply.Verifier{Root: e.Root, Pkg: m.Name, Sigstore: e.Sigstore}
+	if err := checkComponents(m, entry); err != nil {
+		return nil, fail(report.Lock, err)
+	}
 	need := slices.Clone(arches)
 	if !slices.Contains(need, srcbuild.HostArch()) && m.Deps != nil {
-		need = append(need, srcbuild.HostArch()) // zig fetch corre en el host
+		need = append(need, srcbuild.HostArch()) // zig fetch y go mod vendor corren en el host
 	}
 	hostTarball := ""
 	for _, arch := range need {
@@ -454,6 +465,9 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 		}
 	}
 	x.toolchainFile = toolchainFile(m, entry, m.Arches(e.Cfg.Arches))
+	if s := m.Toolchain.Signing; s != nil && s.GPG != nil {
+		x.toolchainKey = filepath.Join(e.Root, "packages", m.Name, filepath.FromSlash(s.GPG.KeyFile))
+	}
 	x.toolchain = &supply.ToolchainReport{Name: m.Toolchain.Name, Version: m.Toolchain.Version, OK: true}
 	if m.Deps == nil {
 		return x, nil
@@ -462,7 +476,8 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 	if err := os.MkdirAll(depsWork, 0o755); err != nil {
 		return nil, fail(report.Source, err)
 	}
-	list, sha, err := e.resolveDeps(ctx, m, tarball, hostTarball, depsWork, time.Unix(entry.SourceDateEpoch, 0).UTC(), entry.Deps)
+	mgr := managerFor(m)
+	list, sha, comp, _, err := e.resolveDeps(ctx, m, tarball, hostTarball, depsWork, time.Unix(entry.SourceDateEpoch, 0).UTC(), entry.Deps)
 	if err != nil {
 		return nil, err
 	}
@@ -470,11 +485,12 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 		return nil, fail(report.Deps, fmt.Errorf("las dependencias resueltas no son las del lockfile (%d frente a %d o hashes distintos); ejecuta `debfactory lock %s`",
 			len(list), len(entry.Deps), m.Name))
 	}
-	if sha != entry.ZigdepsSHA256 {
-		return nil, fail(report.Deps, fmt.Errorf("el componente zigdeps da %s y el lockfile dice %s", sha, entry.ZigdepsSHA256))
+	if want := componentSHA(entry, mgr.Component()); sha != want {
+		return nil, fail(report.Deps, fmt.Errorf("el componente %s da %s y el lockfile dice %s", mgr.Component(), sha, want))
 	}
-	x.components = map[string]string{"zigdeps": filepath.Join(depsWork, "zigdeps.tar.xz")}
-	x.deps = &supply.DepsReport{Count: len(list), Skipped: slices.Sorted(maps.Keys(m.Deps.Skip)), OK: true}
+	x.components = map[string]string{mgr.Component(): comp}
+	x.buildEnv = mgr.BuildEnv()
+	x.deps = &supply.DepsReport{Manager: m.Deps.Manager, Count: len(list), Skipped: slices.Sorted(maps.Keys(m.Deps.Skip)), OK: true}
 	return x, nil
 }
 

@@ -1,0 +1,15 @@
+# example.com/Upper v0.1.0
+## explicit; go 1.22
+example.com/Upper
+# example.com/a v1.0.0
+## explicit; go 1.22
+example.com/a
+# example.com/local v0.0.0-00010101000000-000000000000 => ./local
+## explicit; go 1.22
+example.com/local
+# example.com/old v1.0.0 => example.com/new v1.1.0
+## explicit; go 1.22
+example.com/old
+# example.com/unused v1.0.0
+## explicit
+# example.com/local => ./local

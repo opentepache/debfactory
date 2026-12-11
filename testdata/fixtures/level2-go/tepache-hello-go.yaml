@@ -1,0 +1,44 @@
+schema: 1
+name: tepache-hello-go
+version: 1.0.0
+revision: 1
+level: 2
+justification: |
+  Test fixture for level-2 Go builds (specs/013): built from source with the
+  official Go toolchain and its modules vendored and verified against go.sum.
+summary: prints a greeting split with a Go module
+description: |
+  Test package for level-2 Go source builds; never published in production.
+homepage: https://github.com/opentepache/tepache-hello-go
+upstream: opentepache/tepache-hello-go
+license:
+  spdx: MIT
+  file: {archive: "tepache-hello-go-{{version}}/LICENSE"}
+value: Test fixture for level-2 Go builds; it never reaches production.
+source:
+  url: https://github.com/opentepache/tepache-hello-go/archive/refs/tags/{{tag}}.tar.gz
+  format: tar.gz
+test:
+  command: tepache-hello-go
+  expect: hello
+exclude:
+  suites:
+    bookworm: acotar la prueba de Go a trixie (specs/013 T030)
+    forky: acotar la prueba de Go a trixie (specs/013 T030)
+    sid: acotar la prueba de Go a trixie (specs/013 T030)
+    noble: acotar la prueba de Go a trixie (specs/013 T030)
+    resolute: acotar la prueba de Go a trixie (specs/013 T030)
+  arches:
+    arm64: acotar la prueba de Go a amd64 (specs/013 T030)
+toolchain:
+  name: go
+  version: 1.27.5
+  url: https://dl.google.com/go/go{{version}}.linux-{{arch}}.tar.gz
+  arch_map: {amd64: amd64, arm64: arm64}
+  signing:
+    gpg:
+      fingerprint: EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796
+      key_file: google-linux-signing-key.asc
+      file: https://dl.google.com/go/go{{version}}.linux-{{arch}}.tar.gz.asc
+deps:
+  manager: go

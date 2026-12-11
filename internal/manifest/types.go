@@ -179,10 +179,11 @@ func (t *Toolchain) RenderURL(tmpl, arch string) (string, error) {
 
 // Deps describe las dependencias del gestor de paquetes del lenguaje (FR-002).
 type Deps struct {
-	Manager      string   `yaml:"manager"` // zig
-	ExcludePaths []string `yaml:"exclude_paths"`
+	Manager      string   `yaml:"manager"`       // zig | go (specs/013)
+	ExcludePaths []string `yaml:"exclude_paths"` // solo zig
 	// Skip son dependencias (nombre en build.zig.zon) que el build del
-	// paquete no usa, con su motivo: no se bajan ni van al fuente.
+	// paquete no usa, con su motivo: no se bajan ni van al fuente. Solo zig:
+	// en Go, el conjunto vendorizado ya es el mínimo.
 	Skip map[string]string `yaml:"skip"`
 }
 
@@ -201,7 +202,7 @@ func (m *Manifest) PackageExceptionLicenses() []string {
 // paquete (constitución IV, 1.12.0): para el propio paquete (Dependency
 // vacío) o para una dependencia del lenguaje de su fuente.
 type LicenseException struct {
-	Dependency string   `yaml:"dependency"` // nombre en build.zig.zon; vacío = el paquete
+	Dependency string   `yaml:"dependency"` // nombre en build.zig.zon o ruta del módulo de Go; vacío = el paquete
 	Licenses   []string `yaml:"licenses"`   // SPDX permitidas por la excepción
 	File       string   `yaml:"file"`       // texto de licencia dentro de la dependencia
 	RepoFile   string   `yaml:"repo_file"`  // texto guardado en packages/<p>/ si upstream no lo incluye
