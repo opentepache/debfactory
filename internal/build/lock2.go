@@ -73,6 +73,22 @@ func (e *Env) lockLevel2(ctx context.Context, m *manifest.Manifest, entry *lock.
 	}
 	v := &supply.Verifier{Root: e.Root, Pkg: m.Name, Sigstore: e.Sigstore}
 	entry.Toolchain = map[string]string{}
+	comps, err := e.toolchainComponents(ctx, m, nil)
+	if err != nil {
+		return fail(report.Toolchain, err)
+	}
+	for _, c := range comps.results {
+		if entry.ToolchainComponents == nil {
+			entry.ToolchainComponents = map[string]string{}
+		}
+		entry.ToolchainComponents[c.URL] = c.SHA256
+		if c.SigURL != "" {
+			if entry.Signatures == nil {
+				entry.Signatures = map[string]string{}
+			}
+			entry.Signatures[c.SigURL] = c.SigSHA
+		}
+	}
 	var hostTarball string
 	for _, arch := range m.Arches(e.Cfg.Arches) {
 		r, err := supply.FetchToolchain(ctx, e.Fetcher, v, m.Toolchain, arch, "", "")
@@ -100,15 +116,20 @@ func (e *Env) lockLevel2(ctx context.Context, m *manifest.Manifest, entry *lock.
 	defer os.RemoveAll(work)
 	// lock siempre baja todo (no hay lockfile contra el que comparar una
 	// copia guardada), pero guarda lo verificado para los builds.
-	deps, sha, _, licenses, err := e.resolveDeps(ctx, m, source, hostTarball, work, time.Unix(entry.SourceDateEpoch, 0).UTC(), nil)
+	host := hostToolchain{tarball: hostTarball, triple: rustTriple(m, srcbuild.HostArch()), components: comps.paths()}
+	mgr := managerFor(m)
+	deps, sha, _, licenses, err := e.resolveDeps(ctx, m, mgr, source, host, work, time.Unix(entry.SourceDateEpoch, 0).UTC(), nil)
 	if err != nil {
 		return err
 	}
 	entry.Deps = deps
 	entry.ZigdepsSHA256, entry.VendorSHA256 = "", ""
 	setComponentSHA(entry, managerFor(m).Component(), sha)
-	if m.Deps.Manager == "go" {
+	switch m.Deps.Manager {
+	case "go":
 		e.goLockSummary(m, entry, licenses)
+	case "cargo":
+		e.cargoLockSummary(m, entry, mgr.(*cargoManager).res, licenses)
 	}
 	return nil
 }
@@ -154,10 +175,9 @@ func (e *Env) goLockSummary(m *manifest.Manifest, entry *lock.Entry, licenses ma
 //
 // expected (dependencias del lockfile) permite a Zig reutilizar las copias ya
 // verificadas cuyo árbol da exactamente el sha256 registrado.
-func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, source, toolchainTarball, work string, mtime time.Time,
+func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, mgr depsManager, source string, host hostToolchain, work string, mtime time.Time,
 	expected []lock.Dep) ([]lock.Dep, string, string, map[string][]string, error) {
 	fail := func(stage report.Stage, err error) error { return report.Wrap(err, stage, m.Name, m.Version, "") }
-	mgr := managerFor(m)
 	src, tc := filepath.Join(work, "src"), filepath.Join(work, "toolchain")
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		return nil, "", "", nil, fail(report.Lock, err)
@@ -166,7 +186,7 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, source, too
 		"--no-same-owner").CombinedOutput(); err != nil {
 		return nil, "", "", nil, fail(report.Lock, fmt.Errorf("extraer el fuente: %v: %s", err, out))
 	}
-	if err := supply.ExtractToolchain(ctx, toolchainTarball, tc); err != nil {
+	if err := supply.ExtractToolchain(ctx, host.tarball, tc, host.triple, host.components); err != nil {
 		return nil, "", "", nil, fail(report.Toolchain, err)
 	}
 	tree, list, err := mgr.Resolve(ctx, e, m, src, tc, work, expected)
@@ -188,6 +208,64 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, source, too
 	return list, sha, comp, licenses, nil
 }
 
+// hostToolchain es el toolchain del host verificado, para resolver las
+// dependencias: el tarball y, en Rust, el triple y los componentes extra.
+type hostToolchain struct {
+	tarball, triple string
+	components      []string
+}
+
+// rustTriple es el triple del instalador de Rust de una arquitectura
+// (arch_map + -unknown-linux-gnu; specs/014, research D1); vacío en otros
+// toolchains.
+func rustTriple(m *manifest.Manifest, arch string) string {
+	if m.Toolchain == nil || m.Toolchain.Name != "rust" {
+		return ""
+	}
+	return m.Toolchain.ArchMap[arch] + "-unknown-linux-gnu"
+}
+
+// verifiedComponents son los componentes del toolchain ya verificados.
+type verifiedComponents struct{ results []supply.ComponentResult }
+
+func (v verifiedComponents) paths() []string {
+	var out []string
+	for _, r := range v.results {
+		out = append(out, r.Tarball)
+	}
+	return out
+}
+
+// toolchainComponents baja y verifica toolchain.components (specs/014,
+// research D1). Con entry (build), exige que el lockfile tenga exactamente
+// esos componentes y sus sha256; sin entry (lock), los fija.
+func (e *Env) toolchainComponents(ctx context.Context, m *manifest.Manifest, entry *lock.Entry) (verifiedComponents, error) {
+	t := m.Toolchain
+	if t == nil || len(t.Components) == 0 {
+		if entry != nil && len(entry.ToolchainComponents) > 0 {
+			return verifiedComponents{}, fmt.Errorf("el lockfile tiene toolchain_components y el manifiesto no; ejecuta `debfactory lock %s`", m.Name)
+		}
+		return verifiedComponents{}, nil
+	}
+	v := &supply.Verifier{Root: e.Root, Pkg: m.Name, Sigstore: e.Sigstore}
+	var want, wantSig map[string]string
+	if entry != nil {
+		want, wantSig = entry.ToolchainComponents, entry.Signatures
+		if want == nil {
+			want = map[string]string{}
+		}
+		if len(want) != len(t.Components) {
+			return verifiedComponents{}, fmt.Errorf("toolchain_components del lockfile no corresponde a toolchain.components (%d frente a %d); ejecuta `debfactory lock %s`",
+				len(want), len(t.Components), m.Name)
+		}
+	}
+	rs, err := supply.FetchToolchainComponents(ctx, e.Fetcher, v, t, want, wantSig)
+	if err != nil {
+		return verifiedComponents{}, err
+	}
+	return verifiedComponents{results: rs}, nil
+}
+
 // mustRender renderiza una plantilla del manifiesto sin arquitectura.
 func mustRender(m *manifest.Manifest, tmpl string) string {
 	u, _ := m.RenderURL(tmpl, "")
@@ -203,6 +281,10 @@ func mustRender(m *manifest.Manifest, tmpl string) string {
 func toolchainFile(m *manifest.Manifest, entry *lock.Entry, arches []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "name: %s\nversion: %s\n", m.Toolchain.Name, m.Toolchain.Version)
+	rust := m.Toolchain.Name == "rust"
+	if rust {
+		b.WriteString("layout: rust-installer\n")
+	}
 	sig := m.Toolchain.Signing
 	if sig != nil && sig.Minisign != nil {
 		fmt.Fprintf(&b, "minisign_key: %s\n", sig.Minisign.Key)
@@ -221,7 +303,24 @@ func toolchainFile(m *manifest.Manifest, entry *lock.Entry, arches []string) str
 			su, _ := m.Toolchain.RenderURL(sig.GPG.File, a)
 			line += ", asc: " + su
 		}
+		if rust {
+			line += ", triple: " + rustTriple(m, a)
+		}
 		fmt.Fprintf(&b, "%s}\n", line)
+	}
+	// Rust (specs/014, contracts/level2-rust.md §5): componentes y rutas
+	// regeneradas.
+	for _, c := range m.Toolchain.Components {
+		u, _ := m.Toolchain.ComponentURL(c.URL)
+		line := fmt.Sprintf("component: {url: %s, sha256: %s", u, entry.ToolchainComponents[u])
+		if c.Signature != "" {
+			su, _ := m.Toolchain.ComponentURL(c.Signature)
+			line += ", asc: " + su
+		}
+		fmt.Fprintf(&b, "%s}\n", line)
+	}
+	for _, r := range m.Regenerated {
+		fmt.Fprintf(&b, "regenerated: %s\n", r.Path)
 	}
 	return b.String()
 }

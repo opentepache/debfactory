@@ -42,6 +42,9 @@ type Input struct {
 	// va a debian/upstream/toolchain-key.asc para que un tercero verifique
 	// la firma sin bajar la llave de otro sitio (specs/013, research D11).
 	ToolchainKey string
+	// UpstreamFiles son archivos generados para debian/upstream/ (nombre ->
+	// contenido), como cargo.mk y cargo-config.toml de cargo (specs/014).
+	UpstreamFiles map[string][]byte
 }
 
 // ToolchainKeyPath es la ruta de la llave del toolchain en el paquete fuente.
@@ -117,6 +120,19 @@ func Prepare(in Input, dir string) error {
 		}
 		if in.ToolchainKey != "" {
 			if err := copyFile(in.ToolchainKey, filepath.Join(deb, "upstream", filepath.Base(ToolchainKeyPath)), 0o644); err != nil {
+				return err
+			}
+		}
+	}
+	if len(in.UpstreamFiles) > 0 {
+		if err := os.MkdirAll(filepath.Join(deb, "upstream"), 0o755); err != nil {
+			return err
+		}
+		for name, data := range in.UpstreamFiles {
+			if name != filepath.Base(name) {
+				return fmt.Errorf("debian/upstream/%s: nombre inválido", name)
+			}
+			if err := os.WriteFile(filepath.Join(deb, "upstream", name), data, 0o644); err != nil {
 				return err
 			}
 		}

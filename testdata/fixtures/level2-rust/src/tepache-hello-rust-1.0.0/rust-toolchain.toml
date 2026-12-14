@@ -1,0 +1,3 @@
+# debfactory lo ignora: manda toolchain.version del manifiesto (specs/014, FR-002).
+[toolchain]
+channel = "1.80.0"

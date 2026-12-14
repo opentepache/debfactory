@@ -272,6 +272,7 @@ Los paquetes de nivel 1 y tepache-hello se siguen construyendo, probando y publi
   obtienen ni van al paquete fuente; cada nombre MUST aparecer en algún archivo de dependencias, y
   si alguna hacía falta, la compilación sin red falla (falla cerrado). *Ampliado a Go en
   specs/013 (módulos de `go.sum`, componente `vendor`; con Go no hay `skip`).*
+  Nota: el gestor de dependencias se amplió a Go en specs/013 y a Rust en specs/014.
 - **FR-003**: El lockfile MUST registrar cada dependencia del lenguaje (URL, hash declarado, sha256
   del archivo); generarlo es una orden explícita (`lock`), nunca el build; cualquier diferencia
   posterior MUST hacer fallar la versión.

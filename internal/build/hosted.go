@@ -148,7 +148,7 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
 			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile,
-			ToolchainKey: extra.toolchainKey}
+			ToolchainKey: extra.toolchainKey, UpstreamFiles: extra.upstreamFiles}
 		src, err := e.SourceGen(ctx, s, in, filepath.Join(work, "gen-"+s.Name))
 		if err != nil {
 			return report.Wrap(err, report.Source, m.Name, m.Version, s.Name)
@@ -234,7 +234,8 @@ func (e *Env) Level2BuildOne(ctx context.Context, name, suite, arch string, vari
 	}
 	defer os.RemoveAll(work)
 	spec := srcbuild.Spec{Suite: s, Arch: arch, Source: src, Tree: m.Name + "-" + m.Version, Package: m.Name,
-		Version: version, Epoch: entry.SourceDateEpoch, Variant: variant, Timeout: e.Cfg.Level2.TimeoutOrDefault()}
+		Version: version, Epoch: entry.SourceDateEpoch, Variant: variant, Timeout: e.Cfg.Level2.TimeoutOrDefault(),
+		Regenerated: regeneratedPaths(m)}
 	if !o.Disk {
 		spec.Tmpfs = e.Cfg.Level2.TmpfsOrDefault()
 		if m.BuildOpts.Tmpfs != "" {
@@ -313,8 +314,12 @@ func (e *Env) verifiedToolchain(ctx context.Context, m *manifest.Manifest, entry
 	if err != nil {
 		return "", fail(err)
 	}
+	comps, err := e.toolchainComponents(ctx, m, entry)
+	if err != nil {
+		return "", fail(err)
+	}
 	dir := filepath.Join(work, "toolchain-"+arch)
-	if err := supply.ExtractToolchain(ctx, r.Tarball, dir); err != nil {
+	if err := supply.ExtractToolchain(ctx, r.Tarball, dir, rustTriple(m, arch), comps.paths()); err != nil {
 		return "", fail(err)
 	}
 	return dir, nil

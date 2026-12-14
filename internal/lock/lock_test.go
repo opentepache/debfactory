@@ -1,6 +1,8 @@
 package lock
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -217,5 +219,55 @@ func TestZigLockUnchanged(t *testing.T) {
 	want := "    deps:\n      - name: a\n        url: https://x/a.tar.gz\n        hash: a-0.1.0-AAA\n        sha256: " + h("c") + "\n    zigdeps_sha256: " + h("d") + "\n"
 	if !strings.Contains(string(raw), want) {
 		t.Errorf("formato de Zig cambió:\n%s", raw)
+	}
+}
+
+// TestPhase014Fields (specs/014, data-model §Lockfile): componentes del
+// toolchain y crates de cargo ordenados por (nombre, versión).
+func TestPhase014Fields(t *testing.T) {
+	hx := func(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(s))) }
+	crate := func(n, v string) Dep {
+		return Dep{Name: n, Version: v, URL: "https://static.crates.io/crates/" + n + "/" + n + "-" + v + ".crate",
+			Hash: "sha256:" + hx(n+v), SHA256: hx(n + v)}
+	}
+	git := Dep{Name: "gitdep", Version: "0.1.0", URL: "https://example.com/r#0123456789abcdef0123456789abcdef01234567",
+		Hash: "git:0123456789abcdef0123456789abcdef01234567", SHA256: h("9")}
+	e := &Entry{SourceDateEpoch: 1, LicenseSHA256: h("a"), SourceSHA256: h("b"),
+		Toolchain:           map[string]string{"amd64": h("e")},
+		ToolchainComponents: map[string]string{"https://static.rust-lang.org/dist/rust-std-1.99.1-wasm32-wasip1.tar.xz": h("7")},
+		Deps:                []Dep{crate("foo", "0.1.0"), crate("foo", "0.2.0"), git, crate("itoa", "1.0.11")},
+		VendorSHA256:        h("3")}
+	if err := e.wellFormed(); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	os.Mkdir(filepath.Join(root, "packages"), 0o755)
+	if err := (&File{Schema: 1, Versions: map[string]*Entry{"0.46.1": e}}).Write(root, "r"); err != nil {
+		t.Fatal(err)
+	}
+	back, err := Read(root, "r")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !back.Versions["0.46.1"].Equal(e) {
+		t.Fatalf("ida y vuelta: %+v", back.Versions["0.46.1"])
+	}
+	other := *e
+	other.ToolchainComponents = map[string]string{"https://static.rust-lang.org/x": h("7")}
+	if e.Equal(&other) {
+		t.Error("Equal ignora toolchain_components")
+	}
+	for name, mut := range map[string]func(*Entry){
+		"componente no sha256": func(x *Entry) { x.ToolchainComponents = map[string]string{"https://x": "abc"} },
+		"desordenados":         func(x *Entry) { x.Deps = []Dep{crate("itoa", "1.0.11"), crate("foo", "0.1.0")} },
+		"repetidos":            func(x *Entry) { x.Deps = []Dep{crate("foo", "0.1.0"), crate("foo", "0.1.0")} },
+		"versiones al revés":   func(x *Entry) { x.Deps = []Dep{crate("foo", "0.2.0"), crate("foo", "0.1.0")} },
+		"sin versión":          func(x *Entry) { d := crate("foo", ""); x.Deps = []Dep{d} },
+	} {
+		bad := *e
+		mut(&bad)
+		if err := bad.wellFormed(); err == nil {
+			t.Errorf("%s: se esperaba error", name)
+		}
 	}
 }

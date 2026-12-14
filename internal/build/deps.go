@@ -35,8 +35,11 @@ func managerFor(m *manifest.Manifest) depsManager {
 	if m.Deps == nil {
 		return nil
 	}
-	if m.Deps.Manager == "go" {
+	switch m.Deps.Manager {
+	case "go":
 		return goManager{}
+	case "cargo":
+		return &cargoManager{}
 	}
 	return zigManager{}
 }

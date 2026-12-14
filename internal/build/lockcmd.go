@@ -265,6 +265,9 @@ func diff(old, new *lock.Entry) []string {
 	for _, k := range unionKeys(old.Provenance, new.Provenance) {
 		add("provenance."+k, old.Provenance[k], new.Provenance[k])
 	}
+	for _, k := range unionKeys(old.ToolchainComponents, new.ToolchainComponents) {
+		add("toolchain_components."+k, old.ToolchainComponents[k], new.ToolchainComponents[k])
+	}
 	for _, k := range unionKeys(old.Signatures, new.Signatures) {
 		add("signatures."+k, old.Signatures[k], new.Signatures[k])
 	}
@@ -354,20 +357,28 @@ func unionKeys(a, b map[string]string) []string {
 }
 
 // moduleDiff detalla, por nombre, las dependencias con versión agregadas,
-// quitadas o con otra versión (módulos de Go; specs/013 T021). Las de Zig no
-// tienen versión y no se detallan.
+// quitadas o con otra versión (módulos de Go, specs/013 T021; crates de
+// cargo, specs/014, que pueden tener varias versiones). Las de Zig no tienen
+// versión y no se detallan.
 func moduleDiff(old, new []lock.Dep) []string {
-	ov, nv := map[string]string{}, map[string]string{}
-	for _, d := range old {
-		if d.Version != "" {
-			ov[d.Name] = d.Version
+	versions := func(deps []lock.Dep) map[string]string {
+		vs := map[string][]string{}
+		for _, d := range deps {
+			if d.Version != "" {
+				v := d.Version
+				if c, ok := strings.CutPrefix(d.Hash, "git:"); ok && len(c) >= 12 {
+					v += " (git " + c[:12] + ")" // crate de git: el commit cuenta
+				}
+				vs[d.Name] = append(vs[d.Name], v)
+			}
 		}
-	}
-	for _, d := range new {
-		if d.Version != "" {
-			nv[d.Name] = d.Version
+		out := map[string]string{}
+		for n, v := range vs {
+			out[n] = strings.Join(v, ", ")
 		}
+		return out
 	}
+	ov, nv := versions(old), versions(new)
 	var out []string
 	for _, n := range unionKeys(ov, nv) {
 		switch o, nw := ov[n], nv[n]; {

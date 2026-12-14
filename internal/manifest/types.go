@@ -7,32 +7,37 @@ import (
 	"path/filepath"
 	"strings"
 
+	"debfactory/internal/cargolock"
+
 	"go.yaml.in/yaml/v3"
 )
 
 // Manifest es un manifiesto de paquete.
 type Manifest struct {
-	Schema            int                `yaml:"schema"`
-	Name              string             `yaml:"name"`
-	Version           string             `yaml:"version"`
-	Revision          int                `yaml:"revision"` // N en <upstream>-0~tepache<N>
-	Level             int                `yaml:"level"`
-	Summary           string             `yaml:"summary"`
-	Description       string             `yaml:"description"`
-	Homepage          string             `yaml:"homepage"`
-	Section           string             `yaml:"section"`
-	Upstream          string             `yaml:"upstream"`
-	Forge             string             `yaml:"forge"` // github (por defecto) | codeberg
-	Tag               string             `yaml:"tag"`
-	License           License            `yaml:"license"`
-	Value             string             `yaml:"value"`
-	Justification     string             `yaml:"justification"` // nivel 2 (constitución II)
-	Source            Source             `yaml:"source"`        // nivel 2
-	BuildOpts         BuildOpts          `yaml:"build"`         // nivel 2
-	Signing           *Signing           `yaml:"signing"`       // llave de upstream fijada (constitución III)
-	Provenance        *ProvenanceOrigin  `yaml:"provenance"`    // origen de las atestaciones de upstream si no es el tag
-	Toolchain         *Toolchain         `yaml:"toolchain"`     // nivel 2: toolchain de upstream
-	Deps              *Deps              `yaml:"deps"`          // nivel 2: dependencias del lenguaje
+	Schema        int               `yaml:"schema"`
+	Name          string            `yaml:"name"`
+	Version       string            `yaml:"version"`
+	Revision      int               `yaml:"revision"` // N en <upstream>-0~tepache<N>
+	Level         int               `yaml:"level"`
+	Summary       string            `yaml:"summary"`
+	Description   string            `yaml:"description"`
+	Homepage      string            `yaml:"homepage"`
+	Section       string            `yaml:"section"`
+	Upstream      string            `yaml:"upstream"`
+	Forge         string            `yaml:"forge"` // github (por defecto) | codeberg
+	Tag           string            `yaml:"tag"`
+	License       License           `yaml:"license"`
+	Value         string            `yaml:"value"`
+	Justification string            `yaml:"justification"` // nivel 2 (constitución II)
+	Source        Source            `yaml:"source"`        // nivel 2
+	BuildOpts     BuildOpts         `yaml:"build"`         // nivel 2
+	Signing       *Signing          `yaml:"signing"`       // llave de upstream fijada (constitución III)
+	Provenance    *ProvenanceOrigin `yaml:"provenance"`    // origen de las atestaciones de upstream si no es el tag
+	Toolchain     *Toolchain        `yaml:"toolchain"`     // nivel 2: toolchain de upstream
+	Deps          *Deps             `yaml:"deps"`          // nivel 2: dependencias del lenguaje
+	// Regenerated son archivos precompilados del fuente que debian/rules
+	// regenera; se borran antes de compilar (specs/014, research D9).
+	Regenerated       []PathReason       `yaml:"regenerated"`
 	LicenseExceptions []LicenseException `yaml:"license_exceptions"`
 	ArchMap           map[string]string  `yaml:"arch_map"`
 	Artifact          Artifact           `yaml:"artifact"`
@@ -166,6 +171,36 @@ type Toolchain struct {
 	URL     string            `yaml:"url"` // plantilla: {{version}}, {{arch}}
 	ArchMap map[string]string `yaml:"arch_map"`
 	Signing *Signing          `yaml:"signing"`
+	// Components son archivos extra del toolchain de Rust (p. ej. rust-std
+	// de wasm32-wasip1), firmados con la misma llave (specs/014, research D1).
+	Components []ToolchainComponent `yaml:"components"`
+}
+
+// ToolchainComponent es un componente extra del toolchain: su URL (con
+// {{version}}, sin {{arch}}) y la de su firma.
+type ToolchainComponent struct {
+	URL       string `yaml:"url"`
+	Signature string `yaml:"signature"`
+}
+
+// HasStd indica si los componentes incluyen la biblioteca estándar de un
+// objetivo (rust-std-<versión>-<objetivo>.tar.xz).
+func (t *Toolchain) HasStd(target string) bool {
+	if t == nil {
+		return false
+	}
+	for _, x := range t.Components {
+		u, err := t.ComponentURL(x.URL)
+		if err == nil && strings.HasSuffix(u, "/rust-std-"+t.Version+"-"+target+".tar.xz") {
+			return true
+		}
+	}
+	return false
+}
+
+// ComponentURL renderiza la URL de un componente (o de su firma).
+func (t *Toolchain) ComponentURL(tmpl string) (string, error) {
+	return Render(tmpl, Vars{"version": t.Version})
 }
 
 // RenderURL devuelve la URL del toolchain para una arquitectura Debian.
@@ -185,6 +220,41 @@ type Deps struct {
 	// paquete no usa, con su motivo: no se bajan ni van al fuente. Solo zig:
 	// en Go, el conjunto vendorizado ya es el mínimo.
 	Skip map[string]string `yaml:"skip"`
+	// Builds son las compilaciones de cargo que hace debian/rules; su unión
+	// da el cierre de crates (specs/014, research D5). Solo cargo.
+	Builds []CargoBuild `yaml:"builds"`
+	// Remove son archivos de los crates que se quitan del vendor
+	// (<directorio del crate>/<ruta>), con su motivo (research D9). Solo cargo.
+	Remove []PathReason `yaml:"remove"`
+}
+
+// CargoBuild es una compilación declarada en deps.builds.
+type CargoBuild struct {
+	Name            string   `yaml:"name"`
+	Targets         []string `yaml:"targets"`
+	Packages        []string `yaml:"packages"`
+	DefaultFeatures *bool    `yaml:"default_features"` // nil = true
+	Features        []string `yaml:"features"`
+}
+
+// PathReason es una ruta con su motivo (deps.remove, regenerated).
+type PathReason struct {
+	Path   string `yaml:"path"`
+	Reason string `yaml:"reason"`
+}
+
+// CargoBuilds son las compilaciones de cargo del manifiesto; sin builds, la
+// implícita main (lo que cargo compila por defecto, con sus features).
+func (m *Manifest) CargoBuilds() []cargolock.Build {
+	if m.Deps == nil || len(m.Deps.Builds) == 0 {
+		return []cargolock.Build{{Name: "main", DefaultFeatures: true}}
+	}
+	out := make([]cargolock.Build, len(m.Deps.Builds))
+	for i, b := range m.Deps.Builds {
+		out[i] = cargolock.Build{Name: b.Name, Targets: b.Targets, Packages: b.Packages,
+			DefaultFeatures: b.DefaultFeatures == nil || *b.DefaultFeatures, Features: b.Features}
+	}
+	return out
 }
 
 // PackageExceptionLicenses son las licencias de la excepción del propio

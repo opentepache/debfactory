@@ -1,0 +1,52 @@
+schema: 1
+name: tepache-hello-rust
+version: 1.0.0
+revision: 1
+level: 2
+justification: |
+  Test fixture for level-2 Rust builds (specs/014): built from source with the
+  official Rust toolchain and its crates vendored and verified against
+  Cargo.lock and the pinned git commit.
+summary: prints a greeting with two Rust crates
+description: |
+  Test package for level-2 Rust source builds; never published in production.
+homepage: https://github.com/opentepache/tepache-hello-rust
+upstream: opentepache/tepache-hello-rust
+license:
+  spdx: MIT
+  file: {archive: "tepache-hello-rust-{{version}}/LICENSE"}
+value: Test fixture for level-2 Rust builds; it never reaches production.
+source:
+  url: https://github.com/opentepache/tepache-hello-rust/archive/refs/tags/{{tag}}.tar.gz
+  format: tar.gz
+test:
+  command: tepache-hello-rust
+  expect: hello
+exclude:
+  suites:
+    bookworm: acotar la prueba de Rust a trixie (specs/014 T036)
+    forky: acotar la prueba de Rust a trixie (specs/014 T036)
+    sid: acotar la prueba de Rust a trixie (specs/014 T036)
+    noble: acotar la prueba de Rust a trixie (specs/014 T036)
+    resolute: acotar la prueba de Rust a trixie (specs/014 T036)
+  arches:
+    arm64: acotar la prueba de Rust a amd64 (specs/014 T036)
+toolchain:
+  name: rust
+  version: 1.99.1
+  url: https://static.rust-lang.org/dist/rust-{{version}}-{{arch}}-unknown-linux-gnu.tar.xz
+  arch_map: {amd64: x86_64, arm64: aarch64}
+  signing:
+    gpg:
+      fingerprint: 108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE
+      key_file: rust-key.asc
+      file: https://static.rust-lang.org/dist/rust-{{version}}-{{arch}}-unknown-linux-gnu.tar.xz.asc
+deps:
+  manager: cargo
+  builds:
+    # Sin la feature extra: ryu queda como stub.
+    - name: main
+      packages: [tepache-hello-rust]
+regenerated:
+  - path: assets/hello.wasm
+    reason: prebuilt module; debian/rules regenerates it with tools/gen-wasm.sh

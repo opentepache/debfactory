@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -42,10 +43,18 @@ func (e *Env) depsLicenses(m *manifest.Manifest, mgr depsManager, dir string, de
 		}
 		x, hasExc := exc[d.Name]
 		used[d.Name] = hasExc
-		texts, err := e.depLicenseTexts(m, mgr.DepDir(dir, d), x)
+		depDir := mgr.DepDir(dir, d)
+		texts, err := e.depLicenseTexts(m, depDir, x)
 		if err != nil {
 			bad = append(bad, fmt.Sprintf("%s: %v", name, err))
 			continue
+		}
+		if cm, ok := mgr.(*cargoManager); ok && x.File == "" && x.RepoFile == "" {
+			var fromRoot bool
+			texts, fromRoot = cm.extraLicenseTexts(d, depDir, texts)
+			if fromRoot {
+				name += " (raíz del repositorio)"
+			}
 		}
 		if len(texts) == 0 {
 			bad = append(bad, name+": sin archivo de licencia (declara license_exceptions con repo_file)")
@@ -76,6 +85,10 @@ func (e *Env) depsLicenses(m *manifest.Manifest, mgr depsManager, dir string, de
 		if !used[dep] {
 			bad = append(bad, fmt.Sprintf("license_exceptions: la dependencia %q no está entre las resueltas", dep))
 		}
+	}
+	for id, l := range byLicense {
+		// Un crate en dos versiones sale una vez; el orden es el de las deps.
+		byLicense[id] = slices.Compact(l)
 	}
 	if len(bad) > 0 {
 		sort.Strings(bad)
@@ -147,4 +160,81 @@ func compactStrings(s []string) []string {
 		}
 	}
 	return out
+}
+
+// extraLicenseTexts completa los textos de licencia de un crate (specs/014,
+// research D10): un crate de git sin texto propio toma el de la raíz de su
+// repositorio en el mismo commit (fromRoot), y un crate con build.rs y
+// código C o C++ suma los textos de licencia de sus subdirectorios, que
+// suelen ser los de la biblioteca que compila.
+func (c *cargoManager) extraLicenseTexts(d lock.Dep, dir string, texts [][]byte) ([][]byte, bool) {
+	fromRoot := false
+	if commit, ok := strings.CutPrefix(d.Hash, "git:"); ok && len(texts) == 0 && c.res != nil {
+		if root := c.res.GitRoots[commit]; root != "" {
+			texts = append(texts, licenseFiles(root)...)
+			texts = append(texts, readAll(filepath.Join(root, "LICENSES"))...)
+			fromRoot = len(texts) > 0
+		}
+	}
+	// Solo si el crate ya tiene texto propio: la licencia de la biblioteca en
+	// C no dice nada de la del código Rust del crate.
+	if len(texts) > 0 && hasCCode(dir) {
+		_ = filepath.WalkDir(dir, func(p string, en os.DirEntry, err error) error {
+			if err != nil || !en.IsDir() || p == dir {
+				return err
+			}
+			texts = append(texts, licenseFiles(p)...)
+			return nil
+		})
+	}
+	return texts, fromRoot
+}
+
+// licenseFiles son los textos de los archivos de licencia de un directorio
+// (sin recorrer subdirectorios).
+func licenseFiles(dir string) [][]byte {
+	var out [][]byte
+	ents, _ := os.ReadDir(dir)
+	for _, en := range ents {
+		n := strings.ToLower(en.Name())
+		if en.Type().IsRegular() && !strings.HasPrefix(n, "._") && hasAnyPrefix(n, licensePrefixes) {
+			if b, err := os.ReadFile(filepath.Join(dir, en.Name())); err == nil {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
+// readAll son los textos de todos los archivos regulares de un directorio.
+func readAll(dir string) [][]byte {
+	var out [][]byte
+	ents, _ := os.ReadDir(dir)
+	for _, en := range ents {
+		if en.Type().IsRegular() {
+			if b, err := os.ReadFile(filepath.Join(dir, en.Name())); err == nil {
+				out = append(out, b)
+			}
+		}
+	}
+	return out
+}
+
+// hasCCode: el crate tiene build.rs y archivos de C o C++.
+func hasCCode(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, "build.rs")); err != nil {
+		return false
+	}
+	found := false
+	_ = filepath.WalkDir(dir, func(p string, en os.DirEntry, err error) error {
+		if err != nil || found {
+			return filepath.SkipAll
+		}
+		switch strings.ToLower(filepath.Ext(p)) {
+		case ".c", ".cc", ".cpp", ".cxx", ".h", ".hpp":
+			found = !en.IsDir()
+		}
+		return nil
+	})
+	return found
 }

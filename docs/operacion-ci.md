@@ -430,7 +430,9 @@ binario oficial incluye telemetría que el código fuente no trae.
    Las dependencias del lenguaje verificadas se guardan en la caché: las de Zig en
    `<caché>/zigdeps/<hash>` (un build reutiliza una copia solo si su árbol da exactamente el sha256
    del lockfile; `lock` siempre las baja) y los módulos de Go en `<caché>/gomod`, la caché de
-   módulos de `go mod vendor`, que se vuelve a verificar contra `go.sum` en cada uso.
+   módulos de `go mod vendor`, que se vuelve a verificar contra `go.sum` en cada uso. Los crates
+   de Rust van en `<caché>/cargo` (el `CARGO_HOME` de `cargo vendor`); cada `.crate` y cada clon de
+   git se vuelve a verificar contra `Cargo.lock` en cada uso.
 5. **arm64** va por qemu: compilar `tepache-hello` (un C mínimo) tarda unos minutos, sobre todo por
    instalar las dependencias emuladas. Un paquete grande puede tardar mucho más; un runner arm64
    nativo exigiría enmendar el principio IX.
@@ -536,6 +538,80 @@ binario oficial incluye telemetría que el código fuente no trae.
 - La imagen de lintian lleva un parche en `debian/copyright/dep5`, que se colgaba con un XML
   "billion laughs" (libxml2 `test/recurse`). Hay un borrador del bug para Debian en specs/009.
   Lintian tiene además un límite de tiempo (`lintian.timeout`, 30m).
+
+**Paquetes de nivel 2 en Rust** (specs/014; p. ej. Zellij con las bibliotecas del sistema y sus
+plugins compilados del fuente):
+
+- El manifiesto declara `toolchain.name: rust` (instalador oficial de static.rust-lang.org) y
+  `deps.manager: cargo`. El ejemplo completo está en specs/014, contracts/level2-rust.md §1:
+
+  ```yaml
+  toolchain:
+    name: rust
+    version: 1.99.1
+    url: https://static.rust-lang.org/dist/rust-{{version}}-{{arch}}-unknown-linux-gnu.tar.xz
+    arch_map: {amd64: x86_64, arm64: aarch64}
+    signing:
+      gpg:
+        fingerprint: 108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE
+        key_file: rust-key.asc
+        file: https://static.rust-lang.org/dist/rust-{{version}}-{{arch}}-unknown-linux-gnu.tar.xz.asc
+    components:   # biblioteca estándar de otro objetivo, si una compilación lo usa
+      - url: https://static.rust-lang.org/dist/rust-std-{{version}}-wasm32-wasip1.tar.xz
+        signature: https://static.rust-lang.org/dist/rust-std-{{version}}-wasm32-wasip1.tar.xz.asc
+  deps:
+    manager: cargo
+    builds:
+      - {name: main, packages: [prog], default_features: false, features: [a]}
+  ```
+
+  La llave de Rust (`https://static.rust-lang.org/rust-key.gpg.ascii`) se guarda en
+  `packages/<p>/rust-key.asc` y viaja en el paquete fuente como la de Go. Cada componente se
+  verifica con la misma llave y su sha256 queda en `toolchain_components` del lockfile. El
+  instalador no se ejecuta: debfactory copia los directorios `rustc`, `cargo` y
+  `rust-std-<triple>` (y los de cada componente) en el toolchain, y `debian/upstream/toolchain`
+  lo anuncia con `layout: rust-installer` para la guía de recompilación.
+- `deps.builds` declara las compilaciones (objetivos, paquetes del workspace, features). Cada una
+  da una variable `CARGO_BUILD_<NOMBRE>` en `debian/upstream/cargo.mk`, que `debian/rules`
+  incluye. Sin `builds` hay una compilación implícita `main` con lo que cargo compila por defecto.
+  Las features se revisan en el PR: lo que cambie el comportamiento (apagar un actualizador, una
+  biblioteca no libre) va aquí o en un parche, con su motivo.
+- `lock` corre `cargo vendor --locked` en un contenedor y verifica cada crate:
+  - los de crates.io, contra el checksum de `Cargo.lock` (el `.crate` completo y cada archivo
+    vendorizado);
+  - los de git, clonando el commit fijado (`git fetch --depth 1`, con sus submódulos) y comparando archivo por
+    archivo; su `sha256` es el del árbol.
+
+  Falla si falta `Cargo.lock`, si el fuente ya trae `vendor/`, si hay un origen que no es
+  crates.io ni git, o si el fuente trae `.cargo/config(.toml)` con claves que cambian los
+  orígenes, la red o el compilador y el enlazador (`source`, `patch`, `net`, `include`, `build.rustc*`,
+  `target.*.linker`, `env` de `CC`/`RUSTC`/`CARGO*`, `rustflags` con `linker=`, …): sin
+  excepciones, se arregla con un parche. Los crates que ninguna compilación usa (otras
+  plataformas, features apagadas) quedan como stubs: su `Cargo.toml` (sin `[[bin]]`, `[[example]]`,
+  `[[test]]` ni `[[bench]]`), un `src/lib.rs` vacío y el checksum; `lock` imprime cuántos. El lockfile registra cada crate (`sha256:<checksum>` o
+  `git:<commit>`) y `vendor_sha256`; los crates viajan como `.orig-vendor.tar.xz`.
+- `rust-version` del `Cargo.toml` (o de `[workspace.package]`) no puede pedir más que
+  `toolchain.version`; `rust-toolchain.toml` se ignora: manda el manifiesto.
+- **Binarios precompilados.** Un crate del cierre con un binario (ELF, PE, Mach-O, `ar`, wasm o
+  esas extensiones) hace fallar `lock`; si no lo usa la compilación, se quita con
+  `deps.remove: [{path, reason}]` (ruta dentro de `vendor/`). Un binario del fuente de upstream se
+  declara en `regenerated: [{path, reason}]`: la compilación lo borra después de `dpkg-source -x`
+  y `debian/rules` lo MUST regenerar desde el fuente.
+- **Bibliotecas del sistema.** Los crates `-sys` que pueden enlazar una biblioteca del sistema
+  (curl, sqlite, zlib…) se configuran para usarla (features, variables como
+  `LIBSQLITE3_SYS_USE_PKG_CONFIG=1`) y la biblioteca va en `Build-Depends`, como hace Zellij con
+  libcurl y libsqlite3 (specs/014, contracts §2).
+- **Licencias.** El texto se busca en el directorio de cada crate. Un crate de git sin texto
+  propio toma el de la raíz de su repositorio en el mismo commit (`lock` lo marca como "raíz del
+  repositorio"); un crate con `build.rs` y código C suma las licencias de sus subdirectorios.
+  `lock` imprime las licencias de los crates agrupadas por SPDX para `debian/copyright`.
+- `debian/rules` (plantilla en specs/014, contracts §2): `include debian/upstream/cargo.mk`,
+  `cargo build --frozen --offline --release --config debian/upstream/cargo-config.toml
+  $(CARGO_BUILD_<NOMBRE>)`, `CARGO_HOME` dentro del árbol y
+  `RUSTFLAGS=--remap-path-prefix=$(CURDIR)=/build` y `override_dh_clean:` con
+  `dh_clean -Xvendor/` (dh_clean borra los `*.orig` y cada crate trae un `Cargo.toml.orig` que su
+  checksum exige); ni `cargo` ni `rustc` en `Build-Depends`
+  (vienen del toolchain). La compilación corre con `CARGO_NET_OFFLINE=true` y sin red.
 
 **Firmas y procedencia de upstream:**
 

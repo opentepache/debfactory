@@ -115,7 +115,7 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
 			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile,
-			ToolchainKey: extra.toolchainKey}
+			ToolchainKey: extra.toolchainKey, UpstreamFiles: extra.upstreamFiles}
 		src, err := e.SourceGen(ctx, s, in, filepath.Join(work, s.Name))
 		if err != nil {
 			return report.Wrap(err, report.Source, m.Name, m.Version, s.Name)
@@ -167,7 +167,8 @@ func (e *Env) buildLevel2(ctx context.Context, m *manifest.Manifest, lk *lock.Fi
 			}
 			spec := srcbuild.Spec{Suite: j.suite, Arch: j.arch, Source: j.src, Tree: m.Name + "-" + m.Version,
 				Package: m.Name, Version: m.SuiteVersion(j.suite.Level2Suffix), Epoch: entry.SourceDateEpoch, Tmpfs: tmpfs,
-				Toolchain: extra.toolchains[j.arch], Env: extra.buildEnv, Timeout: e.Cfg.Level2.TimeoutOrDefault()}
+				Toolchain: extra.toolchains[j.arch], Env: extra.buildEnv, Timeout: e.Cfg.Level2.TimeoutOrDefault(),
+				Regenerated: regeneratedPaths(m)}
 			j.res, j.err = e.compileTwice(bctx, m, spec, filepath.Join(work, j.suite.Name+"-"+j.arch),
 				o.Parallel || e.Cfg.Level2.ParallelVariants)
 		}()
@@ -393,6 +394,7 @@ type level2Extra struct {
 	toolchainFile string            // debian/upstream/toolchain
 	toolchainKey  string            // llave GPG del toolchain (host), si upstream firma con GPG
 	toolchains    map[string]string // arch -> directorio extraído
+	upstreamFiles map[string][]byte // debian/upstream/<nombre> generados (cargo.mk y cargo-config.toml; specs/014)
 	// Para supply.json.
 	tag       *supply.TagReport
 	toolchain *supply.ToolchainReport
@@ -440,6 +442,10 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 	if !slices.Contains(need, srcbuild.HostArch()) && m.Deps != nil {
 		need = append(need, srcbuild.HostArch()) // zig fetch y go mod vendor corren en el host
 	}
+	comps, err := e.toolchainComponents(ctx, m, entry)
+	if err != nil {
+		return nil, fail(report.Toolchain, err)
+	}
 	hostTarball := ""
 	for _, arch := range need {
 		want := entry.Toolchain[arch]
@@ -456,7 +462,7 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 			return nil, fail(report.Toolchain, err)
 		}
 		dir := filepath.Join(work, "toolchain-"+arch)
-		if err := supply.ExtractToolchain(ctx, r.Tarball, dir); err != nil {
+		if err := supply.ExtractToolchain(ctx, r.Tarball, dir, rustTriple(m, arch), comps.paths()); err != nil {
 			return nil, fail(report.Toolchain, err)
 		}
 		x.toolchains[arch] = dir
@@ -477,7 +483,8 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 		return nil, fail(report.Source, err)
 	}
 	mgr := managerFor(m)
-	list, sha, comp, _, err := e.resolveDeps(ctx, m, tarball, hostTarball, depsWork, time.Unix(entry.SourceDateEpoch, 0).UTC(), entry.Deps)
+	host := hostToolchain{tarball: hostTarball, triple: rustTriple(m, srcbuild.HostArch()), components: comps.paths()}
+	list, sha, comp, _, err := e.resolveDeps(ctx, m, mgr, tarball, host, depsWork, time.Unix(entry.SourceDateEpoch, 0).UTC(), entry.Deps)
 	if err != nil {
 		return nil, err
 	}
@@ -491,6 +498,10 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 	x.components = map[string]string{mgr.Component(): comp}
 	x.buildEnv = mgr.BuildEnv()
 	x.deps = &supply.DepsReport{Manager: m.Deps.Manager, Count: len(list), Skipped: slices.Sorted(maps.Keys(m.Deps.Skip)), OK: true}
+	if cm, ok := mgr.(*cargoManager); ok {
+		x.upstreamFiles = cm.upstreamFiles(m)
+		x.deps.Git, x.deps.Removed, x.deps.Regenerated = cm.res.Git, len(m.Deps.Remove), len(m.Regenerated)
+	}
 	return x, nil
 }
 

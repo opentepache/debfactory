@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"debfactory/internal/cargolock"
 	"debfactory/internal/report"
 )
 
@@ -49,7 +50,39 @@ func CheckDebianDir(root string, m *Manifest) error {
 	if data, err := os.ReadFile(filepath.Join(dir, "control")); err == nil {
 		checkControl(data, m, add)
 	}
+	if m.Deps != nil && m.Deps.Manager == "cargo" {
+		if data, err := os.ReadFile(filepath.Join(dir, "rules")); err == nil {
+			checkCargoRules(string(data), m, add)
+		}
+	}
 	return errs.Err()
+}
+
+// checkCargoRules: con cargo, debian/rules incluye debian/upstream/cargo.mk,
+// compila con el cargo-config.toml generado (el vendor como única fuente) y
+// usa la variable de cada compilación declarada (specs/014, research D5).
+func checkCargoRules(rules string, m *Manifest, add func(field, format string, args ...any)) {
+	var missing []string
+	if !strings.Contains(rules, "include debian/upstream/cargo.mk") {
+		missing = append(missing, "include debian/upstream/cargo.mk")
+	}
+	if !strings.Contains(rules, "--config debian/upstream/cargo-config.toml") {
+		missing = append(missing, "--config debian/upstream/cargo-config.toml")
+	}
+	for _, b := range m.CargoBuilds() {
+		if v := "$(" + cargolock.MakeVar(b.Name) + ")"; !strings.Contains(rules, v) {
+			missing = append(missing, v)
+		}
+	}
+	// dh_clean borra los *.orig del árbol, y cargo vendor deja un
+	// Cargo.toml.orig en cada crate que su checksum exige.
+	if !strings.Contains(rules, "dh_clean -Xvendor/") {
+		missing = append(missing, "dh_clean -Xvendor/")
+	}
+	if len(missing) > 0 {
+		add("debian/rules", "con manager cargo, debe incluir debian/upstream/cargo.mk, usar $(CARGO_BUILD_<NOMBRE>) y --config debian/upstream/cargo-config.toml, y proteger vendor/ con dh_clean -Xvendor/ (falta: %s)",
+			strings.Join(missing, ", "))
+	}
 }
 
 // checkControl revisa los párrafos de debian/control.

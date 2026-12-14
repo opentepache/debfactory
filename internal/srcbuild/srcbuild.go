@@ -146,6 +146,10 @@ type Spec struct {
 	Env []string
 	// Timeout de la compilación; 0 = buildTimeout.
 	Timeout time.Duration
+	// Regenerated son rutas del fuente (regenerated del manifiesto) que se
+	// borran tras dpkg-source -x y antes de dpkg-buildpackage: debian/rules
+	// las regenera desde el fuente (specs/014, research D9).
+	Regenerated []string
 }
 
 // Binary es el resultado de una compilación.
@@ -170,6 +174,26 @@ dpkg-source -x "/build/in/$1" "$2"
 cd "$2"
 dpkg-buildpackage -b -us -uc
 `
+
+// regenScript es buildScript con el borrado de las rutas regeneradas; $4… =
+// rutas, que llegan como argumentos y nunca se interpolan en el script.
+const regenScript = `set -eu
+umask "$3"
+cd ` + BuildPath + `
+dpkg-source -x "/build/in/$1" "$2"
+cd "$2"
+shift 3
+for p in "$@"; do rm -rf -- "$p"; done
+dpkg-buildpackage -b -us -uc
+`
+
+// script devuelve el script de compilación de spec y sus argumentos.
+func script(spec Spec, umask string) []string {
+	if len(spec.Regenerated) == 0 {
+		return []string{"sh", "-c", buildScript, "sh", spec.Source.DSC, spec.Tree, umask}
+	}
+	return append([]string{"sh", "-c", regenScript, "sh", spec.Source.DSC, spec.Tree, umask}, spec.Regenerated...)
+}
 
 // collectScript reúne la salida como root; $1 = paquete.
 const collectScript = `set -eu
@@ -222,8 +246,11 @@ func Build(ctx context.Context, spec Spec, out string) (*Binary, error) {
 	defer container.Remove(id)
 
 	// Con red: copiar la entrada (el usuario que compila no lee el montaje
-	// en Docker rootless) e instalar las Build-Depends del .dsc desde los
-	// repos oficiales de la imagen.
+	// en Docker rootless), poner al día los paquetes de la imagen e instalar
+	// las Build-Depends del .dsc desde los repos oficiales. La imagen puede
+	// tener hasta imageMaxAge: sin el full-upgrade, un compilador ya instalado
+	// (build-essential) se queda en la versión de entonces, y quien siga
+	// docs/recompilar-nivel2.md con la suite al día obtiene otro binario.
 	apt := []string{"DEBIAN_FRONTEND=noninteractive"}
 	setup := `set -eu
 mkdir -p /build
@@ -231,6 +258,7 @@ cp -r /in /build/in
 mkdir -p ` + BuildPath + `
 chown -R ` + builder + ` /build/in ` + BuildPath + `
 apt-get update
+apt-get full-upgrade -y --no-install-recommends
 apt-get build-dep -y --no-install-recommends "/build/in/$1"
 `
 	res, err := container.Exec(ctx, id, apt, []string{"sh", "-c", setup, "sh", spec.Source.DSC})
@@ -251,7 +279,7 @@ apt-get build-dep -y --no-install-recommends "/build/in/$1"
 	env := []string{"SOURCE_DATE_EPOCH=" + strconv.FormatInt(spec.Epoch, 10), "TZ=" + v.tz, "LANG=" + v.lang,
 		"HOME=/home/" + builder, "DPKG_DEB_COMPRESSOR_TYPE=" + Compressor, "PATH=" + path}
 	env = append(env, spec.Env...)
-	res, err = container.ExecAs(ctx, id, builder, env, []string{"sh", "-c", buildScript, "sh", spec.Source.DSC, spec.Tree, v.umask})
+	res, err = container.ExecAs(ctx, id, builder, env, script(spec, v.umask))
 	if err := failure("dpkg-buildpackage", res, err); err != nil {
 		return nil, err
 	}
