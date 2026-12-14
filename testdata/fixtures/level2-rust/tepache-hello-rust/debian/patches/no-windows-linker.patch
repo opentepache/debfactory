@@ -1,0 +1,13 @@
+Description: Drop the Windows cross linker from .cargo/config.toml
+ debfactory rejects a .cargo/config.toml that sets a linker; this one only
+ applies to x86_64-pc-windows-gnu, which this package never builds.
+Forwarded: not-needed
+
+--- a/.cargo/config.toml
++++ b/.cargo/config.toml
+@@ -1,5 +1,2 @@
+ [alias]
+ hello = "run --release"
+-
+-[target.x86_64-pc-windows-gnu]
+-linker = "x86_64-w64-mingw32-gcc"

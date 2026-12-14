@@ -150,6 +150,13 @@ La guía de recompilación hace lo mismo con `cp -a` cuando el toolchain declara
    Si upstream necesita otro enlazador, el paquete no se publica hasta que upstream lo quite, o
    hasta otra fase.
 
+   La revisión se hace sobre el fuente con los parches de `debian/patches` aplicados, como lo
+   compila `dpkg-source`. Si la clave no hace falta (Zellij 0.46.1 fija `linker` solo para
+   `x86_64-pc-windows-gnu`), el paquete la quita con un parche, que se revisa en el PR. `lock` y el
+   job del paquete fuente aplican `series` con `git apply`, que exige el contexto exacto y no
+   admite rutas fuera del árbol, antes de revisar la configuración y vendorizar, con cualquier
+   gestor. Decisión del mantenedor (2026-12-13), en lugar de ignorar las claves de otros targets.
+
    Además, `cargo vendor` y `cargo tree` corren con `--config` explícitos que fijan crates.io como
    origen (`cargo tree`, además, sin red). La compilación usa
    `--config debian/upstream/cargo-config.toml`, que tiene precedencia sobre los archivos del
@@ -160,8 +167,9 @@ La guía de recompilación hace lo mismo con `cp -a` cuando el toolchain declara
    malicioso que esté **en** el fuente o en un crate verificado no se puede detectar así, pero se
    publica y se puede auditar, igual que en Go y Zig.
 
-   *Alternativa descartada*: borrar o ignorar el archivo. Cambiaría el fuente respecto del tag y
-   escondería algo que upstream decidió.
+   *Alternativa descartada*: borrar o ignorar el archivo sin decirlo. Cambiaría el fuente respecto
+   del tag y escondería algo que upstream decidió; el parche, en cambio, queda en el paquete fuente
+   y se revisa.
 6. **`Cargo.lock` ausente**: si el fuente no lo trae, la versión falla. La herramienta no genera un
    lock propio.
 
@@ -384,7 +392,9 @@ export RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build
 
 **Decisión**: la herramienta busca binarios por su firma (ELF, PE/`MZ`, Mach-O, `ar`, wasm `\0asm`)
 y por extensión (`.o`, `.obj`, `.a`, `.lib`, `.so`, `.dll`, `.dylib`, `.exe`, `.wasm`) en dos
-sitios, con dos reglas.
+sitios, con dos reglas. La extensión solo cuenta si el archivo tiene bytes nulos en sus primeros
+512 bytes: un objeto o una biblioteca siempre los tiene, y un texto como `COPYING.LIB` (la LGPL
+en `wayland-protocols-plasma`, que trae Zellij) no es un binario.
 
 **1. En los crates del cierre** (FR-010): cada binario hace fallar la versión, nombrando el crate y
 el archivo, salvo que el manifiesto lo quite:

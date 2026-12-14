@@ -186,6 +186,15 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, mgr depsMan
 		"--no-same-owner").CombinedOutput(); err != nil {
 		return nil, "", "", nil, fail(report.Lock, fmt.Errorf("extraer el fuente: %v: %s", err, out))
 	}
+	// Los parches del paquete van antes de resolver: las dependencias son
+	// las del árbol que se compila.
+	patches, err := applyPatches(ctx, filepath.Join(e.Root, m.DebianDir()), src)
+	if err != nil {
+		return nil, "", "", nil, fail(report.Source, err)
+	}
+	if len(patches) > 0 {
+		e.Out.Line("parches de debian/patches aplicados antes de resolver las dependencias: %s", strings.Join(patches, ", "))
+	}
 	if err := supply.ExtractToolchain(ctx, host.tarball, tc, host.triple, host.components); err != nil {
 		return nil, "", "", nil, fail(report.Toolchain, err)
 	}

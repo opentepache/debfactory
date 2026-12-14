@@ -586,7 +586,10 @@ plugins compilados del fuente):
   crates.io ni git, o si el fuente trae `.cargo/config(.toml)` con claves que cambian los
   orígenes, la red o el compilador y el enlazador (`source`, `patch`, `net`, `include`, `build.rustc*`,
   `target.*.linker`, `env` de `CC`/`RUSTC`/`CARGO*`, `rustflags` con `linker=`, …): sin
-  excepciones, se arregla con un parche. Los crates que ninguna compilación usa (otras
+  excepciones. Si la clave no hace falta (p. ej. un enlazador para Windows), un parche de
+  `debian/patches` la quita: `lock` aplica los parches de `series` (con `git apply`, sin fuzz)
+  antes de revisar y vendorizar, con cualquier gestor, igual que `dpkg-source` al compilar, y
+  dice cuáles aplicó. Los crates que ninguna compilación usa (otras
   plataformas, features apagadas) quedan como stubs: su `Cargo.toml` (sin `[[bin]]`, `[[example]]`,
   `[[test]]` ni `[[bench]]`), un `src/lib.rs` vacío y el checksum; `lock` imprime cuántos. El lockfile registra cada crate (`sha256:<checksum>` o
   `git:<commit>`) y `vendor_sha256`; los crates viajan como `.orig-vendor.tar.xz`.
