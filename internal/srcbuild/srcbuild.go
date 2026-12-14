@@ -222,8 +222,11 @@ func Build(ctx context.Context, spec Spec, out string) (*Binary, error) {
 	defer container.Remove(id)
 
 	// Con red: copiar la entrada (el usuario que compila no lee el montaje
-	// en Docker rootless) e instalar las Build-Depends del .dsc desde los
-	// repos oficiales de la imagen.
+	// en Docker rootless), poner al día los paquetes de la imagen e instalar
+	// las Build-Depends del .dsc desde los repos oficiales. La imagen puede
+	// tener hasta imageMaxAge: sin el full-upgrade, un compilador ya instalado
+	// (build-essential) se queda en la versión de entonces, y quien siga
+	// docs/recompilar-nivel2.md con la suite al día obtiene otro binario.
 	apt := []string{"DEBIAN_FRONTEND=noninteractive"}
 	setup := `set -eu
 mkdir -p /build
@@ -231,6 +234,7 @@ cp -r /in /build/in
 mkdir -p ` + BuildPath + `
 chown -R ` + builder + ` /build/in ` + BuildPath + `
 apt-get update
+apt-get full-upgrade -y --no-install-recommends
 apt-get build-dep -y --no-install-recommends "/build/in/$1"
 `
 	res, err := container.Exec(ctx, id, apt, []string{"sh", "-c", setup, "sh", spec.Source.DSC})
