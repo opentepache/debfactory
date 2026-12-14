@@ -219,13 +219,16 @@ func TestParseTOMLCasos(t *testing.T) {
 		"[a]\n[a.b]\nc = 1\n",
 		"[[x]]\nn = 1\n[[x]]\nn = 2\n[x.sub]\nk = 1\n",
 		"a = \"\\u00e9\\t\"\n",
+		"a = \"\\U0010FFFF\"\n",
 	}
 	for _, s := range ok {
 		if _, err := parseTOML([]byte(s)); err != nil {
 			t.Errorf("%q: %v", s, err)
 		}
 	}
-	bad := []string{"a = 1\na = 2\n", "a = \"sin cerrar\n", "a 1\n", "[a\n", "a = [1 2]\n", "a = \"\\q\"\n", "a = 1 b\n"}
+	bad := []string{"a = 1\na = 2\n", "a = \"sin cerrar\n", "a 1\n", "[a\n", "a = [1 2]\n", "a = \"\\q\"\n", "a = 1 b\n",
+		// Fuera de Unicode o sustitutos.
+		"a = \"\\UFFFFFFFF\"\n", "a = \"\\U00110000\"\n", "a = \"\\uD800\"\n"}
 	for _, s := range bad {
 		if _, err := parseTOML([]byte(s)); err == nil {
 			t.Errorf("%q: se esperaba error", s)

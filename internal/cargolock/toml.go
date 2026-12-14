@@ -337,7 +337,9 @@ func (p *tomlParser) escape(b *strings.Builder) error {
 			return p.errf("escape \\%c incompleto", c)
 		}
 		r, err := strconv.ParseUint(p.s[p.i:p.i+n], 16, 32)
-		if err != nil {
+		// TOML solo admite valores escalares de Unicode: ni mayores que
+		// U+10FFFF ni sustitutos.
+		if err != nil || r > utf8.MaxRune || !utf8.ValidRune(rune(r)) {
 			return p.errf("escape \\%c inválido", c)
 		}
 		p.i += n
