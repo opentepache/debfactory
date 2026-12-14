@@ -168,3 +168,24 @@ func TestPrepareToolchainKey(t *testing.T) {
 		t.Error("llave escrita sin ToolchainKey")
 	}
 }
+
+// TestPrepareUpstreamFiles (specs/014): cargo.mk y cargo-config.toml van a
+// debian/upstream/; un nombre con ruta se rechaza.
+func TestPrepareUpstreamFiles(t *testing.T) {
+	in := input(t)
+	in.UpstreamFiles = map[string][]byte{"cargo.mk": []byte("CARGO_BUILD_MAIN :=\n"), "cargo-config.toml": []byte("[source.crates-io]\n")}
+	dir := t.TempDir()
+	if err := Prepare(in, dir); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range in.UpstreamFiles {
+		got, err := os.ReadFile(filepath.Join(dir, "debian", "upstream", name))
+		if err != nil || string(got) != string(want) {
+			t.Errorf("%s: %v %q", name, err, got)
+		}
+	}
+	in.UpstreamFiles = map[string][]byte{"../rules": []byte("x")}
+	if err := Prepare(in, t.TempDir()); err == nil {
+		t.Error("nombre con ruta aceptado")
+	}
+}

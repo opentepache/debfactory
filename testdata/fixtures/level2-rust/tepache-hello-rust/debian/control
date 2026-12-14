@@ -1,0 +1,15 @@
+Source: tepache-hello-rust
+Section: utils
+Priority: optional
+Maintainer: OpenTepache <debfactory@opentepache.invalid>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/opentepache/tepache-hello-rust
+
+Package: tepache-hello-rust
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: prints a greeting with two Rust crates
+ Test package for OpenTepache level-2 Rust source builds. It is built with the
+ official Rust toolchain and its vendored crates, without network.

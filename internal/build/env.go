@@ -62,6 +62,9 @@ type Env struct {
 	// GoFetcher crea el GoFetcher (por defecto go mod vendor en un
 	// contenedor; specs/013).
 	GoFetcher GoFetcherFactory
+	// CargoFetcher crea el CargoFetcher (por defecto cargo vendor y git en
+	// un contenedor; specs/014).
+	CargoFetcher CargoFetcherFactory
 }
 
 // Defaults completa Lint y Generate con las implementaciones en contenedor.

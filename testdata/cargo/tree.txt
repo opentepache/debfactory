@@ -1,0 +1,8 @@
+hello v1.0.0 (/src)
+foo v0.1.0
+foo v0.2.0
+itoa v1.0.11
+foo v0.2.0 (*)
+gitdep v0.1.0 (https://example.com/r?rev=abc#01234567)
+serde_derive v1.0.0 (proc-macro)
+itoa v1.0.11 (*)

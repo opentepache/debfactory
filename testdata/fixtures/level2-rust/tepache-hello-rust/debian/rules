@@ -1,0 +1,33 @@
+#!/usr/bin/make -f
+# Compila con el toolchain oficial de Rust que debfactory monta en el PATH
+# (debian/upstream/toolchain) y los crates del componente vendor/, sin red
+# (specs/014, contracts/level2-rust.md §2).
+include debian/upstream/cargo.mk
+
+export CARGO_HOME := $(CURDIR)/debian/.cargo-home
+export RUSTFLAGS := --remap-path-prefix=$(CURDIR)=/build
+
+CARGO := cargo build --frozen --offline --release \
+  --config debian/upstream/cargo-config.toml --target-dir _build
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	# assets/hello.wasm se regenera desde el fuente (regenerated).
+	sh tools/gen-wasm.sh assets/hello.wasm
+	$(CARGO) $(CARGO_BUILD_MAIN)
+
+override_dh_auto_install:
+	install -D -m 0755 _build/release/tepache-hello-rust debian/tepache-hello-rust/usr/bin/tepache-hello-rust
+
+override_dh_auto_test:
+
+override_dh_dwz:
+
+override_dh_auto_clean:
+	rm -rf debian/.cargo-home _build
+
+# dh_clean borra los *.orig; cargo vendor deja Cargo.toml.orig en cada crate.
+override_dh_clean:
+	dh_clean -Xvendor/

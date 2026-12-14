@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -38,8 +39,11 @@ type Entry struct {
 	TagArchiveSHA256 string            `yaml:"tag_archive_sha256,omitempty"` // archivo del tag de git
 	ExtraFiles       map[string]string `yaml:"extra_files,omitempty"`        // ruta -> sha256
 	Toolchain        map[string]string `yaml:"toolchain,omitempty"`          // arch -> sha256
-	Deps             []Dep             `yaml:"deps,omitempty"`               // ordenadas por hash
-	ZigdepsSHA256    string            `yaml:"zigdeps_sha256,omitempty"`     // componente .orig-zigdeps
+	// ToolchainComponents son los componentes extra del toolchain de Rust
+	// (p. ej. rust-std de wasm32-wasip1): URL -> sha256 (specs/014, research D1).
+	ToolchainComponents map[string]string `yaml:"toolchain_components,omitempty"`
+	Deps                []Dep             `yaml:"deps,omitempty"`           // ordenadas por hash
+	ZigdepsSHA256       string            `yaml:"zigdeps_sha256,omitempty"` // componente .orig-zigdeps
 	// VendorSHA256 es el componente .orig-vendor de un paquete con
 	// deps.manager: go (specs/013, research D5); excluyente con zigdeps.
 	VendorSHA256 string `yaml:"vendor_sha256,omitempty"`
@@ -219,6 +223,14 @@ func (e *Entry) wellFormed() error {
 			return fmt.Errorf("toolchain.%s: no es un sha256", k)
 		}
 	}
+	for k, v := range e.ToolchainComponents {
+		if !hex64.MatchString(v) {
+			return fmt.Errorf("toolchain_components.%s: no es un sha256", k)
+		}
+	}
+	if cargoDeps(e.Deps) {
+		return cargoOrder(e.Deps)
+	}
 	prev, prevLocal, local := "", "", false
 	for i, d := range e.Deps {
 		if d.Local() {
@@ -244,6 +256,39 @@ func (e *Entry) wellFormed() error {
 	for arch, h := range e.Artifacts {
 		if !hex64.MatchString(h) {
 			return fmt.Errorf("artifacts.%s: no es un sha256", arch)
+		}
+	}
+	return nil
+}
+
+// cargoDeps indica dependencias de cargo: todos los hashes empiezan por
+// sha256: (crates.io) o git: (commit) (specs/014, research D6).
+func cargoDeps(deps []Dep) bool {
+	if len(deps) == 0 {
+		return false
+	}
+	for _, d := range deps {
+		if !strings.HasPrefix(d.Hash, "sha256:") && !strings.HasPrefix(d.Hash, "git:") {
+			return false
+		}
+	}
+	return true
+}
+
+// cargoOrder exige crates completos y en orden estricto por (nombre, versión).
+func cargoOrder(deps []Dep) error {
+	for i, d := range deps {
+		switch {
+		case d.Name == "" || d.Version == "" || d.URL == "":
+			return fmt.Errorf("deps[%d]: name, version y url son obligatorios", i)
+		case !hex64.MatchString(d.SHA256):
+			return fmt.Errorf("deps[%d].sha256: no es un sha256", i)
+		}
+		if i > 0 {
+			p := deps[i-1]
+			if d.Name < p.Name || d.Name == p.Name && d.Version <= p.Version {
+				return fmt.Errorf("deps[%d]: los crates van ordenados por nombre y versión, sin repetir", i)
+			}
 		}
 	}
 	return nil
@@ -278,6 +323,7 @@ func (e *Entry) Equal(o *Entry) bool {
 		e.ChecksumsSHA256 != o.ChecksumsSHA256 || e.SourceSHA256 != o.SourceSHA256 ||
 		e.TagArchiveSHA256 != o.TagArchiveSHA256 || e.ZigdepsSHA256 != o.ZigdepsSHA256 || e.VendorSHA256 != o.VendorSHA256 ||
 		!maps.Equal(e.ExtraFiles, o.ExtraFiles) || !maps.Equal(e.Toolchain, o.Toolchain) ||
+		!maps.Equal(e.ToolchainComponents, o.ToolchainComponents) ||
 		!maps.Equal(e.Signatures, o.Signatures) ||
 		!maps.Equal(e.Provenance, o.Provenance) ||
 		!slices.Equal(e.Deps, o.Deps) || len(e.Artifacts) != len(o.Artifacts) {

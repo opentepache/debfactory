@@ -28,9 +28,14 @@ type HashMismatchError struct {
 	Name, URL, Declared, Got string
 	// GoModule: el mensaje de un módulo de Go (contracts/level2-go.md §3).
 	GoModule bool
+	// Crate: el mensaje de un crate de crates.io (contracts/level2-rust.md §3).
+	Crate bool
 }
 
 func (e *HashMismatchError) Error() string {
+	if e.Crate {
+		return fmt.Sprintf("crate %s: Cargo.lock dice %s, el .crate da %s", e.Name, e.Declared, e.Got)
+	}
 	if e.GoModule {
 		return fmt.Sprintf("módulo %s: go.sum dice %s, el archivo da %s", e.Name, e.Declared, e.Got)
 	}

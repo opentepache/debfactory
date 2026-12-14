@@ -299,7 +299,8 @@ func TestAcceptLevel2(t *testing.T) {
 			b, _ = json.Marshal(hb)
 			f.write(filepath.Join(art, "build.json"), b)
 		}, "lintian"},
-		// specs/013: el componente .orig-vendor debe ser el del lockfile
+		// specs/013 y specs/014: el componente .orig-vendor (de Go o de
+		// cargo, el mismo campo vendor_sha256) debe ser el del lockfile
 		// (último caso: cambia el lockfile).
 		{"componente vendor ajeno", func() {
 			setVendor(t, f.root, fetch.SHA256([]byte("vendor del lockfile")))

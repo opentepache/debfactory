@@ -299,12 +299,31 @@ func (c *checker) phase009() {
 				c.add("deps.exclude_paths", "no aplica con manager go (el conjunto vendorizado ya es el mínimo)")
 			}
 		}
+		if d.Manager == "cargo" {
+			if m.Toolchain != nil && m.Toolchain.Name != "rust" {
+				c.add("deps.manager", "con manager cargo, toolchain.name debe ser rust (es %s)", m.Toolchain.Name)
+			}
+			if len(d.Skip) > 0 {
+				c.add("deps.skip", "no aplica con manager cargo (usa deps.remove para quitar archivos)")
+			}
+			if len(d.ExcludePaths) > 0 {
+				c.add("deps.exclude_paths", "no aplica con manager cargo (usa deps.remove para quitar archivos)")
+			}
+		} else {
+			if len(d.Builds) > 0 {
+				c.add("deps.builds", "solo aplica con manager cargo")
+			}
+			if len(d.Remove) > 0 {
+				c.add("deps.remove", "solo aplica con manager cargo")
+			}
+		}
 		for i, p := range m.Deps.ExcludePaths {
 			if path.IsAbs(p) || hasDotDot(p) {
 				c.add(fmt.Sprintf("deps.exclude_paths[%d]", i), "ruta inválida %q", p)
 			}
 		}
 	}
+	c.phase014()
 	seen := map[string]bool{}
 	for i, f := range m.Source.ExtraFiles {
 		at := fmt.Sprintf("source.extra_files[%d].path", i)
@@ -680,4 +699,75 @@ func (c *checker) licenseExceptions() {
 			}
 		}
 	}
+}
+
+// phase014 son las reglas de Rust (specs/014-rust-source-builds, data-model
+// §Manifiesto): componentes del toolchain, compilaciones de cargo, archivos
+// quitados de los crates y archivos regenerados del fuente.
+func (c *checker) phase014() {
+	m := c.m
+	cargo := m.Deps != nil && m.Deps.Manager == "cargo"
+	if len(m.Regenerated) > 0 && !cargo {
+		c.add("regenerated", "en esta fase solo aplica con deps.manager cargo")
+	}
+	if t := m.Toolchain; t != nil && len(t.Components) > 0 {
+		if t.Name != "rust" {
+			c.add("toolchain.components", "solo aplica al toolchain rust")
+		}
+		gpg := t.Signing != nil && t.Signing.GPG != nil
+		for i, x := range t.Components {
+			at := fmt.Sprintf("toolchain.components[%d]", i)
+			for _, f := range []struct{ name, tmpl string }{{"url", x.URL}, {"signature", x.Signature}} {
+				if f.tmpl == "" {
+					continue
+				}
+				if strings.Contains(f.tmpl, "{{arch}}") {
+					c.add(at+"."+f.name, "sin {{arch}}: un componente es el mismo para todas las arquitecturas")
+					continue
+				}
+				if _, err := t.ComponentURL(f.tmpl); err != nil {
+					c.add(at+"."+f.name, "%v", err)
+					continue
+				}
+				if hostOf(f.tmpl) != hostOf(t.URL) {
+					c.add(at+"."+f.name, "debe venir del mismo sitio que el toolchain (%s)", hostOf(t.URL))
+				}
+			}
+			if gpg && x.Signature == "" {
+				c.add(at+".signature", "obligatoria: el toolchain se firma con gpg")
+			}
+		}
+	}
+	if !cargo {
+		return
+	}
+	names := map[string]bool{}
+	for i, b := range m.Deps.Builds {
+		if names[b.Name] {
+			c.add(fmt.Sprintf("deps.builds[%d].name", i), "%s repetido", b.Name)
+		}
+		names[b.Name] = true
+		for _, tgt := range b.Targets {
+			if !m.Toolchain.HasStd(tgt) {
+				c.add(fmt.Sprintf("deps.builds[%d].targets", i), "%s necesita rust-std-%s en toolchain.components", tgt, tgt)
+			}
+		}
+	}
+	for i, x := range m.Deps.Remove {
+		// <directorio del crate>/<ruta>: al menos dos partes.
+		dir, rest, _ := strings.Cut(strings.TrimSuffix(x.Path, "/"), "/")
+		if badRelPath(x.Path) || dir == "" || rest == "" {
+			c.add(fmt.Sprintf("deps.remove[%d].path", i), "ruta inválida %q (<directorio del crate>/<ruta>, sin \"..\" ni comodines)", x.Path)
+		}
+	}
+	for i, x := range m.Regenerated {
+		if badRelPath(x.Path) || strings.HasPrefix(x.Path, "debian/") || strings.HasPrefix(x.Path, "vendor/") {
+			c.add(fmt.Sprintf("regenerated[%d].path", i), "ruta inválida %q (relativa a la raíz del fuente, sin \"..\", comodines, debian/ ni vendor/)", x.Path)
+		}
+	}
+}
+
+// badRelPath: ruta absoluta, con "..", comodines o barras invertidas.
+func badRelPath(p string) bool {
+	return p == "" || path.IsAbs(p) || hasDotDot(p) || IsGlob(p) || strings.Contains(p, "\\") || strings.Contains(p, "//")
 }

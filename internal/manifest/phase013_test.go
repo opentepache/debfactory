@@ -70,7 +70,7 @@ func TestPhase013Rules(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Schema: gestor desconocido.
-	if _, err := Parse([]byte(strings.Replace(g, "manager: go", "manager: cargo", 1)), "packages/tepache-hello-go.yaml"); err == nil {
-		t.Error("manager: cargo debería rechazarlo el schema")
+	if _, err := Parse([]byte(strings.Replace(g, "manager: go", "manager: npm", 1)), "packages/tepache-hello-go.yaml"); err == nil {
+		t.Error("manager: npm debería rechazarlo el schema")
 	}
 }

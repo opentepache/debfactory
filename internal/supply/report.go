@@ -41,10 +41,13 @@ type ToolchainReport struct {
 
 // DepsReport: dependencias del lenguaje verificadas y las omitidas.
 type DepsReport struct {
-	Manager string   `json:"manager,omitempty"` // zig | go (specs/013)
-	Count   int      `json:"count"`
-	Skipped []string `json:"skipped,omitempty"`
-	OK      bool     `json:"ok"`
+	Manager     string   `json:"manager,omitempty"` // zig | go (specs/013) | cargo (specs/014)
+	Count       int      `json:"count"`
+	Git         int      `json:"git,omitempty"`         // crates de git (specs/014)
+	Removed     int      `json:"removed,omitempty"`     // rutas de deps.remove (specs/014)
+	Regenerated int      `json:"regenerated,omitempty"` // rutas de regenerated (specs/014)
+	Skipped     []string `json:"skipped,omitempty"`
+	OK          bool     `json:"ok"`
 }
 
 // Write guarda el informe en JSON con sangría.

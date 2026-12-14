@@ -163,6 +163,7 @@ ejecutar `lock` actualiza el lockfile; el build verifica el módulo nuevo.
   las pruebas de las dependencias), y exigir que cada módulo dé exactamente el hash que fija
   `go.sum` de upstream. Los módulos de `go.sum` que no aportan ningún paquete a ese conjunto MUST NOT
   incluirse.
+  Nota: ampliado a Rust (gestor `cargo`) en specs/014.
 - **FR-005**: Los módulos verificados MUST ir en un componente propio del paquete fuente, como el de
   Zig, y su sha256 MUST quedar en el lockfile. Generarlo es una orden explícita (`lock`), nunca el
   build; cualquier diferencia posterior MUST hacer fallar la versión.

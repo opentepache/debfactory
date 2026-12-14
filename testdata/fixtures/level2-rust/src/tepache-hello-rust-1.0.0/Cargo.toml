@@ -1,0 +1,23 @@
+[package]
+name = "tepache-hello-rust"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+publish = false
+
+[dependencies]
+itoa = "1"
+hello-git = { git = "file:///git/hello-git.git", rev = "ea182155eae111e306f2bdaa00ab167757f29315" }
+# Opcional y desactivada: debe quedar como stub.
+ryu = { version = "1", optional = true }
+
+[features]
+extra = ["dep:ryu"]
+
+# Solo de Windows: debe quedar como stub.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation"] }
+
+[profile.release]
+strip = true

@@ -1,0 +1,16 @@
+[package]
+name = "hello"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.95"
+description = """
+Varias líneas [no es una tabla]
+"""
+keywords = ["a", "b"]
+
+[dependencies]
+itoa = { version = "1", default-features = false }
+gitdep = { git = "https://example.com/r", rev = "abc" }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = "0.59"

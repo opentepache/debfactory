@@ -9,6 +9,7 @@ import (
 	"debfactory/internal/config"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
+	"debfactory/internal/supply"
 	"debfactory/internal/testutil"
 )
 
@@ -116,5 +117,81 @@ func TestDepsLicensesGo(t *testing.T) {
 	_, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a")})
 	if err == nil || !strings.Contains(err.Error(), `la dependencia "example.com/nope" no está entre las resueltas`) {
 		t.Errorf("excepción sin módulo: %v", err)
+	}
+}
+
+// TestDepsLicensesCargo (specs/014 US3, research D10): el texto se busca en
+// el directorio de cada crate (con duplicados <n>-<v>); un crate de git sin
+// texto toma el de la raíz de su repositorio; un crate con build.rs y C suma
+// las licencias de sus subdirectorios.
+func TestDepsLicensesCargo(t *testing.T) {
+	cfg, err := config.Load(testutil.ProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	vendor, gitRoot := t.TempDir(), t.TempDir()
+	put := func(p, s string) {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	bsd := "Copyright (c) 2020 X\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n" +
+		"1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n" +
+		"2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n" +
+		"THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\n" +
+		"IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\n" +
+		"FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\n" +
+		"SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\n" +
+		"OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n"
+	put(filepath.Join(vendor, "foo-0.1.0", "LICENSE-MIT"), mitText)
+	put(filepath.Join(vendor, "foo", "COPYING"), "texto que nadie reconoce")
+	put(filepath.Join(vendor, "gitdep", "src", "lib.rs"), "")
+	put(filepath.Join(gitRoot, "LICENSE"), mitText)
+	put(filepath.Join(vendor, "zstd-sys", "LICENSE"), mitText)
+	put(filepath.Join(vendor, "zstd-sys", "build.rs"), "fn main() {}")
+	put(filepath.Join(vendor, "zstd-sys", "zstd", "lib", "zstd.c"), "int x;")
+	put(filepath.Join(vendor, "zstd-sys", "zstd", "LICENSE"), bsd)
+	put(filepath.Join(vendor, "nolic", "src", "lib.rs"), "")
+	// Sin licencia propia, la de su código C no le vale.
+	put(filepath.Join(vendor, "csys", "build.rs"), "fn main() {}")
+	put(filepath.Join(vendor, "csys", "libc", "x.c"), "int x;")
+	put(filepath.Join(vendor, "csys", "libc", "COPYING"), mitText)
+	commit := strings.Repeat("a", 40)
+	mgr := &cargoManager{res: &supply.CargoResult{
+		Dirs:     map[string]string{"foo 0.1.0": "foo-0.1.0", "foo 0.2.0": "foo", "gitdep 0.1.0": "gitdep", "zstd-sys 2.0.0": "zstd-sys", "nolic 1.0.0": "nolic", "csys 0.1.0": "csys"},
+		GitRoots: map[string]string{commit: gitRoot}}}
+	crate := func(n, v string) lock.Dep {
+		return lock.Dep{Name: n, Version: v, Hash: "sha256:" + strings.Repeat("b", 64)}
+	}
+	deps := []lock.Dep{crate("foo", "0.1.0"), crate("foo", "0.2.0"), {Name: "gitdep", Version: "0.1.0", Hash: "git:" + commit},
+		crate("nolic", "1.0.0"), crate("zstd-sys", "2.0.0"), crate("csys", "0.1.0")}
+	e := &Env{Root: t.TempDir(), Cfg: cfg}
+	m := &manifest.Manifest{Name: "p"}
+	_, err = e.depsLicenses(m, mgr, vendor, deps)
+	if err == nil || !strings.Contains(err.Error(), "foo: licencia no reconocida") ||
+		!strings.Contains(err.Error(), "nolic: sin archivo de licencia (declara license_exceptions con repo_file)") ||
+		!strings.Contains(err.Error(), "csys: sin archivo de licencia") ||
+		strings.Contains(err.Error(), "gitdep") || strings.Contains(err.Error(), "zstd") {
+		t.Fatalf("sin excepciones: %v", err)
+	}
+	put(filepath.Join(e.Root, "packages", "p", "licenses", "nolic.txt"), mitText)
+	put(filepath.Join(e.Root, "packages", "p", "licenses", "csys.txt"), mitText)
+	m.LicenseExceptions = []manifest.LicenseException{
+		{Dependency: "foo", Licenses: []string{"MIT"}, Reason: "texto revisado a mano"},
+		{Dependency: "nolic", Licenses: []string{"MIT"}, RepoFile: "licenses/nolic.txt", Reason: "el crate no trae el texto"},
+		{Dependency: "csys", Licenses: []string{"MIT"}, RepoFile: "licenses/csys.txt", Reason: "el crate no trae el texto"},
+	}
+	lic, err := e.depsLicenses(m, mgr, vendor, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(lic["MIT"], ", "); got != "foo, gitdep (raíz del repositorio), nolic, zstd-sys, csys" {
+		t.Errorf("MIT: %s", got)
+	}
+	if got := strings.Join(lic["BSD-2-Clause"], ", "); got != "zstd-sys" {
+		t.Errorf("licencias: %v", lic)
+	}
+	m.LicenseExceptions = append(m.LicenseExceptions, manifest.LicenseException{Dependency: "fuera", Licenses: []string{"MIT"}, Reason: "fuera del cierre"})
+	if _, err := e.depsLicenses(m, mgr, vendor, deps); err == nil || !strings.Contains(err.Error(), `"fuera"`) {
+		t.Errorf("excepción fuera del cierre: %v", err)
 	}
 }

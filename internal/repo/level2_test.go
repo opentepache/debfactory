@@ -194,13 +194,17 @@ func TestPublishLevel2(t *testing.T) {
 	}
 }
 
-// TestPublishLevel2Components (specs/009, research D3; specs/013): un paquete
-// fuente con componente .orig-zigdeps o .orig-vendor se publica; el componente queda en el estado y una
+// TestPublishLevel2Components (specs/009, research D3; specs/013; specs/014):
+// un paquete fuente con componente .orig-zigdeps o .orig-vendor (de Go o de
+// cargo) se publica; el componente queda en el estado y una
 // sola vez en el pool, y aptly lo encuentra junto a cada .dsc (sin él, aptly
 // rechaza el .dsc: "Unable to import file …orig-zigdeps.tar.xz").
 func TestPublishLevel2Components(t *testing.T) {
-	for comp, file := range map[string]string{"zigdeps": "p/build.zig.zon", "vendor": "example.com/a/a.go"} {
-		t.Run(comp, func(t *testing.T) {
+	for _, c := range []struct{ name, comp, file string }{
+		{"zigdeps", "zigdeps", "p/build.zig.zon"}, {"go", "vendor", "example.com/a/a.go"}, {"cargo", "vendor", "itoa/.cargo-checksum.json"},
+	} {
+		comp, file := c.comp, c.file
+		t.Run(c.name, func(t *testing.T) {
 			ctx := context.Background()
 			e, out := testEnv(t)
 			c := filepath.Join(t.TempDir(), "c")
