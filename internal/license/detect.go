@@ -16,8 +16,19 @@ import (
 //go:embed vim.lre
 var vimLRE string
 
+// unicode3LRE es el texto de la licencia Unicode-3.0 de SPDX
+// (license-list-data, text/Unicode-3.0.txt), que licensecheck no trae, con
+// los años del copyright como comodín. La usan los crates de ICU4X
+// (specs/014).
+//
+//go:embed unicode3.lre
+var unicode3LRE string
+
 // extra son las licencias que se reconocen además de las de licensecheck.
-var extra = []licensecheck.License{{ID: "Vim", Type: licensecheck.Notice, LRE: vimLRE, URL: "https://spdx.org/licenses/Vim.html"}}
+var extra = []licensecheck.License{
+	{ID: "Vim", Type: licensecheck.Notice, LRE: vimLRE, URL: "https://spdx.org/licenses/Vim.html"},
+	{ID: "Unicode-3.0", Type: licensecheck.Notice, LRE: unicode3LRE, URL: "https://spdx.org/licenses/Unicode-3.0.html"},
+}
 
 var scanner = sync.OnceValue(func() *licensecheck.Scanner {
 	s, err := licensecheck.NewScanner(append(licensecheck.BuiltinLicenses(), extra...))
