@@ -25,7 +25,8 @@ func writeFiles(t *testing.T, root string, files map[string]string) {
 }
 
 // TestFindPrebuilt (specs/014, research D9): binarios por firma y por
-// extensión; el código y el texto no.
+// extensión (con bytes nulos); el código y el texto no, aunque se llamen
+// .lib (COPYING.LIB, la LGPL de wayland-protocols-plasma).
 func TestFindPrebuilt(t *testing.T) {
 	pe := make([]byte, 0x80)
 	copy(pe, "MZ")
@@ -39,8 +40,10 @@ func TestFindPrebuilt(t *testing.T) {
 		"lib/macho":      string(macho),
 		"lib/libz.a":     "!<arch>\nfoo",
 		"assets/p.wasm":  "\x00asm\x01\x00\x00\x00",
-		"obj/a.obj":      "texto cualquiera",
-		"obj/b.lib":      "x",
+		"obj/a.obj":      "\x64\x86\x02\x00coff",
+		"obj/b.lib":      "x\x00",
+		"COPYING.LIB":    "GNU LIBRARY GENERAL PUBLIC LICENSE\n",
+		"obj/c.o":        "texto cualquiera",
 		"src/lib.rs":     "fn main() {}\n",
 		"data/table.blb": "texto\n",
 		"README.md":      "MZ no es un PE\n",

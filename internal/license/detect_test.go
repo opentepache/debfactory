@@ -44,3 +44,17 @@ func TestDetectVim(t *testing.T) {
 		t.Errorf("neovim: %v", d)
 	}
 }
+
+// TestDetectUnicode3: el LICENSE de los crates de ICU4X (Unicode-3.0, con
+// otros años de copyright que el texto de SPDX) se identifica.
+func TestDetectUnicode3(t *testing.T) {
+	text, err := os.ReadFile("../../testdata/licenses/icu_collections-2.1.1-LICENSE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Detect(text)
+	t.Logf("%v cobertura %.1f %%", d.IDs, d.Coverage)
+	if !slices.Contains(d.IDs, "Unicode-3.0") {
+		t.Errorf("detectado %v; falta Unicode-3.0", d.IDs)
+	}
+}

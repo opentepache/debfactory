@@ -127,7 +127,7 @@ func (f *fakeCargoFetcher) Tree(_ context.Context, _, _, _ string, args []string
 // toolchain: la verificación GPG se prueba en internal/supply) con un fuente
 // cuyo Cargo.lock fija los crates sintéticos, y sirve un instalador de Rust
 // falso. rustVersion cambia el rust-version de su Cargo.toml.
-func (h *harness) loadLevel2Rust(rustVersion string) (*fakeLevel2, *fakeCargoFetcher) {
+func (h *harness) loadLevel2Rust(rustVersion string, extra ...map[string]string) (*fakeLevel2, *fakeCargoFetcher) {
 	h.t.Helper()
 	dir := filepath.Join(repo, rustFixture)
 	if err := os.CopyFS(filepath.Join(h.root, "packages"), os.DirFS(dir)); err != nil {
@@ -165,6 +165,11 @@ func (h *harness) loadLevel2Rust(rustVersion string) (*fakeLevel2, *fakeCargoFet
 	lk.WriteString("\n[[package]]\nname = \"tepache-hello-rust\"\nversion = \"1.0.0\"\n")
 	files[root+"Cargo.lock"] = lk.String()
 	files[root+"Cargo.toml"] = "[package]\nname = \"tepache-hello-rust\"\nversion = \"1.0.0\"\nrust-version = \"" + rustVersion + "\"\n"
+	for _, x := range extra {
+		for k, v := range x {
+			files[root+k] = v
+		}
+	}
 	h.serve(rustSourceURL, targz(h.t, files))
 	r := "rust-1.99.1-x86_64-unknown-linux-gnu/"
 	h.serve(rustTCURL, targz(h.t, map[string]string{
@@ -310,6 +315,34 @@ func TestLevel2RustFailures(t *testing.T) {
 	err = h3.env.Lock(ctx, "tepache-hello-rust", true)
 	if err == nil || !strings.Contains(err.Error(), "falta: $(CARGO_BUILD_MAIN)") {
 		t.Fatalf("rules sin la variable: %v", err)
+	}
+}
+
+// TestLevel2RustPatches: lock aplica debian/patches antes de revisar la
+// configuración de cargo y vendorizar. El fuente trae un .cargo/config.toml
+// con un enlazador para Windows: sin parches lock falla; con el parche del
+// fixture, que lo quita, pasa y lo dice.
+func TestLevel2RustPatches(t *testing.T) {
+	ctx := context.Background()
+	cfg, err := os.ReadFile(filepath.Join(repo, rustFixture, "src/tepache-hello-rust-1.0.0/.cargo/config.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := map[string]string{".cargo/config.toml": string(cfg)}
+	h := newHarness(t)
+	h.loadLevel2Rust("1.80", extra)
+	os.RemoveAll(filepath.Join(h.root, "packages/tepache-hello-rust/debian/patches"))
+	err = h.env.Lock(ctx, "tepache-hello-rust", true)
+	if err == nil || !strings.Contains(err.Error(), "trae .cargo/config.toml con target.x86_64-pc-windows-gnu.linker") {
+		t.Fatalf("sin parche: %v", err)
+	}
+	h2 := newHarness(t)
+	h2.loadLevel2Rust("1.80", extra)
+	if err := h2.env.Lock(ctx, "tepache-hello-rust", true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h2.out.String(), "parches de debian/patches aplicados antes de resolver las dependencias: no-windows-linker.patch") {
+		t.Errorf("salida de lock:\n%s", h2.out.String())
 	}
 }
 
