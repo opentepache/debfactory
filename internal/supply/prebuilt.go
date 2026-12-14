@@ -25,7 +25,8 @@ type Prebuilt struct {
 var prebuiltExts = []string{".o", ".obj", ".a", ".lib", ".so", ".dll", ".dylib", ".exe", ".wasm"}
 
 // FindPrebuilt recorre root y devuelve, ordenados, los archivos que son
-// binarios por su firma (ELF, PE, Mach-O, ar, wasm) o por su extensión.
+// binarios por su firma (ELF, PE, Mach-O, ar, wasm) o por su extensión (si
+// no son texto).
 // No sigue enlaces simbólicos.
 func FindPrebuilt(root string) ([]Prebuilt, error) {
 	var out []Prebuilt
@@ -76,6 +77,12 @@ func prebuiltKind(p string) (string, error) {
 		case 0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe:
 			return "Mach-O", nil
 		}
+	}
+	// Por extensión, solo si no es texto: un objeto (COFF, por ejemplo) o una
+	// biblioteca tiene bytes nulos en su cabecera; un texto como
+	// COPYING.LIB (la LGPL) no.
+	if !bytes.Contains(head, []byte{0}) {
+		return "", nil
 	}
 	ext := strings.ToLower(filepath.Ext(p))
 	for _, e := range prebuiltExts {

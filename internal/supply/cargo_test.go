@@ -274,7 +274,7 @@ func TestResolveCargoClosure(t *testing.T) {
 		"--target aarch64-unknown-linux-gnu -p hello --no-default-features": "hello v1.0.0 (/src)\nfoo v0.2.0\n",
 		"--target x86_64-unknown-linux-gnu -p hello --no-default-features":  "hello v1.0.0 (/src)\nfoo v0.2.0\nserde_derive v1.0.0 (proc-macro)\n",
 	}
-	f.crates[1].files["tests/a.dll"] = "MZ"
+	f.crates[1].files["tests/a.dll"] = "MZ\x90\x00"
 	f.writeLock(t, src)
 	o := CargoOptions{Builds: []cargolock.Build{
 		{Name: "plugins", Targets: []string{"wasm32-wasip1"}, Packages: []string{"plugin"}, DefaultFeatures: true},
