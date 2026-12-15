@@ -26,10 +26,15 @@ Campos de primer nivel:
 | `updated` | string | `YYYY-MM-DD` UTC de la publicación más reciente |
 | `repo` | objeto | suites, componente, arquitecturas y keyring (fase 006) |
 | `commands` | objeto | órdenes de instalación por suite (fase 006) |
-| `packages` | lista | paquetes con textos `en`/`es`, versiones, suites, exclusiones y `provenance_file` (bytes en base64) |
+| `packages` | lista | paquetes con textos `en`/`es`, versiones, suites, exclusiones y `provenance_file` (bytes en base64); desde la fase 015, `categories` (opcional) |
+| `derivatives` | lista, opcional | desde la fase 015: distribuciones derivadas (`name`, `version`, `suite`, `label`) de `site.derivatives` |
+
+Los dos campos de la fase 015 son un cambio compatible; su detalle está en
+[specs/015-site-catalog/contracts/site-data.md](../../015-site-catalog/contracts/site-data.md).
 
 **Nombres reservados**: ningún `packages[].name` puede coincidir con una ruta de primer nivel del
-sitio. debfactory lo garantiza con `manifest.ReservedNames`, y la aplicación lo vuelve a
+sitio (`assets`, `es`, `guide` y, desde la fase 015, `category`, por `/packages/category/`).
+debfactory lo garantiza con `manifest.ReservedNames`, y la aplicación lo vuelve a
 comprobar con su propia copia de la lista. Si la lista cambia en uno de los dos repositorios, el
 otro se actualiza en el mismo ciclo de cambios.
 

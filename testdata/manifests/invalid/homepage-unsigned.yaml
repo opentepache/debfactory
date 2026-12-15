@@ -6,6 +6,7 @@ revision: 1
 level: 1
 tag: "{{version}}"
 summary: example tool downloaded from its site without a signature
+categories: [programming]
 description: |
   The artifact comes from the project's own site but no upstream signature
   is pinned, so nothing ties the download to upstream.

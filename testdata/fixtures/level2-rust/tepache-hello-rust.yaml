@@ -8,6 +8,7 @@ justification: |
   official Rust toolchain and its crates vendored and verified against
   Cargo.lock and the pinned git commit.
 summary: prints a greeting with two Rust crates
+categories: [programming]
 description: |
   Test package for level-2 Rust source builds; never published in production.
 homepage: https://github.com/opentepache/tepache-hello-rust

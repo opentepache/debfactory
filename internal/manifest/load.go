@@ -299,6 +299,8 @@ func messages(e *jsonschema.ValidationError) []string {
 		return []string{fmt.Sprintf("demasiado largo (máximo %d caracteres)", k.Want)}
 	case *kind.MinItems:
 		return []string{fmt.Sprintf("demasiado pocos elementos (mínimo %d)", k.Want)}
+	case *kind.UniqueItems:
+		return []string{fmt.Sprintf("valor repetido (elementos %d y %d)", k.Duplicates[0], k.Duplicates[1])}
 	case *kind.Minimum:
 		return []string{fmt.Sprintf("demasiado pequeño (mínimo %s)", k.Want.RatString())}
 	case *kind.MinProperties:

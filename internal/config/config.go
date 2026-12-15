@@ -335,14 +335,39 @@ type Site struct {
 	// App es opentepache-site instalado en la PC (specs/011-site-app,
 	// contracts/cli.md): el paso site la ejecuta. Obligatorio con Enabled.
 	App string `yaml:"app"`
+	// Derivatives son las distribuciones derivadas que usan los paquetes de
+	// una suite soportada: el sitio las nombra; no se compilan ni se prueban
+	// aparte (specs/015-site-catalog, data-model §2). En el orden del sitio.
+	Derivatives []Derivative `yaml:"derivatives"`
 }
 
-func (s Site) validate(r *RepoConfig) error {
+// Derivative es una distribución derivada y la suite en la que se basa.
+type Derivative struct {
+	Name    string `yaml:"name"`    // Linux Mint
+	Version string `yaml:"version"` // 22
+	Suite   string `yaml:"suite"`   // noble
+}
+
+func (s Site) validate(r *RepoConfig, suites Suites) error {
 	if strings.ContainsAny(s.Name, "\r\n") {
 		return errors.New("site.name: debe ser una sola línea")
 	}
 	if s.App != "" && (!filepath.IsAbs(s.App) || filepath.Clean(s.App) != s.App) {
 		return errors.New("site.app: debe ser una ruta absoluta")
+	}
+	seen := map[string]bool{}
+	for i, d := range s.Derivatives {
+		switch {
+		case strings.TrimSpace(d.Name) == "" || strings.TrimSpace(d.Version) == "":
+			return fmt.Errorf("site.derivatives[%d]: name y version son obligatorios", i)
+		case strings.ContainsAny(d.Name+d.Version, "\r\n"):
+			return fmt.Errorf("site.derivatives[%d]: name y version deben ser de una sola línea", i)
+		case !slices.ContainsFunc(suites, func(x Suite) bool { return x.Name == d.Suite }):
+			return fmt.Errorf("site.derivatives[%d]: la suite %q no está en suites", i, d.Suite)
+		case seen[d.Name+" "+d.Version]:
+			return fmt.Errorf("site.derivatives[%d]: %s %s está repetida", i, d.Name, d.Version)
+		}
+		seen[d.Name+" "+d.Version] = true
 	}
 	if !s.Enabled {
 		return nil
@@ -723,7 +748,7 @@ func (c *Config) validate() error {
 	if err := c.Watch.validate(c.CI.StateBranch); err != nil {
 		return err
 	}
-	return c.Site.validate(&c.Repo)
+	return c.Site.validate(&c.Repo, c.Suites)
 }
 
 // UnmarshalYAML lee el mapa de suites conservando su orden y rechazando

@@ -193,6 +193,9 @@
           "missing": "",
           "install": "sudo apt install --allow-downgrades aqua=2.66.1-0~tepache1"
         }
+      ],
+      "categories": [
+        "programming"
       ]
     },
     {
@@ -283,6 +286,9 @@
           "missing": "Debian 12",
           "install": "sudo apt install --allow-downgrades bob=4.2.1-0~tepache1"
         }
+      ],
+      "categories": [
+        "editors"
       ]
     },
     {
@@ -355,6 +361,9 @@
           "missing": "",
           "install": "sudo apt install --allow-downgrades buf=1.75.0-0~tepache1"
         }
+      ],
+      "categories": [
+        "programming"
       ]
     },
     {
@@ -427,7 +436,25 @@
           "missing": "",
           "install": "sudo apt install --allow-downgrades fnm=1.39.0-0~tepache1"
         }
+      ],
+      "categories": [
+        "shell",
+        "programming"
       ]
+    }
+  ],
+  "derivatives": [
+    {
+      "name": "Linux Mint",
+      "version": "22",
+      "suite": "noble",
+      "label": "Linux Mint 22"
+    },
+    {
+      "name": "LMDE",
+      "version": "7",
+      "suite": "trixie",
+      "label": "LMDE 7"
     }
   ]
 }

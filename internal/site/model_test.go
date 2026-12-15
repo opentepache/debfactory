@@ -1,8 +1,10 @@
 package site
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +64,37 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// TestLoadDerivatives (specs/015-site-catalog): las derivadas salen en el
+// orden de la configuración, con su etiqueta; sin derivadas, el campo se
+// omite.
+func TestLoadDerivatives(t *testing.T) {
+	f := newFixture(t)
+	m := f.load(t)
+	want := []Derivative{{"Linux Mint", "22", "noble", "Linux Mint 22"}, {"LMDE", "7", "trixie", "LMDE 7"}}
+	if !slices.Equal(m.Derivatives, want) {
+		t.Errorf("derivadas = %+v", m.Derivatives)
+	}
+	f.cfg.Site.Derivatives = nil
+	m = f.load(t)
+	js, err := json.Marshal(m)
+	if err != nil || m.Derivatives != nil || strings.Contains(string(js), `"derivatives"`) {
+		t.Errorf("sin derivadas: %+v, %v", m.Derivatives, err)
+	}
+}
+
+// TestLoadCategories (specs/015-site-catalog): las categorías salen en el
+// orden de manifest.Categories, no en el del manifiesto.
+func TestLoadCategories(t *testing.T) {
+	f := newFixture(t)
+	path := filepath.Join(f.root, "packages", "fnm", "fnm.yaml")
+	data, _ := os.ReadFile(path)
+	os.WriteFile(path, []byte(strings.Replace(string(data), "categories: [programming, shell]", "categories: [security, programming, shell, terminal]", 1)), 0o644)
+	m := f.load(t)
+	if got := strings.Join(m.Packages[3].Categories, ","); got != "terminal,shell,programming,security" {
+		t.Errorf("categorías de fnm = %s", got)
+	}
+}
+
 func TestLoadI18nAndParagraphs(t *testing.T) {
 	f := newFixture(t)
 	path := filepath.Join(f.root, "packages", "fnm", "fnm.yaml")
@@ -101,7 +134,7 @@ func TestLoadSkips(t *testing.T) {
 		t.Errorf("paquetes = %s", got)
 	}
 	ghost := m.Packages[3]
-	if ghost.Summary.EN != "" || len(ghost.Description.EN) != 0 || strings.Join(ghost.Versions[0].Architectures, ",") != "amd64" {
+	if ghost.Summary.EN != "" || len(ghost.Description.EN) != 0 || ghost.Categories != nil || strings.Join(ghost.Versions[0].Architectures, ",") != "amd64" {
 		t.Errorf("ghost = %+v", ghost)
 	}
 	if len(warns) != 1 || !strings.Contains(warns[0], "ghost está publicado pero no tiene manifiesto") {

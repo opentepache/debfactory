@@ -4,6 +4,7 @@ version: 1.39.0
 revision: 1
 level: 1
 summary: fast and simple Node.js version manager
+categories: [programming, shell]
 description: |
   fnm (Fast Node Manager) installs Node.js versions and switches between
   them per directory. Single static binary written in Rust.

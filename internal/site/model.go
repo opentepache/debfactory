@@ -29,6 +29,17 @@ type Model struct {
 	Repo     Repo      `json:"repo"`
 	Commands Commands  `json:"commands"`
 	Packages []Package `json:"packages"`
+	// Derivatives son las distribuciones derivadas de site.derivatives, en
+	// el orden de la configuración (specs/015-site-catalog, data-model §3).
+	Derivatives []Derivative `json:"derivatives,omitempty"`
+}
+
+// Derivative es una distribución derivada y la suite en la que se basa.
+type Derivative struct {
+	Name    string `json:"name"`    // Linux Mint
+	Version string `json:"version"` // 22
+	Suite   string `json:"suite"`   // noble
+	Label   string `json:"label"`   // Linux Mint 22
 }
 
 // Repo describe el repositorio APT.
@@ -104,6 +115,9 @@ type Package struct {
 	// Embedded son las copias embebidas declaradas en el manifiesto
 	// (constitución VII, 1.16.0): el sitio MUST mostrarlas.
 	Embedded []Embedded `json:"embedded,omitempty"`
+	// Categories son las categorías del catálogo del sitio, en el orden de
+	// manifest.Categories (specs/015-site-catalog, contracts/site-data.md).
+	Categories []string `json:"categories,omitempty"`
 }
 
 // Embedded es una copia embebida de una biblioteca en el binario oficial: la
@@ -269,6 +283,9 @@ func Load(cfg *config.Config, root string, st *repo.State, gen *repo.GenInfo, wa
 		},
 		Packages: []Package{},
 	}
+	for _, d := range cfg.Site.Derivatives {
+		m.Derivatives = append(m.Derivatives, Derivative{Name: d.Name, Version: d.Version, Suite: d.Suite, Label: d.Name + " " + d.Version})
+	}
 	if m.Name == "" {
 		m.Name = cfg.Repo.Label
 	}
@@ -319,6 +336,10 @@ func loadPackage(cfg *config.Config, root, name string, published []repo.Publish
 	} else {
 		p.Summary.EN = mf.Summary
 		p.Description.EN = paragraphs(mf.Description)
+		p.Categories = slices.Clone(mf.Categories)
+		slices.SortFunc(p.Categories, func(a, b string) int {
+			return slices.Index(manifest.Categories, a) - slices.Index(manifest.Categories, b)
+		})
 		p.License = mf.License.SPDX
 		p.Homepage = mf.Homepage
 		p.Upstream = mf.Upstream

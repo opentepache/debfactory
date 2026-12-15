@@ -5,6 +5,7 @@ version: 1.0.0
 revision: 1
 level: 1
 summary: example tool installed under another command name
+categories: [programming]
 description: |
   Placeholder showing a tool whose command is renamed to avoid a clash
   with another package, with completions and man page under the new name.

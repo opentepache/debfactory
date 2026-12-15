@@ -1,13 +1,16 @@
 package manifest
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"debfactory/internal/report"
+	"debfactory/schema"
 )
 
 const examples = "../../specs/001-manifest-deb-builder/contracts/examples/"
@@ -145,5 +148,53 @@ func TestManPageYAML(t *testing.T) {
 	m.Completions.Command = ""
 	if m.CompletionCommand() != "renamed-command" {
 		t.Errorf("sin command: %q", m.CompletionCommand())
+	}
+}
+
+// TestCategoriesSchema (specs/015-site-catalog): el enum de categories en el
+// schema es manifest.Categories, en el mismo orden.
+func TestCategoriesSchema(t *testing.T) {
+	var s struct {
+		Properties struct {
+			Categories struct {
+				Items struct {
+					Enum []string `json:"enum"`
+				} `json:"items"`
+			} `json:"categories"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(schema.ManifestV1, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Properties.Categories.Items.Enum; !slices.Equal(got, Categories) {
+		t.Errorf("enum del schema = %v, manifest.Categories = %v", got, Categories)
+	}
+}
+
+// TestParseCategories (specs/015-site-catalog, FR-001): categories es
+// obligatorio, con uno o más valores de la lista cerrada y sin repetir.
+func TestParseCategories(t *testing.T) {
+	fnm := readExample(t, "fnm")
+	line := regexp.MustCompile(`(?m)^categories: .*\n`)
+	if !line.MatchString(fnm) {
+		t.Fatal("el ejemplo fnm no declara categories")
+	}
+	for name, tc := range map[string]struct{ new, want string }{
+		"ausente":  {"", `packages/fnm.yaml: falta la propiedad "categories"`},
+		"vacía":    {"categories: []\n", "packages/fnm.yaml: categories: demasiado pocos elementos (mínimo 1)"},
+		"fuera":    {"categories: [programming, games]\n", "packages/fnm.yaml: categories[1]: valor no permitido (se admite: terminal, shell, editors, tui, files, git, ci, containers, programming, system, web, security)"},
+		"repetida": {"categories: [programming, programming]\n", "packages/fnm.yaml: categories: valor repetido (elementos 0 y 1)"},
+		"no lista": {"categories: programming\n", "packages/fnm.yaml: categories: tipo incorrecto (se esperaba array, hay string)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse([]byte(line.ReplaceAllString(fnm, tc.new)), "packages/fnm.yaml")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v\nse esperaba que contuviera %q", err, tc.want)
+			}
+		})
+	}
+	m, err := Parse([]byte(line.ReplaceAllString(fnm, "categories: [programming, shell]\n")), "packages/fnm.yaml")
+	if err != nil || !slices.Equal(m.Categories, []string{"programming", "shell"}) {
+		t.Errorf("dos categorías: %v, %v", m.Categories, err)
 	}
 }

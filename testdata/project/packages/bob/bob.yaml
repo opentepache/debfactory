@@ -4,6 +4,7 @@ version: 4.3.0
 revision: 1
 level: 1
 summary: version manager for Neovim
+categories: [editors]
 description: |
   bob installs, switches and removes Neovim versions (stable, nightly or a
   specific release) without touching the system Neovim.

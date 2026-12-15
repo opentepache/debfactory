@@ -13,6 +13,7 @@
     "level",
     "summary",
     "description",
+    "categories",
     "homepage",
     "upstream",
     "license",
@@ -58,7 +59,8 @@
         "enum": [
           "assets",
           "es",
-          "guide"
+          "guide",
+          "category"
         ]
       }
     },
@@ -85,6 +87,28 @@
       "minLength": 3,
       "maxLength": 80,
       "pattern": "^[^\\n]*[^.\\n]$"
+    },
+    "categories": {
+      "description": "Categorías del catálogo del sitio, una o más, sin repetir (specs/015-site-catalog, research D2). La lista es manifest.Categories.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "terminal",
+          "shell",
+          "editors",
+          "tui",
+          "files",
+          "git",
+          "ci",
+          "containers",
+          "programming",
+          "system",
+          "web",
+          "security"
+        ]
+      }
     },
     "description": {
       "type": "string",

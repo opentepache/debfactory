@@ -21,6 +21,7 @@ type Manifest struct {
 	Level         int               `yaml:"level"`
 	Summary       string            `yaml:"summary"`
 	Description   string            `yaml:"description"`
+	Categories    []string          `yaml:"categories"` // una o más de Categories (specs/015)
 	Homepage      string            `yaml:"homepage"`
 	Section       string            `yaml:"section"`
 	Upstream      string            `yaml:"upstream"`
@@ -423,12 +424,22 @@ type Text struct {
 	Description string `yaml:"description"`
 }
 
+// Categories es la lista cerrada de categorías del catálogo del sitio, en el
+// orden en que el sitio las presenta (specs/015-site-catalog, research D2).
+// El enum de categories en el schema MUST ser esta lista
+// (TestCategoriesSchema). La aplicación del sitio tiene su copia con las
+// traducciones: agregar una cambia los dos repositorios en el mismo ciclo,
+// primero el sitio.
+var Categories = []string{"terminal", "shell", "editors", "tui", "files", "git", "ci",
+	"containers", "programming", "system", "web", "security"}
+
 // ReservedNames son nombres de paquete que chocan con rutas del sitio web
 // (specs/006-repo-website, research D3): assets/, es/ y guide/, la guía paso a
-// paso. La aplicación del sitio (opentepache/site) tiene su propia copia: si
-// cambia aquí, cambia allá en el mismo ciclo (specs/011-site-app,
-// contracts/site-data.md).
-var ReservedNames = []string{"assets", "es", "guide"}
+// paso, y category, que pisaría /packages/category/, las páginas de categoría
+// (specs/015-site-catalog, research D6). La aplicación del sitio
+// (opentepache/site) tiene su propia copia: si cambia aquí, cambia allá en el
+// mismo ciclo (specs/011-site-app, contracts/site-data.md).
+var ReservedNames = []string{"assets", "es", "guide", "category"}
 
 // Watched indica si el detector revisa el paquete.
 func (w Watch) Watched() bool { return w.Enabled == nil || *w.Enabled }

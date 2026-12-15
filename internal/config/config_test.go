@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +56,8 @@ func TestLoadRepoConfig(t *testing.T) {
 	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Labels.RebuildAll != "rebuild-all" || c.CI.Destination != "r2" {
 		t.Errorf("ci = %+v", c.CI)
 	}
-	if c.Site != (Site{Enabled: true, Name: "OpenTepache", App: "/srv/debfactory/site/current/opentepache-site"}) {
+	if !reflect.DeepEqual(c.Site, Site{Enabled: true, Name: "OpenTepache", App: "/srv/debfactory/site/current/opentepache-site",
+		Derivatives: []Derivative{{"Linux Mint", "22", "noble"}, {"LMDE", "7", "trixie"}}}) {
 		t.Errorf("site = %+v", c.Site)
 	}
 	w := c.Watch
@@ -181,6 +184,13 @@ func TestLoadRejects(t *testing.T) {
 		"site.app relativa":    {`app: /srv/debfactory/site/current/opentepache-site`, "app: bin/opentepache-site", "site.app: debe ser una ruta absoluta"},
 		"site.app vacía":       {`app: /srv/debfactory/site/current/opentepache-site`, `app: ""`, "site.app: obligatorio si site.enabled"},
 		"site desconocido":     {`enabled: true            #`, "enabled: true\n  theme: dark #", "field theme not found"},
+		// Fase 015 (specs/015-site-catalog/data-model.md §2).
+		"derivada suite":       {`version: "22", suite: noble}`, `version: "22", suite: focal}`, `site.derivatives[0]: la suite "focal" no está en suites`},
+		"derivada sin nombre":  {`{name: "LMDE", version: "7"`, `{name: "", version: "7"`, "site.derivatives[1]: name y version son obligatorios"},
+		"derivada sin versión": {`version: "22", suite`, `version: " ", suite`, "site.derivatives[0]: name y version son obligatorios"},
+		"derivada multilínea":  {`{name: "LMDE", version: "7"`, `{name: "LM\nDE", version: "7"`, "site.derivatives[1]: name y version deben ser de una sola línea"},
+		"derivada repetida":    {`{name: "LMDE", version: "7"`, `{name: "Linux Mint", version: "22"`, "site.derivatives[1]: Linux Mint 22 está repetida"},
+		"derivada desconocido": {`suite: trixie}`, `suite: trixie, base: x}`, "field base not found"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -227,6 +237,32 @@ func TestFalsePositiveTags(t *testing.T) {
 		c.Lintian.FalsePositiveTags = []string{bad}
 		if err := c.validate(); err == nil {
 			t.Errorf("%s: se esperaba error", bad)
+		}
+	}
+}
+
+// TestSiteDerivativesOptional (specs/015-site-catalog): site.derivatives es
+// opcional y puede estar vacío.
+func TestSiteDerivativesOptional(t *testing.T) {
+	base, err := os.ReadFile(filepath.Join(testutil.ProjectRoot(), MainFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lic, err := os.ReadFile(filepath.Join(testutil.ProjectRoot(), LicensesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := regexp.MustCompile(`(?m)^  derivatives:.*\n(    - .*\n)+`)
+	if !block.Match(base) {
+		t.Fatal("la configuración de prueba no tiene site.derivatives")
+	}
+	for name, repl := range map[string]string{"ausente": "", "vacío": "  derivatives: []\n"} {
+		root := t.TempDir()
+		mustWrite(t, filepath.Join(root, MainFile), block.ReplaceAllString(string(base), repl))
+		mustWrite(t, filepath.Join(root, LicensesFile), string(lic))
+		c, err := Load(root)
+		if err != nil || len(c.Site.Derivatives) != 0 {
+			t.Errorf("%s: %v, %v", name, c, err)
 		}
 	}
 }

@@ -312,6 +312,14 @@ los archivos de la generación ni `debfactory.gpg`.
    ```
 
    Opcionalmente, `i18n.es` en los manifiestos para el resumen y la descripción en español.
+   Desde la fase 015, `site.derivatives` nombra en el sitio las derivadas que usan los paquetes de
+   una suite soportada; no se compilan ni se prueban aparte:
+
+   ```yaml
+     derivatives:
+       - {name: "Linux Mint", version: "22", suite: noble}
+       - {name: "LMDE", version: "7", suite: trixie}
+   ```
 5. **Comprobar.** Lanza la acción `site`, y después `GH_TOKEN=$(gh auth token) just ci-doctor`
    muestra ✅ en el sitio web, sus archivos protegidos, la versión del sitio, la aplicación
    instalada y el último disparo del temporizador.
@@ -323,6 +331,12 @@ los archivos de la generación ni `debfactory.gpg`.
   `site: serial N, P páginas, K KB la mayor; r2: subidas S, borradas B (opentepache-site X.Y.Z)`,
   o `site: serial N sin cambios en r2; nada que subir (…)`. Las páginas se ven al día en 1–2
   minutos (`Cache-Control` mutable de 60 s).
+- **Catálogo y categorías** (fase 015). `/packages/` lista todos los paquetes con un buscador y
+  `/packages/category/<id>/` cada categoría. Cada manifiesto declara una o más en `categories`,
+  de la lista cerrada `manifest.Categories` (el schema la valida). Agregar o quitar una categoría
+  cambia los dos repositorios: primero un release de opentepache-site con su nombre en `en` y
+  `es`, después debfactory (lista y schema), al final los manifiestos. Una categoría que la
+  aplicación no conoce se muestra con su identificador y deja un aviso en el log.
 - **Cambiar solo la página** es un release de opentepache-site (`vX.Y.Z` en ese repositorio) y
   `just site-install X.Y.Z`; no hace falta release de debfactory ni PR en `packages`. El siguiente
   disparo del temporizador, o la acción `site`, sube el sitio nuevo.

@@ -15,13 +15,14 @@ import (
 // la herramienta en 7cdb8e1). Si cambia a propósito el formato de nivel 1,
 // esta prueba lo hace visible. Los build.json se actualizaron en la fase 010
 // solo porque cambió el texto de value del manifiesto de ejemplo (su sha256 va
-// en build.json); los .deb son los mismos.
+// en build.json), y en la fase 015 porque el manifiesto ganó categories; los
+// .deb son los mismos.
 func TestLevel1Unchanged(t *testing.T) {
 	golden := map[string][2]string{ // arch -> {.deb, build.json}
 		"amd64": {"b99494af2443d85c48a8aa4d9481f5a3f4370374e8c5b8ee10abd936853f048c",
-			"d26b1541dacb1aa3a02695837a1c6f1cddeecd7c9b593bfdf2169cbbbe474c21"},
+			"55736f49a921c89ca0f22e6396832ccb3d174e24799294120728e605807f3110"},
 		"arm64": {"2e52ed1d49a67cd8b77695f6be87dc9aeab17bff3799744b8c710809aa17101e",
-			"07bd01357d78e6b9d6dcd0e95f81d56ae4a393a134efa56aa933664c9e8ffaa9"},
+			"9a8edb2994bd85c8f03fcdc57da21f0147025f28f47d43356e82fb1425c2b529"},
 	}
 	h := newHarness(t)
 	h.loadOK()
