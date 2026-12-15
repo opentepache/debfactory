@@ -57,7 +57,8 @@
         "description": "Nombres reservados por las rutas del sitio web (specs/006-repo-website, research D3).",
         "enum": [
           "assets",
-          "es"
+          "es",
+          "guide"
         ]
       }
     },
