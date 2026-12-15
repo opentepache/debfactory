@@ -184,7 +184,7 @@ func CosignBlobArgs(s *manifest.SigstoreSig, o Origin) []string {
 // confianza de GitHub queda en githubTrustedRootIn.
 func runCosign(ctx context.Context, file, bundle string, args []string) error {
 	if err := container.EnsureImage(ctx, CosignImageTag,
-		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates cosign && rm -rf /var/lib/apt/lists/*\n",
+		"FROM debian:trixie\nRUN "+container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates cosign")+" && rm -rf /var/lib/apt/lists/*\n",
 		"", imageMaxAge); err != nil {
 		return fmt.Errorf("imagen de cosign: %v", err)
 	}

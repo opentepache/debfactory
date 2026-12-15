@@ -250,7 +250,7 @@ const fetchImage = "debfactory-zigfetch"
 
 func ensureFetchImage(ctx context.Context) error {
 	if err := container.EnsureImage(ctx, fetchImage,
-		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\n",
+		"FROM debian:trixie\nRUN "+container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates")+" && rm -rf /var/lib/apt/lists/*\n",
 		"", imageMaxAge); err != nil {
 		return fmt.Errorf("imagen para bajar dependencias: %v", err)
 	}

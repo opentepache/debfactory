@@ -46,8 +46,8 @@ func ImageTag(suite, arch string) string { return "debfactory-build/" + suite + 
 
 func dockerfile(base string) string {
 	return "FROM " + base + "\n" +
-		"RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
-		"build-essential fakeroot dpkg-dev debhelper xz-utils && rm -rf /var/lib/apt/lists/* && " +
+		"RUN " + container.AptRetry("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "+
+		"build-essential fakeroot dpkg-dev debhelper xz-utils") + " && rm -rf /var/lib/apt/lists/* && " +
 		"useradd --create-home --shell /bin/sh " + builder + "\n"
 }
 
@@ -257,10 +257,7 @@ mkdir -p /build
 cp -r /in /build/in
 mkdir -p ` + BuildPath + `
 chown -R ` + builder + ` /build/in ` + BuildPath + `
-apt-get update
-apt-get full-upgrade -y --no-install-recommends
-apt-get build-dep -y --no-install-recommends "/build/in/$1"
-`
+` + container.AptRetry(`apt-get update && apt-get full-upgrade -y --no-install-recommends && apt-get build-dep -y --no-install-recommends "/build/in/$1"`) + "\n"
 	res, err := container.Exec(ctx, id, apt, []string{"sh", "-c", setup, "sh", spec.Source.DSC})
 	if err := failure("dependencias de compilación", res, err); err != nil {
 		return nil, err

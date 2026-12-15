@@ -37,7 +37,7 @@ const dep5Patch = `RUN grep -q 'my $parser = XML::LibXML->new;' ` + dep5File + `
 
 func dockerfile(base string) string {
 	return "FROM " + base + "\n" +
-		"RUN apt-get update && apt-get install -y lintian && rm -rf /var/lib/apt/lists/*\n" +
+		"RUN " + container.AptRetry("apt-get update && apt-get install -y lintian") + " && rm -rf /var/lib/apt/lists/*\n" +
 		dep5Patch
 }
 

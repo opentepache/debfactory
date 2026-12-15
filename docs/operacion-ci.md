@@ -117,6 +117,13 @@ Para una instalación nueva:
 - **Issues de fallo.** Título `fallo: <paquete> <versión> en <etapa>`, con el motivo y el enlace
   al log. Un fallo repetido añade un comentario; la ejecución que lo resuelve lo cierra. Son
   públicos.
+- **Réplica de Ubuntu atrasada.** `archive.ubuntu.com` y `security.ubuntu.com` reparten entre
+  varios servidores de Canonical, y alguno puede quedarse atrás en una actualización (404 de un
+  `.deb` que el índice ya anuncia). Cada `apt-get` de las imágenes y contenedores de debfactory
+  se reintenta hasta tres veces y, tras el primer fallo, cambia las fuentes de Ubuntu a
+  `azure.archive.ubuntu.com` (el mismo archivo firmado; apt sigue verificando `InRelease`). El
+  log del job muestra `debfactory: apt falló (intento N de 3)`. Debian y `ports.ubuntu.com` solo
+  reintentan.
 - **Ejecuciones manuales.** En `packages`, Actions → main → Run workflow:
 
   | Acción | Entradas | Efecto |
