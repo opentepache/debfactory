@@ -620,7 +620,7 @@ type ContainerCargoFetcher struct {
 // NewContainerCargoFetcher prepara la imagen y la caché de cargo (CARGO_HOME).
 func NewContainerCargoFetcher(ctx context.Context, toolchain, cache string) (*ContainerCargoFetcher, error) {
 	if err := container.EnsureImage(ctx, cargoFetchImage,
-		"FROM debian:trixie\nRUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git && rm -rf /var/lib/apt/lists/*\n",
+		"FROM debian:trixie\nRUN "+container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates git")+" && rm -rf /var/lib/apt/lists/*\n",
 		"", imageMaxAge); err != nil {
 		return nil, fmt.Errorf("imagen para bajar crates: %v", err)
 	}

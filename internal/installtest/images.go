@@ -21,6 +21,6 @@ func ImageTag(suite, arch string) string { return "debfactory-test/" + suite + "
 // EnsureImage prepara debfactory-test/<suite>:<arch>: la imagen oficial de la
 // suite con los índices de APT ya descargados.
 func EnsureImage(ctx context.Context, s config.Suite, arch string) error {
-	dockerfile := "FROM " + s.Image + "\nRUN apt-get update\n"
+	dockerfile := "FROM " + s.Image + "\nRUN " + container.AptRetry("apt-get update") + "\n"
 	return container.EnsureImage(ctx, ImageTag(s.Name, arch), dockerfile, container.Platform(arch), imageMaxAge)
 }

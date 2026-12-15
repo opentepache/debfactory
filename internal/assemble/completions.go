@@ -93,7 +93,7 @@ func prepareStage(files []File, stage string) error {
 // cliente TLS al arrancar.
 func ContainerGenerator(image string) Generator {
 	dockerfile := "FROM " + image + "\n" +
-		"RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*\n"
+		"RUN " + container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates") + " && rm -rf /var/lib/apt/lists/*\n"
 	return func(ctx context.Context, arch, stage string, argv []string) ([]byte, error) {
 		tag := "debfactory-completions:" + arch
 		if err := container.EnsureImage(ctx, tag, dockerfile, container.Platform(arch), 7*24*time.Hour); err != nil {

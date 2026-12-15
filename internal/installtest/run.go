@@ -94,7 +94,7 @@ func RunSuite(ctx context.Context, s config.Suite, d Deb) Result {
 			return fail(StageLifecycle, err.Error())
 		}
 	}
-	res, err := container.Exec(ctx, id, apt, []string{"apt-get", "install", "-y", "/dist/" + filepath.Base(abs)})
+	res, err := container.Exec(ctx, id, apt, []string{"sh", "-c", installScript, "sh", "/dist/" + filepath.Base(abs)})
 	if reason, bad := failed(res, err); bad {
 		return fail(StageInstall, reason)
 	}
@@ -161,9 +161,13 @@ var volatile = []string{"/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/v
 	"/var/lib/apt", "/var/lib/dpkg", "/var/lib/systemd", "/etc/ld.so.cache"}
 
 // satisfyScript instala las Pre-Depends y Depends del .deb (sin el paquete).
-const satisfyScript = `set -eu
+var satisfyScript = `set -eu
 deps=$(printf '%s, %s' "$(dpkg-deb -f "$1" Pre-Depends)" "$(dpkg-deb -f "$1" Depends)" | sed 's/^, //; s/, $//')
-[ -z "$deps" ] || apt-get satisfy -y "$deps"`
+[ -z "$deps" ] || ` + container.AptRetry(`apt-get satisfy -y "$deps"`)
+
+// installScript instala el .deb; las dependencias salen de la réplica, con
+// reintento (container.AptRetry).
+var installScript = "set -eu\n" + container.AptRetry(`apt-get install -y "$1"`)
 
 // snapshotScript lista los archivos del sistema fuera de los directorios
 // volátiles, que llegan como argumentos posicionales.
