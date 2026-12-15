@@ -424,8 +424,11 @@ type Text struct {
 }
 
 // ReservedNames son nombres de paquete que chocan con rutas del sitio web
-// (specs/006-repo-website, research D3).
-var ReservedNames = []string{"assets", "es"}
+// (specs/006-repo-website, research D3): assets/, es/ y guide/, la guía paso a
+// paso. La aplicación del sitio (opentepache/site) tiene su propia copia: si
+// cambia aquí, cambia allá en el mismo ciclo (specs/011-site-app,
+// contracts/site-data.md).
+var ReservedNames = []string{"assets", "es", "guide"}
 
 // Watched indica si el detector revisa el paquete.
 func (w Watch) Watched() bool { return w.Enabled == nil || *w.Enabled }
