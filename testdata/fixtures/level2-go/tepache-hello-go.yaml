@@ -7,6 +7,7 @@ justification: |
   Test fixture for level-2 Go builds (specs/013): built from source with the
   official Go toolchain and its modules vendored and verified against go.sum.
 summary: prints a greeting split with a Go module
+categories: [programming]
 description: |
   Test package for level-2 Go source builds; never published in production.
 homepage: https://github.com/opentepache/tepache-hello-go

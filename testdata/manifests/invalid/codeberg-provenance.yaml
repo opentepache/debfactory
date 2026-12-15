@@ -5,6 +5,7 @@ version: 1.0.0
 revision: 1
 level: 1
 summary: example Codeberg tool that asks for GitHub attestations
+categories: [programming]
 description: |
   Codeberg has no GitHub attestations, so a provenance origin makes no
   sense for this upstream.

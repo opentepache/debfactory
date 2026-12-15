@@ -6,6 +6,7 @@ revision: 1
 level: 1
 tag: release/{{version}}
 summary: example single static binary tool
+categories: [programming]
 description: |
   Placeholder showing the smallest valid manifest for a tool shipped as
   one static binary per architecture inside a tar.gz.

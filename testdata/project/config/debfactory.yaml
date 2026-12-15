@@ -99,3 +99,6 @@ site:                      # sitio web del repositorio (specs/006-repo-website, 
   enabled: true            # genera y sube el sitio en cada publicación
   name: OpenTepache        # nombre que muestra el sitio
   app: /srv/debfactory/site/current/opentepache-site   # opentepache-site (specs/011-site-app)
+  derivatives:             # se nombran en el sitio; no se compilan ni se prueban aparte (specs/015)
+    - {name: "Linux Mint", version: "22", suite: noble}
+    - {name: "LMDE", version: "7", suite: trixie}

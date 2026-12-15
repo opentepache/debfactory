@@ -10,6 +10,7 @@ version: 1.0.0
 revision: 1
 level: 1
 summary: tiny synthetic package for debfactory end-to-end tests
+categories: [programming]
 description: |
   tepache-tiny prints its version. It only exists in the debfactory test
   project, where the end-to-end tests build it from a local release.

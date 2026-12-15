@@ -5,6 +5,7 @@ revision: 1
 level: 1
 tag: "{{version}}"
 summary: example tool hosted on Codeberg with its own download site
+categories: [programming]
 description: |
   Placeholder for an upstream on Codeberg whose binaries are published on
   the project's own download site and signed with minisign.

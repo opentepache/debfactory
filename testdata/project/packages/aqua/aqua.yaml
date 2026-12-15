@@ -4,6 +4,7 @@ version: 2.66.1
 revision: 1
 level: 1
 summary: declarative CLI version manager
+categories: [programming]
 description: |
   aqua installs command line tools at the versions declared in a project
   configuration file, with checksum and policy verification.

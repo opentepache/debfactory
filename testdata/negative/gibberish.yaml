@@ -5,6 +5,7 @@ version: 1.0.0
 revision: 1
 level: 1
 summary: negative test fixture
+categories: [programming]
 description: |
   Fixture for the negative cases of SC-005; never published.
 homepage: https://github.com/example/gibberish

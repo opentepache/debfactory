@@ -7,6 +7,7 @@ justification: |
   Links against the system libcrypto, which changes per suite (libssl3 in
   bookworm, libssl3t64 in trixie); a single upstream binary cannot serve all.
 summary: prints the OpenSSL version it links against (built with zig cc)
+categories: [programming]
 description: |
   Test package for level-2 source builds; never published in production.
 homepage: https://github.com/opentepache/tepache-hello
