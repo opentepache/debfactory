@@ -636,6 +636,39 @@
             "ignore"
           ],
           "default": "trust"
+        },
+        "advisory_db": {
+          "description": "Identificador del paquete upstream en la base global de avisos de GitHub; sin él solo se consultan los avisos del repositorio upstream. Nunca se deduce (specs/016-security-cooldown, FR-003).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ecosystem",
+            "package"
+          ],
+          "properties": {
+            "ecosystem": {
+              "enum": [
+                "actions",
+                "composer",
+                "erlang",
+                "go",
+                "maven",
+                "npm",
+                "nuget",
+                "other",
+                "pip",
+                "pub",
+                "rubygems",
+                "rust",
+                "swift"
+              ]
+            },
+            "package": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^\\S+$"
+            }
+          }
         }
       }
     },

@@ -53,7 +53,7 @@ func TestLoadRepoConfig(t *testing.T) {
 	if c.Repo.Validity != (Validity{Days: 30, WarnDays: 7}) {
 		t.Errorf("repo.validity = %+v", c.Repo.Validity)
 	}
-	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Labels.RebuildAll != "rebuild-all" || c.CI.Destination != "r2" {
+	if c.CI.StatePRMaxAge != Duration(7*24*time.Hour) || c.CI.Labels.Pub != "debfactory-main" || c.CI.Labels.RebuildAll != "rebuild-all" || c.CI.Labels.Security != "security" || c.CI.Destination != "r2" {
 		t.Errorf("ci = %+v", c.CI)
 	}
 	if !reflect.DeepEqual(c.Site, Site{Enabled: true, Name: "OpenTepache", App: "/srv/debfactory/site/current/opentepache-site",
@@ -100,6 +100,19 @@ func TestWatchDefaults(t *testing.T) {
 	w = load("watch:\n  cooldown: 0h\n  rate_reserve: 0\n  interval: 2d\n").Watch
 	if w.CooldownDuration() != 0 || w.Reserve() != 0 || w.IntervalDuration() != 48*time.Hour {
 		t.Errorf("valores explícitos = %v %d %v", w.CooldownDuration(), w.Reserve(), w.IntervalDuration())
+	}
+	// Espera de seguridad (specs/016, FR-004): 6h por defecto, recortada a la
+	// normal si esta es menor; 0h y un valor igual a la normal son válidos.
+	if got := load("").Watch.SecurityCooldownDuration(); got != DefaultWatchSecurityCooldown {
+		t.Errorf("security_cooldown por defecto = %v", got)
+	}
+	if got := load("watch:\n  cooldown: 2h\n").Watch.SecurityCooldownDuration(); got != 2*time.Hour {
+		t.Errorf("security_cooldown recortado = %v; se esperaba 2h", got)
+	}
+	for in, want := range map[string]time.Duration{"0h": 0, "48h": 48 * time.Hour, "90m": 90 * time.Minute} {
+		if got := load("watch:\n  security_cooldown: " + in + "\n").Watch.SecurityCooldownDuration(); got != want {
+			t.Errorf("security_cooldown %s = %v", in, got)
+		}
 	}
 }
 
@@ -170,13 +183,16 @@ func TestLoadRejects(t *testing.T) {
 		"ci.state_branch":               {`state_branch: debfactory/state`, `state_branch: main`, "ci.state_branch no puede ser main"},
 		"ci.state_pr_max_age":           {`state_pr_max_age: 7d`, `state_pr_max_age: siete`, `duración "siete" inválida`},
 		// Fase 005 (specs/005-upstream-release-watch/data-model.md §2).
-		"watch.interval":            {`interval: 24h`, `interval: 30m`, "watch.interval: mínimo 1h"},
-		"watch.cooldown":            {`cooldown: 48h`, `cooldown: -1h`, "watch.cooldown: no puede ser negativo"},
-		"watch.rate_reserve":        {`rate_reserve: 500`, `rate_reserve: -1`, "watch.rate_reserve: no puede ser negativo"},
-		"watch.branch_prefix":       {`branch_prefix: debfactory/update/`, `branch_prefix: debfactory/update`, "watch.branch_prefix"},
-		"watch.branch_prefix main":  {`branch_prefix: debfactory/update/`, `branch_prefix: main/`, "choca con main"},
-		"watch.branch_prefix state": {`branch_prefix: debfactory/update/`, `branch_prefix: debfactory/`, "choca con main o con ci.state_branch"},
-		"watch desconocido":         {`rate_reserve: 500`, "rate_reserve: 500\n  app: x", "field app not found"},
+		"watch.interval": {`interval: 24h`, `interval: 30m`, "watch.interval: mínimo 1h"},
+		"watch.cooldown": {`cooldown: 48h`, `cooldown: -1h`, "watch.cooldown: no puede ser negativo"},
+		// Fase 016 (specs/016-security-cooldown/contracts/config-y-manifiesto.md).
+		"watch.security_cooldown negativo": {`cooldown: 48h`, "cooldown: 48h\n  security_cooldown: -1h", "watch.security_cooldown: no puede ser negativo"},
+		"watch.security_cooldown mayor":    {`cooldown: 48h`, "cooldown: 48h\n  security_cooldown: 72h", "watch.security_cooldown (72h) no puede ser mayor que watch.cooldown (48h)"},
+		"watch.rate_reserve":               {`rate_reserve: 500`, `rate_reserve: -1`, "watch.rate_reserve: no puede ser negativo"},
+		"watch.branch_prefix":              {`branch_prefix: debfactory/update/`, `branch_prefix: debfactory/update`, "watch.branch_prefix"},
+		"watch.branch_prefix main":         {`branch_prefix: debfactory/update/`, `branch_prefix: main/`, "choca con main"},
+		"watch.branch_prefix state":        {`branch_prefix: debfactory/update/`, `branch_prefix: debfactory/`, "choca con main o con ci.state_branch"},
+		"watch desconocido":                {`rate_reserve: 500`, "rate_reserve: 500\n  app: x", "field app not found"},
 		// Fase 006 (specs/006-repo-website/contracts/config.md).
 		"site.name vacío":      {`name: OpenTepache        #`, `name: ""        #`, "site.name: obligatorio si site.enabled"},
 		"site.name multilínea": {`name: OpenTepache        #`, `name: "a\nb"        #`, "site.name: debe ser una sola línea"},

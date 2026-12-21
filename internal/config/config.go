@@ -171,10 +171,13 @@ type CI struct {
 // (specs/005-upstream-release-watch, data-model.md §2). Todos los campos son
 // opcionales; los métodos devuelven el valor por defecto si faltan.
 type Watch struct {
-	Interval     Duration  `yaml:"interval"`      // entre ciclos; mínimo 1h; 24h
-	Cooldown     *Duration `yaml:"cooldown"`      // espera desde el release; global; 48h
-	RateReserve  *int      `yaml:"rate_reserve"`  // peticiones que el ciclo deja sin usar; 500
-	BranchPrefix string    `yaml:"branch_prefix"` // ramas del detector; debfactory/update/
+	Interval Duration  `yaml:"interval"` // entre ciclos; mínimo 1h; 24h
+	Cooldown *Duration `yaml:"cooldown"` // espera desde el release; global; 48h
+	// SecurityCooldown es la espera de una versión que corrige un aviso de
+	// seguridad publicado (specs/016-security-cooldown, FR-004); 6h.
+	SecurityCooldown *Duration `yaml:"security_cooldown"`
+	RateReserve      *int      `yaml:"rate_reserve"`  // peticiones que el ciclo deja sin usar; 500
+	BranchPrefix     string    `yaml:"branch_prefix"` // ramas del detector; debfactory/update/
 }
 
 // Level2 configura la compilación de paquetes de nivel 2
@@ -269,8 +272,11 @@ func (l Level2) validate() error {
 const (
 	DefaultWatchInterval = 24 * time.Hour
 	DefaultWatchCooldown = 48 * time.Hour
-	DefaultRateReserve   = 500
-	DefaultBranchPrefix  = "debfactory/update/"
+	// DefaultWatchSecurityCooldown es la espera de seguridad por defecto
+	// (specs/016, FR-004).
+	DefaultWatchSecurityCooldown = 6 * time.Hour
+	DefaultRateReserve           = 500
+	DefaultBranchPrefix          = "debfactory/update/"
 )
 
 // IntervalDuration es watch.interval.
@@ -287,6 +293,15 @@ func (w Watch) CooldownDuration() time.Duration {
 		return DefaultWatchCooldown
 	}
 	return time.Duration(*w.Cooldown)
+}
+
+// SecurityCooldownDuration es watch.security_cooldown. Sin valor, vale 6h
+// recortado a la espera normal (specs/016, FR-004).
+func (w Watch) SecurityCooldownDuration() time.Duration {
+	if w.SecurityCooldown == nil {
+		return min(DefaultWatchSecurityCooldown, w.CooldownDuration())
+	}
+	return time.Duration(*w.SecurityCooldown)
 }
 
 // Reserve es watch.rate_reserve.
@@ -313,6 +328,14 @@ func (w Watch) validate(stateBranch string) error {
 	}
 	if w.Cooldown != nil && *w.Cooldown < 0 {
 		return errors.New("watch.cooldown: no puede ser negativo")
+	}
+	if w.SecurityCooldown != nil {
+		if *w.SecurityCooldown < 0 {
+			return errors.New("watch.security_cooldown: no puede ser negativo")
+		}
+		if sc, c := time.Duration(*w.SecurityCooldown), w.CooldownDuration(); sc > c {
+			return fmt.Errorf("watch.security_cooldown (%s) no puede ser mayor que watch.cooldown (%s)", shortDuration(sc), shortDuration(c))
+		}
 	}
 	if w.RateReserve != nil && *w.RateReserve < 0 {
 		return errors.New("watch.rate_reserve: no puede ser negativo")
@@ -392,10 +415,21 @@ type CILabels struct {
 	// RebuildAll es la etiqueta de PR que obliga a reconstruir y comparar
 	// todo lo publicado (por defecto rebuild-all).
 	RebuildAll string `yaml:"rebuild_all"`
+	// Security es la etiqueta de los PR del detector que proponen una
+	// versión de seguridad (specs/016, FR-009); por defecto security.
+	Security string `yaml:"security"`
 }
 
 // Duration acepta los sufijos de time.ParseDuration y además "d" (días).
 type Duration time.Duration
+
+// shortDuration escribe 72h en lugar de 72h0m0s.
+func shortDuration(d time.Duration) string {
+	if d%time.Hour == 0 {
+		return fmt.Sprintf("%dh", d/time.Hour)
+	}
+	return d.String()
+}
 
 // UnmarshalYAML lee "7d", "36h", "90m"...
 func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
@@ -543,6 +577,9 @@ func (c *CI) validate(r *RepoConfig) error {
 	}
 	if c.Labels.RebuildAll == "" {
 		c.Labels.RebuildAll = "rebuild-all"
+	}
+	if c.Labels.Security == "" {
+		c.Labels.Security = "security"
 	}
 	if c.Labels.CI == c.Labels.Pub {
 		return errors.New("las etiquetas de los dos niveles deben ser distintas")

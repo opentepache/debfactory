@@ -322,11 +322,13 @@ func (r *Runner) GitHubChecks(ctx context.Context, gh *forge.Client, fix bool) [
 			add("herramienta pública ("+tr+")", !info.Private, msg)
 		}
 	}
-	// Etiquetas: la de los issues de fallo y rebuild-all, que obliga a una
+	// Etiquetas: la de los issues de fallo, security y rebuild-all, que obliga a una
 	// PR a reconstruir y comparar todo lo publicado (specs/010, D4).
 	for _, l := range []struct{ name, color, desc string }{
 		{r.Cfg.CI.FailureLabel, "d73a4a", "Fallo del pipeline de debfactory"},
 		{r.Cfg.CI.Labels.RebuildAll, "fbca04", "Reconstruir y comparar todo lo publicado en esta PR"},
+		// La de los PR del detector que corrigen un aviso (specs/016, FR-009).
+		{r.Cfg.CI.Labels.Security, "b60205", "Versión que corrige un aviso de seguridad (detector)"},
 	} {
 		if _, err := gh.GetLabel(ctx, l.name); err == nil {
 			add("etiqueta "+l.name, true, "")

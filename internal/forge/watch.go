@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"debfactory/internal/watch"
 )
 
 // Llamadas que usa el detector de versiones (specs/005-upstream-release-watch,
@@ -123,6 +125,131 @@ func ParseReleases(body []byte) ([]Release, error) {
 		return nil, fmt.Errorf("forge: releases: respuesta inválida: %v", err)
 	}
 	return rs, nil
+}
+
+// Avisos de seguridad (specs/016-security-cooldown, research D1). Las dos
+// consultas son condicionales como ListReleases: con etag, un 304 devuelve
+// notModified y no gasta el límite. Un 404 es "sin avisos" (body "[]").
+
+var advisoryNameRe = regexp.MustCompile(`^\S+$`)
+
+// RepoAdvisories pide los avisos publicados del repositorio upstream repo,
+// los más recientes primero (una página de 100).
+func (c *Client) RepoAdvisories(ctx context.Context, repo, etag string) (body []byte, newETag string, notModified bool, err error) {
+	if !repoNameRe.MatchString(repo) || strings.Contains(repo, "..") {
+		return nil, "", false, fmt.Errorf("forge: repositorio upstream inválido %q", repo)
+	}
+	return c.conditional(ctx, "/repos/"+repo+"/security-advisories?state=published&sort=published&direction=desc&per_page=100", etag)
+}
+
+// GlobalAdvisories pide los avisos revisados de la base global de GitHub que
+// afectan al paquete pkg del ecosistema dado.
+func (c *Client) GlobalAdvisories(ctx context.Context, ecosystem, pkg, etag string) (body []byte, newETag string, notModified bool, err error) {
+	if !advisoryNameRe.MatchString(ecosystem) || !advisoryNameRe.MatchString(pkg) {
+		return nil, "", false, fmt.Errorf("forge: paquete de la base de avisos inválido %q/%q", ecosystem, pkg)
+	}
+	q := url.Values{"type": {"reviewed"}, "ecosystem": {ecosystem}, "affects": {pkg}, "per_page": {"100"}}
+	return c.conditional(ctx, "/advisories?"+q.Encode(), etag)
+}
+
+func (c *Client) conditional(ctx context.Context, path, etag string) ([]byte, string, bool, error) {
+	var extra map[string]string
+	if etag != "" {
+		extra = map[string]string{"If-None-Match": etag}
+	}
+	resp, err := c.send(ctx, http.MethodGet, path, nil, extra)
+	if IsNotFound(err) {
+		return []byte("[]"), "", false, nil
+	}
+	if err != nil {
+		return nil, "", false, err
+	}
+	if resp.status == http.StatusNotModified {
+		return nil, etag, true, nil
+	}
+	return resp.data, resp.header.Get("ETag"), false, nil
+}
+
+type advisoryJSON struct {
+	GHSAID          string  `json:"ghsa_id"`
+	Severity        string  `json:"severity"`
+	Summary         string  `json:"summary"`
+	HTMLURL         string  `json:"html_url"`
+	WithdrawnAt     *string `json:"withdrawn_at"`
+	Vulnerabilities []struct {
+		Package struct {
+			Ecosystem string `json:"ecosystem"`
+			Name      string `json:"name"`
+		} `json:"package"`
+		PatchedVersions     string `json:"patched_versions"`
+		FirstPatchedVersion string `json:"first_patched_version"`
+	} `json:"vulnerabilities"`
+}
+
+func (a advisoryJSON) advisory() watch.Advisory {
+	return watch.Advisory{ID: a.GHSAID, Severity: a.Severity, Summary: a.Summary, URL: a.HTMLURL,
+		Withdrawn: a.WithdrawnAt != nil && *a.WithdrawnAt != ""}
+}
+
+func parseAdvisories(body []byte) ([]advisoryJSON, error) {
+	var as []advisoryJSON
+	if err := json.Unmarshal(body, &as); err != nil {
+		return nil, fmt.Errorf("forge: avisos: respuesta inválida: %v", err)
+	}
+	return as, nil
+}
+
+// ParseRepoAdvisories decodifica la respuesta de RepoAdvisories: cuentan las
+// versiones corregidas de todas las vulnerabilidades del aviso.
+func ParseRepoAdvisories(body []byte) ([]watch.Advisory, error) {
+	as, err := parseAdvisories(body)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]watch.Advisory, 0, len(as))
+	for _, a := range as {
+		adv := a.advisory()
+		for _, v := range a.Vulnerabilities {
+			adv.Patched = append(adv.Patched, watch.PatchedVersions(v.PatchedVersions)...)
+		}
+		out = append(out, adv)
+	}
+	return out, nil
+}
+
+// ParseGlobalAdvisories decodifica la respuesta de GlobalAdvisories: solo
+// cuentan las vulnerabilidades del paquete pedido.
+func ParseGlobalAdvisories(body []byte, ecosystem, pkg string) ([]watch.Advisory, error) {
+	as, err := parseAdvisories(body)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]watch.Advisory, 0, len(as))
+	for _, a := range as {
+		adv := a.advisory()
+		for _, v := range a.Vulnerabilities {
+			if v.Package.Ecosystem == ecosystem && v.Package.Name == pkg {
+				adv.Patched = append(adv.Patched, watch.PatchedVersions(v.FirstPatchedVersion)...)
+			}
+		}
+		out = append(out, adv)
+	}
+	return out, nil
+}
+
+// AddLabels pone etiquetas a un PR (por la API de issues).
+func (c *Client) AddLabels(ctx context.Context, number int, labels []string) error {
+	_, err := c.do(ctx, http.MethodPost, c.repoPath("/issues/%d/labels", number), map[string]any{"labels": labels}, nil)
+	return err
+}
+
+// RemoveLabel quita una etiqueta de un PR; si no la tiene, no es un error.
+func (c *Client) RemoveLabel(ctx context.Context, number int, name string) error {
+	_, err := c.do(ctx, http.MethodDelete, c.repoPath("/issues/%d/labels/%s", number, url.PathEscape(name)), nil, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 // ListOpenPRs devuelve los PR abiertos contra base (todas las páginas).

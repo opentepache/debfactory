@@ -409,6 +409,16 @@ type Watch struct {
 	Enabled        *bool  `yaml:"enabled"`         // false excluye el paquete (por defecto true)
 	AutoMerge      bool   `yaml:"auto_merge"`      // FR-013; por defecto false
 	PrereleaseFlag string `yaml:"prerelease_flag"` // trust | ignore (FR-003a); por defecto trust
+	// AdvisoryDB identifica el paquete upstream en la base global de avisos
+	// de GitHub (specs/016-security-cooldown, FR-003). Opcional.
+	AdvisoryDB *AdvisoryDB `yaml:"advisory_db"`
+}
+
+// AdvisoryDB es el ecosistema y el nombre del paquete upstream en la base
+// global de avisos de GitHub (p. ej. go y github.com/gohugoio/hugo).
+type AdvisoryDB struct {
+	Ecosystem string `yaml:"ecosystem"`
+	Package   string `yaml:"package"`
 }
 
 // I18n son las traducciones que solo usa el sitio web (specs/006-repo-website,

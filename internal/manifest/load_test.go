@@ -56,6 +56,21 @@ func TestParseWatch(t *testing.T) {
 	}
 }
 
+// TestParseAdvisoryDB: watch.advisory_db es opcional (specs/016, FR-003).
+func TestParseAdvisoryDB(t *testing.T) {
+	src := readExample(t, "fnm") + "watch:\n  advisory_db: {ecosystem: npm, package: fnm}\n"
+	m, err := Parse([]byte(src), "packages/fnm.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Watch.AdvisoryDB == nil || *m.Watch.AdvisoryDB != (AdvisoryDB{Ecosystem: "npm", Package: "fnm"}) {
+		t.Errorf("advisory_db = %+v", m.Watch.AdvisoryDB)
+	}
+	if m, _ := Parse([]byte(readExample(t, "fnm")), "packages/fnm.yaml"); m.Watch.AdvisoryDB != nil {
+		t.Errorf("sin advisory_db = %+v", m.Watch.AdvisoryDB)
+	}
+}
+
 func TestParseI18n(t *testing.T) {
 	src := readExample(t, "fnm") + "i18n:\n  es:\n    summary: gestor de versiones de Node.js\n"
 	m, err := Parse([]byte(src), "packages/fnm.yaml")
@@ -88,25 +103,29 @@ func TestParseReserved(t *testing.T) {
 func TestParseErrors(t *testing.T) {
 	fnm := readExample(t, "fnm")
 	cases := map[string]struct{ old, new, want string }{
-		"required":     {"  file: {repo: LICENSE}\n", "", `packages/fnm.yaml: license: falta la propiedad "file"`},
-		"additional":   {"revision: 1\n", "revision: 1\nhomepgae: x\n", `packages/fnm.yaml: propiedad desconocida "homepgae"`},
-		"enum":         {"format: zip", "format: rar", "packages/fnm.yaml: artifact.format: valor no permitido (se admite: binary, zip, tar.gz, tar.xz)"},
-		"level enum":   {"level: 1", "level: 3", "packages/fnm.yaml: level: valor no permitido (se admite: 1, 2)"},
-		"pattern":      {"upstream: Schniz/fnm", "upstream: Schniz", "packages/fnm.yaml: upstream: no cumple el formato"},
-		"type":         {"revision: 1", "revision: uno", "packages/fnm.yaml: revision: tipo incorrecto (se esperaba integer, hay string)"},
-		"minimum":      {"revision: 1", "revision: 0", "packages/fnm.yaml: revision: demasiado pequeño (mínimo 1)"},
-		"minLength":    {"summary: fast and simple Node.js version manager", "summary: ab", "packages/fnm.yaml: summary: demasiado corto (mínimo 3 caracteres)"},
-		"exactlyOne":   {"file: {repo: LICENSE}", "file: {repo: LICENSE, archive: LICENSE}", "packages/fnm.yaml: license.file: debe tener exactamente una de: archive, repo"},
-		"array index":  {"{src: fnm, dst: /usr/bin/}", "{src: fnm, dst: /bin/}", "packages/fnm.yaml: install[0].dst: no cumple el formato"},
-		"format":       {"homepage: https://github.com/Schniz/fnm", "homepage: https://exa mple.com", "packages/fnm.yaml: homepage: formato inválido"},
-		"duplicada":    {"revision: 1\n", "revision: 1\nrevision: 2\n", `clave duplicada "revision"`},
-		"YAML roto":    {"revision: 1\n", "revision: [1\n", "YAML inválido"},
-		"completions1": {"bash: {generate: fnm completions --shell bash}", "bash: {}", "packages/fnm.yaml: completions.bash: debe tener exactamente una de: file, generate"},
-		"watch enum":   {"revision: 1\n", "revision: 1\nwatch: {prerelease_flag: maybe}\n", "packages/fnm.yaml: watch.prerelease_flag: valor no permitido (se admite: trust, ignore)"},
-		"watch tipo":   {"revision: 1\n", "revision: 1\nwatch: {auto_merge: si}\n", "packages/fnm.yaml: watch.auto_merge: tipo incorrecto (se esperaba boolean, hay string)"},
-		"watch campo":  {"revision: 1\n", "revision: 1\nwatch: {automerge: true}\n", `packages/fnm.yaml: watch: propiedad desconocida "automerge"`},
-		"i18n idioma":  {"revision: 1\n", "revision: 1\ni18n: {fr: {summary: gestionnaire}}\n", `packages/fnm.yaml: i18n: propiedad desconocida "fr"`},
-		"i18n punto":   {"revision: 1\n", "revision: 1\ni18n: {es: {summary: gestor de versiones.}}\n", "packages/fnm.yaml: i18n.es.summary: no cumple el formato"},
+		"required":               {"  file: {repo: LICENSE}\n", "", `packages/fnm.yaml: license: falta la propiedad "file"`},
+		"additional":             {"revision: 1\n", "revision: 1\nhomepgae: x\n", `packages/fnm.yaml: propiedad desconocida "homepgae"`},
+		"enum":                   {"format: zip", "format: rar", "packages/fnm.yaml: artifact.format: valor no permitido (se admite: binary, zip, tar.gz, tar.xz)"},
+		"level enum":             {"level: 1", "level: 3", "packages/fnm.yaml: level: valor no permitido (se admite: 1, 2)"},
+		"pattern":                {"upstream: Schniz/fnm", "upstream: Schniz", "packages/fnm.yaml: upstream: no cumple el formato"},
+		"type":                   {"revision: 1", "revision: uno", "packages/fnm.yaml: revision: tipo incorrecto (se esperaba integer, hay string)"},
+		"minimum":                {"revision: 1", "revision: 0", "packages/fnm.yaml: revision: demasiado pequeño (mínimo 1)"},
+		"minLength":              {"summary: fast and simple Node.js version manager", "summary: ab", "packages/fnm.yaml: summary: demasiado corto (mínimo 3 caracteres)"},
+		"exactlyOne":             {"file: {repo: LICENSE}", "file: {repo: LICENSE, archive: LICENSE}", "packages/fnm.yaml: license.file: debe tener exactamente una de: archive, repo"},
+		"array index":            {"{src: fnm, dst: /usr/bin/}", "{src: fnm, dst: /bin/}", "packages/fnm.yaml: install[0].dst: no cumple el formato"},
+		"format":                 {"homepage: https://github.com/Schniz/fnm", "homepage: https://exa mple.com", "packages/fnm.yaml: homepage: formato inválido"},
+		"duplicada":              {"revision: 1\n", "revision: 1\nrevision: 2\n", `clave duplicada "revision"`},
+		"YAML roto":              {"revision: 1\n", "revision: [1\n", "YAML inválido"},
+		"completions1":           {"bash: {generate: fnm completions --shell bash}", "bash: {}", "packages/fnm.yaml: completions.bash: debe tener exactamente una de: file, generate"},
+		"watch enum":             {"revision: 1\n", "revision: 1\nwatch: {prerelease_flag: maybe}\n", "packages/fnm.yaml: watch.prerelease_flag: valor no permitido (se admite: trust, ignore)"},
+		"watch tipo":             {"revision: 1\n", "revision: 1\nwatch: {auto_merge: si}\n", "packages/fnm.yaml: watch.auto_merge: tipo incorrecto (se esperaba boolean, hay string)"},
+		"watch campo":            {"revision: 1\n", "revision: 1\nwatch: {automerge: true}\n", `packages/fnm.yaml: watch: propiedad desconocida "automerge"`},
+		"advisory_db ecosistema": {"revision: 1\n", "revision: 1\nwatch: {advisory_db: {ecosystem: cargo, package: x}}\n", "packages/fnm.yaml: watch.advisory_db.ecosystem: valor no permitido"},
+		"advisory_db vacío":      {"revision: 1\n", "revision: 1\nwatch: {advisory_db: {ecosystem: go, package: \"\"}}\n", "packages/fnm.yaml: watch.advisory_db.package: demasiado corto"},
+		"advisory_db incompleto": {"revision: 1\n", "revision: 1\nwatch: {advisory_db: {ecosystem: go}}\n", "packages/fnm.yaml: watch.advisory_db: falta la propiedad \"package\""},
+		"advisory_db campo":      {"revision: 1\n", "revision: 1\nwatch: {advisory_db: {ecosystem: go, package: x, name: y}}\n", `packages/fnm.yaml: watch.advisory_db: propiedad desconocida "name"`},
+		"i18n idioma":            {"revision: 1\n", "revision: 1\ni18n: {fr: {summary: gestionnaire}}\n", `packages/fnm.yaml: i18n: propiedad desconocida "fr"`},
+		"i18n punto":             {"revision: 1\n", "revision: 1\ni18n: {es: {summary: gestor de versiones.}}\n", "packages/fnm.yaml: i18n.es.summary: no cumple el formato"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
