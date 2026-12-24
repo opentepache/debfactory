@@ -243,6 +243,8 @@ detiene antes de agotarlo, lo registra y el ciclo siguiente revisa los paquetes 
   global en el repositorio de paquetes; MUST aplicarse a todos los paquetes, con o sin auto-merge,
   y también a los ciclos lanzados a mano. Se cuenta desde la fecha de publicación del release
   upstream.
+  *Nota (specs/016-security-cooldown)*: la excepción es una versión que corrige un aviso de
+  seguridad publicado, que espera `watch.security_cooldown` (6 h por defecto).
 - **FR-005**: Dos ciclos MUST NOT correr a la vez; un ciclo que encuentra otro en marcha MUST
   terminar sin efectos.
 

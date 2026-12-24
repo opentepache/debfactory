@@ -38,7 +38,7 @@ func TestPick(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			cand, wait := Pick(c.current, "v{{version}}", false, c.releases, now, c.cooldown)
+			cand, wait, next := Pick(c.current, "v{{version}}", false, c.releases, now, Constant(c.cooldown))
 			got := ""
 			if cand != nil {
 				got = cand.To
@@ -62,8 +62,53 @@ func TestPick(t *testing.T) {
 					t.Errorf("elegible = %v; se esperaba %v", wait.Eligible, pub.Add(c.cooldown))
 				}
 			}
+			if (wait == nil) != next.IsZero() {
+				t.Errorf("next = %v con espera %v", next, wait)
+			}
 			if w != c.waiting {
 				t.Errorf("en espera = %q; se esperaba %q", w, c.waiting)
+			}
+		})
+	}
+}
+
+// TestPickPerVersion: espera por versión y next (specs/016, research D3).
+func TestPickPerVersion(t *testing.T) {
+	now := time.Date(2026, 12, 14, 22, 0, 0, 0, time.UTC)
+	ago := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	rel := func(tag string, h int) Release { return Release{Tag: tag, PublishedAt: ago(h)} }
+	security := map[string]bool{"0.172.3": true, "0.172.4": true}
+	wait := func(v string) time.Duration {
+		if security[v] {
+			return 6 * time.Hour
+		}
+		return 48 * time.Hour
+	}
+	cases := []struct {
+		name     string
+		releases []Release
+		want     string
+		waiting  string
+		next     time.Time
+	}{
+		{"seguridad cumplida", []Release{rel("v0.172.3", 7)}, "0.172.3", "", time.Time{}},
+		{"seguridad en espera", []Release{rel("v0.172.3", 3)}, "", "0.172.3", ago(3).Add(6 * time.Hour)},
+		{"normal en espera", []Release{rel("v0.173.0", 7)}, "", "0.173.0", ago(7).Add(48 * time.Hour)},
+		{"la más alta elegible", []Release{rel("v0.172.3", 9), rel("v0.172.4", 7), rel("v0.173.0", 7)}, "0.172.4", "0.173.0", ago(7).Add(48 * time.Hour)},
+		{"next es la primera en cumplir", []Release{rel("v0.173.0", 1), rel("v0.172.4", 2)}, "", "0.173.0", ago(2).Add(6 * time.Hour)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			cand, w, next := Pick("0.172.2", "v{{version}}", false, c.releases, now, wait)
+			got, gw := "", ""
+			if cand != nil {
+				got = cand.To
+			}
+			if w != nil {
+				gw = w.Version
+			}
+			if got != c.want || gw != c.waiting || !next.Equal(c.next) {
+				t.Errorf("Pick = %q, %q, %v; se esperaba %q, %q, %v", got, gw, next, c.want, c.waiting, c.next)
 			}
 		})
 	}

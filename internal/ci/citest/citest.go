@@ -89,6 +89,11 @@ type FakeGitHub struct {
 	// versiones (fase 005). NotModified cuenta las respuestas 304.
 	Releases    map[string][]Release
 	NotModified int
+	// Avisos de seguridad (fase 016): RepoAdvisories por repositorio
+	// upstream ("owner/repo") y GlobalAdvisories por "ecosistema/paquete",
+	// como el JSON que devuelve la API. Se sirven con ETag.
+	RepoAdvisories   map[string]string
+	GlobalAdvisories map[string]string
 	// Límite de peticiones simulado: solo para las peticiones con RateToken;
 	// cada una (salvo los 304) gasta una de RateRemaining y, a 0, la API
 	// responde 403 de límite. RateToken vacío = sin límite.
@@ -119,6 +124,10 @@ var (
 	releasesRe   = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/releases$`)
 	releaseTagRe = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/releases/tags/([^/]+)$`)
 	userRe       = regexp.MustCompile(`^/users/([^/]+)$`)
+	// Fase 016.
+	repoAdvRe     = regexp.MustCompile(`^/repos/([^/]+/[^/]+)/security-advisories$`)
+	issueLabelsRe = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/(\d+)/labels$`)
+	issueLabelRe  = regexp.MustCompile(`^/repos/[^/]+/[^/]+/issues/(\d+)/labels/([^/]+)$`)
 	// Fase 010.
 	commitPullsRe = regexp.MustCompile(`^/repos/[^/]+/[^/]+/commits/([0-9a-f]+)/pulls$`)
 )
@@ -127,7 +136,8 @@ var (
 func NewFakeGitHub(t *testing.T) *FakeGitHub {
 	t.Helper()
 	f := &FakeGitHub{next: 1, Issues: map[int]*Issue{}, PRs: map[int]*PR{}, Config: map[string]any{},
-		Statuses: map[string]map[string]string{}, Releases: map[string][]Release{}}
+		Statuses: map[string]map[string]string{}, Releases: map[string][]Release{},
+		RepoAdvisories: map[string]string{}, GlobalAdvisories: map[string]string{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.handle))
 	t.Cleanup(f.Close)
 	return f
@@ -166,6 +176,30 @@ func (f *FakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 		relBody, etag = f.releasesJSON(m[1])
 		w.Header().Set("ETag", etag)
 		notModified = r.Header.Get("If-None-Match") == etag
+	}
+	// Avisos (fase 016): el cuerpo configurado o 404 si no hay.
+	advBody, advFound := "", false
+	if m := repoAdvRe.FindStringSubmatch(p); m != nil && r.Method == "GET" {
+		advBody, advFound = f.RepoAdvisories[m[1]], true
+		if advBody == "" {
+			advBody = "[]"
+		}
+	} else if p == "/advisories" && r.Method == "GET" {
+		q := r.URL.Query()
+		if q.Get("type") != "reviewed" {
+			http.Error(w, `{"message":"falta type=reviewed"}`, 400)
+			return
+		}
+		advBody, advFound = f.GlobalAdvisories[q.Get("ecosystem")+"/"+q.Get("affects")], true
+		if advBody == "" {
+			advBody = "[]"
+		}
+	}
+	if advFound {
+		sum := sha256.Sum256([]byte(advBody))
+		etag := `"` + hex.EncodeToString(sum[:8]) + `"`
+		w.Header().Set("ETag", etag)
+		relBody, notModified = []byte(advBody), r.Header.Get("If-None-Match") == etag
 	}
 	if f.RateToken != "" && r.Header.Get("Authorization") == "Bearer "+f.RateToken {
 		w.Header().Set("X-RateLimit-Limit", "5000")
@@ -347,6 +381,31 @@ func (f *FakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(200, map[string]string{"name": name})
+	case r.Method == "POST" && issueLabelsRe.MatchString(p):
+		n, _ := strconv.Atoi(issueLabelsRe.FindStringSubmatch(p)[1])
+		pr, ok := f.PRs[n]
+		if !ok {
+			reply(404, map[string]string{"message": "Not Found"})
+			return
+		}
+		ls, _ := in["labels"].([]any)
+		for _, l := range ls {
+			if s, _ := l.(string); s != "" && !slices.Contains(pr.Labels, s) {
+				pr.Labels = append(pr.Labels, s)
+			}
+		}
+		reply(200, prJSON(pr)["labels"])
+	case r.Method == "DELETE" && issueLabelRe.MatchString(p):
+		m := issueLabelRe.FindStringSubmatch(p)
+		n, _ := strconv.Atoi(m[1])
+		name, _ := neturl.PathUnescape(m[2])
+		pr, ok := f.PRs[n]
+		if !ok || !slices.Contains(pr.Labels, name) {
+			reply(404, map[string]string{"message": "Label does not exist"})
+			return
+		}
+		pr.Labels = slices.DeleteFunc(pr.Labels, func(l string) bool { return l == name })
+		reply(200, prJSON(pr)["labels"])
 	case r.Method == "POST" && p == base+"/labels":
 		f.Labels = append(f.Labels, str("name"))
 		reply(201, map[string]string{"name": str("name")})
@@ -449,6 +508,20 @@ func (f *FakeGitHub) SetReleases(repo string, rs ...Release) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Releases[repo] = rs
+}
+
+// SetRepoAdvisories fija el JSON de los avisos de un repositorio upstream.
+func (f *FakeGitHub) SetRepoAdvisories(repo, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.RepoAdvisories[repo] = body
+}
+
+// SetGlobalAdvisories fija el JSON de la base global para un paquete.
+func (f *FakeGitHub) SetGlobalAdvisories(ecosystem, pkg, body string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.GlobalAdvisories[ecosystem+"/"+pkg] = body
 }
 
 // SetRate fija el límite de peticiones simulado para un token.

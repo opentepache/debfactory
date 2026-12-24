@@ -210,7 +210,7 @@ func TestWatchProposesNewVersion(t *testing.T) {
 	f := newWatchFixture(t)
 	f.release(bobRepo, "4.4.0", 49, nil)
 	f.mustCycle(Options{})
-	f.wantOut("watch: bob 4.3.0 → 4.4.0: pr-abierto #1 (auto-merge)", "watch: consultas de releases 1 (0 × 304)")
+	f.wantOut("watch: bob 4.3.0 → 4.4.0: pr-abierto #1 (auto-merge)", "watch: ciclo completo; consultas de releases 1 (0 × 304); consultas de avisos 0 (0 × 304)")
 
 	pr := f.openPR()
 	if pr.Title != "bob: 4.3.0 → 4.4.0" || pr.Head != bobPR || pr.Base != "main" || !pr.AutoMerge {
@@ -252,7 +252,7 @@ func TestWatchProposesNewVersion(t *testing.T) {
 	// Otro ciclo sin novedades: 304, ningún cambio (FR-022).
 	f.gh.ResetRequests()
 	f.mustCycle(Options{Force: true})
-	f.wantOut("watch: bob 4.3.0 → 4.4.0: pr-al-día #1", "watch: consultas de releases 1 (1 × 304)")
+	f.wantOut("watch: bob 4.3.0 → 4.4.0: pr-al-día #1", "watch: ciclo completo; consultas de releases 1 (1 × 304); consultas de avisos 0 (0 × 304)")
 	if w := f.writes(); len(w) != 0 {
 		t.Errorf("un ciclo sin novedades escribió: %v", w)
 	}
@@ -637,7 +637,7 @@ func TestWatchRateLimit(t *testing.T) {
 		f.release("Schniz/fnm", "1.39.0", 900, nil)
 		f.gh.SetRate(appToken, 5000)
 		f.mustCycle(Options{})
-		f.wantOut("consultas de releases 2 (0 × 304); restantes ")
+		f.wantOut("consultas de releases 2 (0 × 304); consultas de avisos 0 (0 × 304); restantes ")
 		f.mustCycle(Options{Force: true})
 		f.wantOut("consultas de releases 2 (2 × 304)")
 		// Reserva alcanzada: se detiene en verde y deja pendientes.

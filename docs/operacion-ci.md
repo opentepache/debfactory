@@ -228,6 +228,8 @@ en el runner `pub` y en cualquier runner propio que no sea el `ci` (retirado en 
    en `main`: `sudo systemctl enable --now debfactory-watch.timer`.
 6. **Comprobar.** `GH_TOKEN=$(gh auth token) just ci-doctor`: environment `watch` limitado a
    `main` con sus dos secretos, "Allow auto-merge" si algún paquete lo usa y el timer.
+   `just ci-doctor --fix` crea la etiqueta `security` (`ci.labels.security`) de los PR de
+   seguridad; la App la pone con su permiso *Pull requests: write*, sin permisos nuevos.
 
 ### Qué hace cada ciclo
 
@@ -235,12 +237,40 @@ en el runner `pub` y en cualquier runner propio que no sea el `ci` (retirado en 
   que tenga en la versión `alpha`, `beta`, `rc`, `pre`, `preview`, `nightly`, `tip`, `canary`,
   `dev` o `snapshot`. `watch.prerelease_flag: ignore` en un manifiesto ignora la marca de
   upstream (si la pone por error), nunca esos marcadores.
-- Espera **48 h** desde la publicación upstream (`watch.cooldown`, global) antes de proponer nada.
+- Espera **48 h** desde la publicación upstream (`watch.cooldown`, global) antes de proponer nada,
+  salvo las versiones de seguridad (abajo).
 - Propone la versión más alta: **un PR por paquete** en `debfactory/update/<pkg>`, que cambia
   solo `version`, `revision: 1` y el lockfile (y `license.spdx` si upstream cambió a otra licencia
   permitida). Si sale otra más nueva, actualiza el mismo PR; si `main` cambió, lo regenera.
 - **Auto-merge** solo con `watch.auto_merge: true` en el manifiesto y nunca con un cambio de
   versión mayor (4.x → 5.0; en `0.x`, 0.46 → 0.47) ni de licencia: esos esperan a que integres tú.
+
+### Versiones de seguridad (fase 016)
+
+Una versión que corrige un aviso de seguridad espera **6 h** (`watch.security_cooldown`, global,
+entre 0 y `watch.cooldown`) en lugar de 48 h:
+
+- **Qué avisos cuentan.** Los publicados (no retirados) del repositorio upstream en GitHub y, si
+  el manifiesto declara `watch.advisory_db: {ecosystem: go, package: github.com/gohugoio/hugo}`,
+  los **revisados** de la base global de GitHub para ese paquete. El identificador no se deduce:
+  sin `advisory_db` solo cuenta el repositorio upstream. Cualquier severidad cuenta; las notas
+  del release no.
+- **Regla de serie.** Si un aviso dice que la corregida es 0.172.3 y `main` tiene una anterior,
+  la 0.172.3 y los parches posteriores de la misma serie (0.172.4…) usan la espera corta; 0.173.0
+  espera las 48 h.
+- **Cuándo se consulta.** Solo si hay alguna versión en espera (con ETag, como los releases) y
+  sin bajar de `watch.rate_reserve`. Si la consulta falla, se aplica la espera normal (nunca se
+  acorta por un error), la decisión lo anota (`avisos: error (…)`) y se abre el issue `watch`;
+  sin presupuesto solo se anota (`avisos: sin presupuesto`).
+- **Revisión al cumplir la espera.** El detector guarda cuándo revisar cada paquete con
+  versiones en espera (al cumplir la espera de seguridad de una versión de seguridad, y a las 6 h
+  de publicarse una normal, por si aparece el aviso después). El timer horario revisa solo esos
+  paquetes aunque `watch.interval` no haya vencido (`revisión parcial (N paquetes)` en el
+  resumen); no cuenta como ciclo completo.
+- **El PR lo dice.** Título `<pkg>: a → b (seguridad)`, etiqueta `security`, fila *Publicada
+  upstream* con "espera de seguridad de 6 h cumplida" y una tabla `### Avisos de seguridad`
+  (GHSA enlazado, severidad, resumen). Si el PR deja de ser de seguridad (otra candidata), se
+  quitan la etiqueta y la marca. Las comprobaciones y el auto-merge son los de siempre.
 
 Ejecutar un ciclo a mano: Actions → **watch** → *Run workflow* (`package` para uno solo; `force`
 para no esperar a `watch.interval`). Probarlo en local sin escribir nada:
@@ -252,13 +282,19 @@ para no esperar a `watch.interval`). Probarlo en local sin escribir nada:
 |---|---|
 | `sin-cambios` | Upstream no tiene ninguna versión estable más nueva |
 | `en-espera (elegible …)` | Hay una nueva, pero aún no cumple las 48 h |
+| `en-espera (elegible …, seguridad)` | La nueva corrige un aviso, pero aún no cumple las 6 h |
 | `pr-abierto #n`, `pr-actualizado #n` | PR nuevo o actualizado (con `(auto-merge)` si se integrará solo) |
+| `… (seguridad: GHSA-…)` | El PR propone una versión de seguridad y los avisos que corrige |
+| `…; avisos: error (…)`, `…; avisos: sin presupuesto` | No se pudieron consultar los avisos: se aplicó la espera normal |
 | `pr-al-día #n` | El PR ya propone la candidata sobre el `main` actual: nada que hacer |
 | `pr-cerrado #n` | La versión propuesta dejó de ser candidata (retirada upstream, o `main` ya la tiene) |
 | `comentado #n` | Hay una versión más nueva, pero la rama tiene commits tuyos: no la toca |
 | `notificado <etapa> #n`, `ya-notificado #n` | Problema notificado (abajo); no se reintenta mientras el issue siga abierto |
 | `omitido` | `watch.enabled: false` en el manifiesto |
 | `pendiente-límite` | El ciclo se detuvo para no gastar las peticiones de la API; va primero en el siguiente |
+
+La línea final dice si fue `ciclo completo`, `revisión parcial (N paquetes)` o `paquete <pkg>`,
+y las consultas de releases y de avisos (`consultas de avisos A (B × 304)`).
 
 ### Notificaciones
 
@@ -269,7 +305,7 @@ para no esperar a `watch.interval`). Probarlo en local sin escribir nada:
 | `… en watch-checksums` | Los artefactos no coinciden con los checksums que publica upstream | No integres nada; revisa el release upstream. Se cierra solo cuando aparece una versión que sí cuadra. |
 | `… en watch-tampered` | Upstream resubió un asset con la misma etiqueta (otros sha256) | Posible manipulación: el PR no se toca. Investiga antes de nada; ciérralo a mano cuando decidas (cerrar el PR del detector hace que proponga desde cero). |
 | `fallo: pipeline - en watch-ratelimit` | Tres ciclos seguidos detenidos por el límite de la API | Sube `watch.rate_reserve` solo si sobra margen, o espera: se cierra solo con un ciclo completo. |
-| `fallo: pipeline - en watch` | El propio ciclo falló (API, git, descarga cortada) | Mira el log de la ejecución; el ciclo siguiente reintenta. |
+| `fallo: pipeline - en watch` | El propio ciclo falló (API, git, descarga cortada, consulta de avisos, etiqueta `security`) | Mira el log de la ejecución; el ciclo siguiente reintenta. |
 
 Para que el detector proponga una versión desde cero, cierra su PR (y borra la rama
 `debfactory/update/<pkg>` si tiene commits tuyos).

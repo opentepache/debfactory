@@ -43,6 +43,12 @@ type watchState struct {
 	Pending   []string                  `json:"pending,omitempty"`  // paquetes sin revisar por el límite
 	Stopped   int                       `json:"stopped,omitempty"`  // ciclos seguidos detenidos por el límite
 	Releases  map[string]cachedReleases `json:"releases,omitempty"` // upstream -> última respuesta
+	// Advisories son las últimas respuestas de avisos (specs/016, research
+	// D4): "repo:<upstream>" o "db:<ecosistema>/<paquete>".
+	Advisories map[string]cachedReleases `json:"advisories,omitempty"`
+	// Due es, por paquete, cuándo revisarlo antes del siguiente ciclo
+	// completo (specs/016, FR-014, research D5).
+	Due map[string]time.Time `json:"due,omitempty"`
 }
 
 type cachedReleases struct {
@@ -94,9 +100,16 @@ type watcher struct {
 	botName   string
 	botEmail  string
 
-	queries, notModified int
-	errs                 report.Errors
-	table                []string // filas del resumen en Markdown
+	queries, notModified       int
+	advQueries, advNotModified int
+	// mode es lo que hizo el lanzamiento, para el resumen: ciclo completo,
+	// revisión parcial (specs/016, FR-015) o un solo paquete.
+	mode string
+	// notes son las notas de avisos de cada paquete, que say añade a su
+	// decisión (specs/016, FR-008).
+	notes map[string]string
+	errs  report.Errors
+	table []string // filas del resumen en Markdown
 }
 
 // Watch es `ci watch [--package P] [--force] [--dry-run]`.
@@ -177,7 +190,7 @@ func (r *Runner) newWatcher(dry bool) (*watcher, error) {
 }
 
 func (w *watcher) loadState() *watchState {
-	st := &watchState{Releases: map[string]cachedReleases{}}
+	st := &watchState{Releases: map[string]cachedReleases{}, Advisories: map[string]cachedReleases{}, Due: map[string]time.Time{}}
 	p := w.statePath
 	if p == "" && w.Env.RunnerTemp != "" {
 		p = filepath.Join(w.Env.RunnerTemp, "debfactory-watch", "state.json") // --dry-run en un job: solo lectura
@@ -191,10 +204,16 @@ func (w *watcher) loadState() *watchState {
 	}
 	if json.Unmarshal(data, st) != nil {
 		w.Out.Line("watch: la caché %s es ilegible; se empieza de cero", p)
-		return &watchState{Releases: map[string]cachedReleases{}}
+		return &watchState{Releases: map[string]cachedReleases{}, Advisories: map[string]cachedReleases{}, Due: map[string]time.Time{}}
 	}
 	if st.Releases == nil {
 		st.Releases = map[string]cachedReleases{}
+	}
+	if st.Advisories == nil {
+		st.Advisories = map[string]cachedReleases{}
+	}
+	if st.Due == nil {
+		st.Due = map[string]time.Time{}
 	}
 	return st
 }
@@ -229,6 +248,9 @@ func (w *watcher) cycleErr(pkg string, err error) {
 // say imprime la decisión de un paquete (data-model.md §7) y la apunta para
 // el resumen del job.
 func (w *watcher) say(pkg, from, to, decision string) {
+	if note := w.notes[pkg]; note != "" {
+		decision += "; " + note
+	}
 	ver := from
 	if to != "" {
 		ver += " → " + to
@@ -251,23 +273,46 @@ func fmtDuration(d time.Duration) string {
 // cycle revisa los paquetes (contracts/cli.md § Pasos por ciclo).
 func (w *watcher) cycle(ctx context.Context, only string, force bool) error {
 	full := only == ""
+	w.mode = "ciclo completo"
+	var due []string
 	if full && !force && !w.state.LastCycle.IsZero() {
 		if next := w.state.LastCycle.Add(w.Cfg.Watch.IntervalDuration()); w.now.Before(next) {
-			w.Out.Line("watch: ciclo no vencido (último ciclo completo %s; el siguiente a partir de %s)",
-				fmtTime(w.state.LastCycle), fmtTime(next))
-			w.saveState()
-			return nil
+			// Revisión al cumplir la espera (specs/016, FR-015): solo los
+			// paquetes cuya revisión ya venció; si no hay, nada que hacer.
+			due = w.duePackages()
+			if len(due) == 0 {
+				w.Out.Line("watch: ciclo no vencido (último ciclo completo %s; el siguiente a partir de %s)",
+					fmtTime(w.state.LastCycle), fmtTime(next))
+				w.saveState()
+				return nil
+			}
+			w.Out.Line("watch: ciclo no vencido (el siguiente a partir de %s); revisión parcial de %s",
+				fmtTime(next), strings.Join(due, ", "))
+			full = false
+			w.mode = fmt.Sprintf("revisión parcial (%d paquetes)", len(due))
 		}
 	}
 	names, err := build.ListPackages(w.Root)
 	if err != nil {
 		return err
 	}
-	if !full {
+	switch {
+	case due != nil:
+		var keep []string
+		for _, n := range due {
+			if slices.Contains(names, n) {
+				keep = append(keep, n)
+			} else {
+				delete(w.state.Due, n)
+			}
+		}
+		names = keep
+	case !full:
 		if !slices.Contains(names, only) {
 			return &InputError{fmt.Sprintf("--package %q: no existe %s", only, manifest.PathIn(w.Root, only))}
 		}
 		names = []string{only}
+		w.mode = "paquete " + only
 	}
 	names = pendingFirst(names, w.state.Pending)
 	if err := w.fetch(ctx); err != nil {
@@ -300,6 +345,19 @@ func (w *watcher) cycle(ctx context.Context, only string, force bool) error {
 		}
 	}
 	return w.finish(ctx, full, nil, false, true)
+}
+
+// duePackages son los paquetes cuya revisión anticipada ya venció
+// (specs/016, FR-015), en orden.
+func (w *watcher) duePackages() []string {
+	var out []string
+	for n, t := range w.state.Due {
+		if !t.After(w.now) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // pendingFirst ordena los paquetes con los pendientes del ciclo anterior
@@ -359,7 +417,8 @@ func (w *watcher) finish(ctx context.Context, full bool, pending []string, stopp
 		w.issues.close(ctx, pipeKey, fmt.Sprintf("resuelto por %s: ciclo completo", w.Env.RunURL()))
 	}
 	rate := w.app.Rate()
-	tail := fmt.Sprintf("watch: consultas de releases %d (%d × 304)", w.queries, w.notModified)
+	tail := fmt.Sprintf("watch: %s; consultas de releases %d (%d × 304); consultas de avisos %d (%d × 304)",
+		w.mode, w.queries, w.notModified, w.advQueries, w.advNotModified)
 	if rate.Known {
 		tail += fmt.Sprintf("; restantes %d", rate.Remaining)
 	}
@@ -387,6 +446,7 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 		w.say(name, "", "", "error: manifiesto inválido en main")
 		return false
 	}
+	delete(w.state.Due, name) // se recalcula si quedan versiones en espera
 	if !m.Watch.Watched() {
 		w.say(m.Name, m.Version, "", "omitido (watch.enabled: false)")
 		return false
@@ -406,7 +466,7 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 		w.say(m.Name, m.Version, "", "error al consultar los releases")
 		return false
 	}
-	cand, waiting := watch.Pick(m.Version, m.Tag, m.Watch.IgnorePrereleaseFlag(), rels, w.now, w.Cfg.Watch.CooldownDuration())
+	cand, waiting := w.pick(ctx, m, rels)
 	if w.dry {
 		w.explain(m, rels)
 	}
@@ -417,7 +477,11 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 			return false
 		}
 		if waiting != nil {
-			w.say(m.Name, m.Version, waiting.Version, "en-espera (elegible "+fmtTime(waiting.Eligible)+")")
+			kind := ""
+			if waiting.Security {
+				kind = ", seguridad"
+			}
+			w.say(m.Name, m.Version, waiting.Version, "en-espera (elegible "+fmtTime(waiting.Eligible)+kind+")")
 		} else {
 			w.say(m.Name, m.Version, "", "sin-cambios")
 		}
@@ -466,6 +530,124 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 	}
 	w.propose(ctx, m, cand, pr, branch, branchVersion)
 	return false
+}
+
+// pick elige la candidata (specs/016, research D3): primero con la espera
+// normal; si quedan versiones en espera, consulta los avisos y repite con la
+// espera de seguridad para las versiones que corrigen alguno. Guarda la
+// siguiente revisión del paquete (FR-014).
+func (w *watcher) pick(ctx context.Context, m *manifest.Manifest, rels []watch.Release) (*watch.Candidate, *watch.Waiting) {
+	normal, sec := w.Cfg.Watch.CooldownDuration(), w.Cfg.Watch.SecurityCooldownDuration()
+	wait := watch.Constant(normal)
+	cand, waiting, next := watch.Pick(m.Version, m.Tag, m.Watch.IgnorePrereleaseFlag(), rels, w.now, wait)
+	if next.IsZero() {
+		return cand, waiting // nada en espera: ni una petición más (FR-006)
+	}
+	advs := w.packageAdvisories(ctx, m)
+	if len(advs) > 0 {
+		wait = func(v string) time.Duration {
+			if len(watch.Fixes(m.Version, v, advs)) > 0 {
+				return sec
+			}
+			return normal
+		}
+		cand, waiting, next = watch.Pick(m.Version, m.Tag, m.Watch.IgnorePrereleaseFlag(), rels, w.now, wait)
+		if cand != nil {
+			cand.Advisories = watch.Fixes(m.Version, cand.To, advs)
+		}
+		if waiting != nil {
+			waiting.Security = len(watch.Fixes(m.Version, waiting.Version, advs)) > 0
+		}
+	}
+	// Las versiones que esperan la normal se revisan también cuando
+	// cumplirían la de seguridad, por si aparece un aviso (FR-014).
+	due := next
+	for _, r := range rels {
+		v, reason := watch.Stable(r, m.Tag, m.Watch.IgnorePrereleaseFlag())
+		if reason != "" || watch.Compare(v, m.Version) <= 0 || r.PublishedAt.IsZero() ||
+			(cand != nil && watch.Compare(v, cand.To) <= 0) || wait(v) == sec {
+			continue
+		}
+		if t := r.PublishedAt.Add(sec); t.After(w.now) && (due.IsZero() || t.Before(due)) {
+			due = t
+		}
+	}
+	if !due.IsZero() {
+		w.state.Due[m.Name] = due
+	}
+	return cand, waiting
+}
+
+// packageAdvisories consulta los avisos de un paquete en sus fuentes
+// (specs/016, FR-002): el repositorio upstream si está en GitHub y la base
+// global si el manifiesto la declara. Ante un error se sigue con la espera
+// normal y se notifica (FR-008); sin presupuesto, solo se anota.
+func (w *watcher) packageAdvisories(ctx context.Context, m *manifest.Manifest) []watch.Advisory {
+	var all []watch.Advisory
+	type source struct {
+		key   string
+		query func(etag string) ([]byte, string, bool, error)
+		parse func([]byte) ([]watch.Advisory, error)
+	}
+	var sources []source
+	if m.OnGitHub() {
+		sources = append(sources, source{"repo:" + m.Upstream,
+			func(etag string) ([]byte, string, bool, error) { return w.app.RepoAdvisories(ctx, m.Upstream, etag) },
+			forge.ParseRepoAdvisories})
+	}
+	if db := m.Watch.AdvisoryDB; db != nil {
+		sources = append(sources, source{"db:" + db.Ecosystem + "/" + db.Package,
+			func(etag string) ([]byte, string, bool, error) {
+				return w.app.GlobalAdvisories(ctx, db.Ecosystem, db.Package, etag)
+			},
+			func(b []byte) ([]watch.Advisory, error) {
+				return forge.ParseGlobalAdvisories(b, db.Ecosystem, db.Package)
+			}})
+	}
+	for _, src := range sources {
+		if rate := w.app.Rate(); rate.Known && rate.Remaining <= w.Cfg.Watch.Reserve() {
+			w.note(m.Name, "avisos: sin presupuesto")
+			return nil
+		}
+		cached := w.state.Advisories[src.key]
+		etag := cached.ETag
+		if len(cached.Body) == 0 {
+			etag = ""
+		}
+		body, newETag, notModified, err := src.query(etag)
+		w.advQueries++
+		if forge.IsRateLimit(err) {
+			w.note(m.Name, "avisos: sin presupuesto")
+			return nil
+		}
+		if err == nil && notModified {
+			w.advNotModified++
+			body = cached.Body
+		}
+		var advs []watch.Advisory
+		if err == nil {
+			advs, err = src.parse(body)
+		}
+		if err != nil {
+			delete(w.state.Advisories, src.key)
+			w.note(m.Name, "avisos: error ("+firstLine(w.clean(err.Error()))+")")
+			w.cycleErr(m.Name, fmt.Errorf("avisos de seguridad (%s): %w; se aplica la espera normal", src.key, err))
+			return nil
+		}
+		if !notModified && newETag != "" {
+			w.state.Advisories[src.key] = cachedReleases{ETag: newETag, Body: body}
+		}
+		all = append(all, advs...)
+	}
+	return all
+}
+
+// note guarda una nota de avisos para la decisión del paquete.
+func (w *watcher) note(pkg, s string) {
+	if w.notes == nil {
+		w.notes = map[string]string{}
+	}
+	w.notes[pkg] = s
 }
 
 // upstreamReleases son las versiones candidatas de upstream: los releases de
@@ -690,6 +872,9 @@ func (w *watcher) propose(ctx context.Context, m *manifest.Manifest, cand *watch
 	major := watch.IsMajor(cand.From, cand.To)
 	auto, why := w.autoMerge(m, major, p.license)
 	title := fmt.Sprintf("%s: %s → %s", m.Name, cand.From, cand.To)
+	if cand.Security() {
+		title += " (seguridad)" // specs/016, FR-009
+	}
 	body := w.prBody(m, cand, major, p.license, why)
 	if err := w.commitAndPush(ctx, p.dir, m.Name, branch, title); err != nil {
 		w.cycleErr(m.Name, err)
@@ -713,6 +898,14 @@ func (w *watcher) propose(ctx context.Context, m *manifest.Manifest, cand *watch
 		}
 		decision = fmt.Sprintf("pr-actualizado #%d", pr.Number)
 	}
+	if cand.Security() {
+		var ids []string
+		for _, a := range cand.Advisories {
+			ids = append(ids, a.ID)
+		}
+		decision += " (seguridad: " + strings.Join(ids, ", ") + ")"
+	}
+	w.syncSecurityLabel(ctx, m, cand, pr)
 	switch {
 	case auto && pr.AutoMerge != nil:
 		decision += " (auto-merge)"
@@ -729,6 +922,23 @@ func (w *watcher) propose(ctx context.Context, m *manifest.Manifest, cand *watch
 	}
 	w.resolve(ctx, m.Name, "", fmt.Sprintf("el PR #%d propone %s", pr.Number, cand.To))
 	w.say(m.Name, m.Version, cand.To, decision)
+}
+
+// syncSecurityLabel pone la etiqueta de seguridad a un PR de una candidata
+// de seguridad y se la quita si la candidata dejó de serlo (specs/016,
+// FR-009 y FR-010). Un fallo no deshace el PR: va al issue del ciclo.
+func (w *watcher) syncSecurityLabel(ctx context.Context, m *manifest.Manifest, cand *watch.Candidate, pr *forge.PR) {
+	label := w.Cfg.CI.Labels.Security
+	switch has := pr.HasLabel(label); {
+	case cand.Security() && !has:
+		if err := w.app.AddLabels(ctx, pr.Number, []string{label}); err != nil {
+			w.cycleErr(m.Name, fmt.Errorf("no se pudo poner la etiqueta %s al PR #%d: %v", label, pr.Number, err))
+		}
+	case !cand.Security() && has:
+		if err := w.app.RemoveLabel(ctx, pr.Number, label); err != nil {
+			w.cycleErr(m.Name, fmt.Errorf("no se pudo quitar la etiqueta %s del PR #%d: %v", label, pr.Number, err))
+		}
+	}
 }
 
 // missingAssets comprueba, sin descargar, que el release tiene los assets que
@@ -939,6 +1149,15 @@ func (w *watcher) autoMerge(m *manifest.Manifest, major bool, lic watch.LicenseR
 	return true, "sí: se integra solo cuando `verify` pase"
 }
 
+// clip recorta s a n runas.
+func clip(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n-1]) + "…"
+}
+
 // prMarker identifica los PR del detector (contracts/pr-y-notificaciones.md).
 func prMarker(pkg, version string) string {
 	return fmt.Sprintf("<!-- debfactory-watch pkg=%s version=%s -->", pkg, version)
@@ -951,8 +1170,11 @@ func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool
 	fmt.Fprintf(&b, "| Anterior | %s (`%s`) |\n", cand.From, m.DebVersion())
 	fmt.Fprintf(&b, "| Nueva | %s → `%s-0~tepache1` |\n", cand.To, cand.To)
 	fmt.Fprintf(&b, "| Notas | %s |\n", cand.NotesURL)
-	fmt.Fprintf(&b, "| Publicada upstream | %s (espera de %s cumplida) |\n", fmtTime(cand.PublishedAt),
-		fmtDuration(w.Cfg.Watch.CooldownDuration()))
+	wait := "espera de " + fmtDuration(w.Cfg.Watch.CooldownDuration())
+	if cand.Security() {
+		wait = "espera de seguridad de " + fmtDuration(w.Cfg.Watch.SecurityCooldownDuration())
+	}
+	fmt.Fprintf(&b, "| Publicada upstream | %s (%s cumplida) |\n", fmtTime(cand.PublishedAt), wait)
 	licText := m.License.SPDX + ", sin cambios"
 	if lic.Kind == watch.LicenseChanged {
 		licText = fmt.Sprintf("**cambia**: %s → %s (license.spdx actualizado)", lic.Declared, lic.SPDX)
@@ -964,6 +1186,18 @@ func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool
 	}
 	fmt.Fprintf(&b, "| Cambio mayor | %s |\n", majorText)
 	fmt.Fprintf(&b, "| Auto-merge | %s |\n", why)
+	if cand.Security() {
+		// specs/016, contracts/pr-seguridad.md: el texto de upstream va
+		// escapado y recortado; no decide nada.
+		b.WriteString("\n### Avisos de seguridad\n\n| Aviso | Severidad | Resumen |\n|---|---|---|\n")
+		for _, a := range cand.Advisories {
+			sev := a.Severity
+			if sev == "" {
+				sev = "—"
+			}
+			fmt.Fprintf(&b, "| [%s](%s) | %s | %s |\n", mdEscape(a.ID), a.URL, mdEscape(sev), mdEscape(clip(a.Summary, 200)))
+		}
+	}
 	b.WriteString("\nSolo cambian `version`, `revision` y el lockfile")
 	if lic.Kind == watch.LicenseChanged {
 		b.WriteString(" (y `license.spdx`)")
