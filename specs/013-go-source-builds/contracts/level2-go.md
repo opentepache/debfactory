@@ -103,13 +103,13 @@ dato):
 | Módulo sin línea en go.sum | `módulo <ruta>@<versión>: no está en go.sum` |
 | Sin módulos externos | `<p> <v>: no hay módulos externos que vendorizar; quita deps del manifiesto` |
 | go.sum incompleto | `go.sum cambió al vendorizar: upstream no lo tiene completo` |
-| Upstream ya trae vendor/ | `el fuente de lazysql <versión> ya trae vendor/; no se admite en esta fase` |
+| Módulo sin licencia en el vendor/ de upstream | `licencias del vendor/ que trae el fuente: <dir>/vendor/<ruta>: sin licencia reconocida` |
 | Licencia | Los mensajes del gate de la fase 009, con la ruta del módulo como dependencia |
 
 ## 4. Compilación
 
 - El contenedor de compilación tiene en el PATH `/opt/toolchain/bin` y `/opt/toolchain`, y en el
-  entorno `GOTOOLCHAIN=local` y `GOPROXY=off`, además de lo de hoy. La red se corta antes de
+  entorno `GOTOOLCHAIN=local`, `GOPROXY=off` y `GOWORK=off`, además de lo de hoy. La red se corta antes de
   `dpkg-buildpackage`, como en todo nivel 2.
 - Un módulo que falta en `vendor/` hace fallar `go build`, porque `-mod=vendor` no descarga
   nada; la versión no se publica (FR-006).

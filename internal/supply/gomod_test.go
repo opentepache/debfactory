@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -94,6 +95,39 @@ func TestResolveGoModules(t *testing.T) {
 	}
 }
 
+// El vendor/ que traiga el fuente no se usa: aunque esté alterado, el árbol
+// resultante es el regenerado y verificado (specs/013, research D4).
+func TestResolveGoModulesIgnoresUpstreamVendor(t *testing.T) {
+	vendor := filepath.Join(gomodFx, "vendor")
+	src := goSrc(t)
+	if err := copyTree(vendor, filepath.Join(src, "vendor")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "vendor", "modules.txt"), []byte("# example.com/evil v9.9.9\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "vendor")
+	deps, err := ResolveGoModules(context.Background(), src, &fakeGo{vendor: vendor}, out, gomodFx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range deps {
+		if d.Name == "example.com/evil" {
+			t.Error("tomó un módulo del vendor/ de upstream")
+		}
+	}
+	want, _ := TreeSHA256(vendor)
+	if got, _ := TreeSHA256(out); got != want {
+		t.Errorf("árbol = %s, quiero el regenerado %s", got, want)
+	}
+}
+
+func TestGoFetchEnvDisablesWorkspace(t *testing.T) {
+	if !slices.Contains(GoFetchEnv, "GOWORK=off") || !slices.Contains(GoFetchEnv, "GOFLAGS=-mod=mod") {
+		t.Errorf("GoFetchEnv = %v", GoFetchEnv)
+	}
+}
+
 func TestResolveGoModulesFailures(t *testing.T) {
 	ctx := context.Background()
 	vendor := filepath.Join(gomodFx, "vendor")
@@ -133,13 +167,6 @@ func TestResolveGoModulesFailures(t *testing.T) {
 			prep: func(t *testing.T, src string) (string, string) { return vendor, gomodFx },
 			f:    func(v string) *fakeGo { return &fakeGo{vendor: v, touchSum: true} },
 			want: "go.sum cambió al vendorizar: upstream no lo tiene completo",
-		},
-		"fuente con vendor": {
-			prep: func(t *testing.T, src string) (string, string) {
-				copyTree(vendor, filepath.Join(src, "vendor"))
-				return vendor, gomodFx
-			},
-			want: "el fuente ya trae vendor/; no se admite en esta fase",
 		},
 		"sin módulos externos": {
 			prep: func(t *testing.T, src string) (string, string) {

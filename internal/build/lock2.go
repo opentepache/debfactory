@@ -206,6 +206,11 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, mgr depsMan
 	if err != nil {
 		return nil, "", "", nil, fail(report.License, err)
 	}
+	if _, ok := mgr.(goManager); ok {
+		if err := e.upstreamVendorLicenses(m, src, licenses); err != nil {
+			return nil, "", "", nil, fail(report.License, err)
+		}
+	}
 	comp := filepath.Join(work, mgr.Component()+".tar.xz")
 	if err := srcpkg.BuildComponent(ctx, tree, mgr.Component(), mtime, comp); err != nil {
 		return nil, "", "", nil, fail(report.Source, err)

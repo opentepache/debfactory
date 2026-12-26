@@ -195,3 +195,40 @@ func TestDepsLicensesCargo(t *testing.T) {
 		t.Errorf("excepción fuera del cierre: %v", err)
 	}
 }
+
+// TestUpstreamVendorLicenses (specs/013, research D4): el vendor/ que trae el
+// fuente se redistribuye en el .orig y pasa el mismo gate, también en un
+// subdirectorio.
+func TestUpstreamVendorLicenses(t *testing.T) {
+	cfg, err := config.Load(testutil.ProjectRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	put := func(p, s string) {
+		p = filepath.Join(src, p)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte(s), 0o644)
+	}
+	e := &Env{Root: t.TempDir(), Cfg: cfg}
+	m := &manifest.Manifest{Name: "p", Deps: &manifest.Deps{Manager: "go"}}
+	lic := map[string][]string{"MIT": {"example.com/a"}}
+	if err := e.upstreamVendorLicenses(m, src, lic); err != nil {
+		t.Fatalf("fuente sin vendor/: %v", err)
+	}
+	put("vendor/modules.txt", "## workspace\n# example.com/a v1.0.0\n## explicit\nexample.com/a\n# example.com/l v0.0.0 => ./l\nexample.com/l\n")
+	put("vendor/example.com/a/LICENSE", mitText)
+	put("tools/vendor/modules.txt", "# example.com/b v1.0.0\nexample.com/b\n")
+	put("tools/vendor/example.com/b/b.go", "package b\n")
+	err = e.upstreamVendorLicenses(m, src, lic)
+	if err == nil || !strings.Contains(err.Error(), "tools/vendor/example.com/b: sin licencia reconocida") || strings.Contains(err.Error(), "example.com/a") {
+		t.Errorf("módulo sin licencia: %v", err)
+	}
+	put("tools/vendor/example.com/b/LICENSE", mitText)
+	if err := e.upstreamVendorLicenses(m, src, lic); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(lic["MIT"], ","); got != "example.com/a,example.com/b" {
+		t.Errorf("MIT = %s", got)
+	}
+}

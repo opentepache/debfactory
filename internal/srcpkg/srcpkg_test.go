@@ -189,3 +189,52 @@ func TestPrepareUpstreamFiles(t *testing.T) {
 		t.Error("nombre con ruta aceptado")
 	}
 }
+
+// Un componente sustituye al directorio del mismo nombre que traiga el .orig:
+// no quedan archivos del vendor/ de upstream (specs/013, research D4).
+func TestScriptReplacesUpstreamComponentDir(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, data string) {
+		t.Helper()
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("up/x-1/main.go", "package main\n")
+	write("up/x-1/vendor/modules.txt", "upstream\n")
+	write("up/x-1/vendor/old/old.go", "package old\n")
+	write("comp/vendor/modules.txt", "verificado\n")
+	write("in/debian/control", "Source: x\n")
+	write("bin/dpkg-source", "#!/bin/sh\ntouch x.dsc x.debian.tar.xz\n")
+	if err := os.MkdirAll(filepath.Join(root, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range [][]string{
+		{"-czf", filepath.Join(root, "in/x_1.orig.tar.gz"), "-C", filepath.Join(root, "up"), "x-1"},
+		{"-cf", filepath.Join(root, "in/x_1.orig-vendor.tar.xz"), "-C", filepath.Join(root, "comp"), "vendor"},
+	} {
+		if out, err := exec.Command("tar", a...).CombinedOutput(); err != nil {
+			t.Fatalf("tar: %v: %s", err, out)
+		}
+	}
+	script := strings.NewReplacer("/build", filepath.Join(root, "build"), "/in/", filepath.Join(root, "in")+"/").Replace(Script)
+	cmd := exec.Command("sh", "-c", script, "sh", "x_1.orig.tar.gz", "x-1", filepath.Join(root, "out"))
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "bin")+":"+os.Getenv("PATH"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("script: %v: %s", err, out)
+	}
+	tree := filepath.Join(root, "build", "x-1")
+	if b, _ := os.ReadFile(filepath.Join(tree, "vendor", "modules.txt")); string(b) != "verificado\n" {
+		t.Errorf("modules.txt = %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(tree, "vendor", "old")); !os.IsNotExist(err) {
+		t.Error("quedó vendor/old de upstream")
+	}
+	if _, err := os.Stat(filepath.Join(tree, "main.go")); err != nil {
+		t.Error(err)
+	}
+}

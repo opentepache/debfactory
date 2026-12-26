@@ -174,8 +174,8 @@ contenedor. Un hash distinto o un Go más nuevo fallan antes de compilar.
       externos que vendorizar; quita deps del manifiesto";
     - un fetcher que modifica `go.sum` → "go.sum cambió al vendorizar: upstream no lo tiene
       completo";
-    - fuente con `vendor/modules.txt` → "el fuente de <p> <v> ya trae vendor/; no se admite en
-      esta fase";
+    - fuente con `vendor/` propio → se ignora y sale el árbol regenerado (cambió el 2026-12-26;
+      antes fallaba, research D4);
     - dos corridas dan el mismo `TreeSHA256` del `vendor/`.
 - [X] T016 [P] [US1] Escribir `internal/build/level2_go_test.go`. Deben fallar antes de T019.
   - Usa un manifiesto de nivel 2 con `manager: go` y el `DepsFetcher` falso de Go.

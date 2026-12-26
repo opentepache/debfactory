@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"debfactory/internal/gomod"
 	"debfactory/internal/license"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
@@ -237,4 +238,76 @@ func hasCCode(dir string) bool {
 		return nil
 	})
 	return found
+}
+
+// upstreamVendorLicenses pasa el gate de licencias a los módulos de los
+// vendor/ que ya trae el fuente de Go, en la raíz o en un subdirectorio. No
+// se compilan (el componente sustituye al de la raíz), pero se redistribuyen
+// dentro del .orig (constitución IV; specs/013, research D4). Los suma a
+// byLicense.
+func (e *Env) upstreamVendorLicenses(m *manifest.Manifest, src string, byLicense map[string][]string) error {
+	exc := map[string]manifest.LicenseException{}
+	for _, x := range m.LicenseExceptions {
+		if x.Dependency != "" {
+			exc[x.Dependency] = x
+		}
+	}
+	var bad []string
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		dir := filepath.Dir(p)
+		if !d.Type().IsRegular() || d.Name() != "modules.txt" || filepath.Base(dir) != "vendor" {
+			return nil
+		}
+		rel, _ := filepath.Rel(src, dir)
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		mods, err := gomod.ParseModulesTxt(data)
+		if err != nil {
+			return fmt.Errorf("%s: %v", rel, err)
+		}
+		for _, mod := range mods {
+			if mod.Local() {
+				continue
+			}
+			name := filepath.ToSlash(filepath.Join(rel, mod.Path))
+			x, hasExc := exc[mod.Path]
+			texts, err := e.depLicenseTexts(m, filepath.Join(dir, filepath.FromSlash(mod.Path)), x)
+			if err != nil {
+				bad = append(bad, fmt.Sprintf("%s: %v", name, err))
+				continue
+			}
+			var ids []string
+			for _, t := range texts {
+				ids = append(ids, license.Detect(t).IDs...)
+			}
+			if len(texts) > 0 && len(ids) == 0 && hasExc {
+				ids = x.Licenses
+			}
+			if len(ids) == 0 {
+				bad = append(bad, name+": sin licencia reconocida")
+			}
+			for _, id := range compactStrings(sortedCopy(ids)) {
+				if !e.Cfg.LicenseAllowed(id) && !license.Matches(id, e.Cfg.Licenses) && !license.Matches(id, x.Licenses) {
+					bad = append(bad, fmt.Sprintf("%s: %s no está en la allowlist ni en una excepción del paquete", name, id))
+				}
+				if !slices.Contains(byLicense[id], mod.Path) {
+					byLicense[id] = append(byLicense[id], mod.Path)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(bad) > 0 {
+		sort.Strings(bad)
+		return fmt.Errorf("licencias del vendor/ que trae el fuente: %s", strings.Join(compactStrings(bad), "; "))
+	}
+	return nil
 }

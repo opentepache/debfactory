@@ -145,7 +145,11 @@ func (goManager) DepDir(tree string, d lock.Dep) string {
 	return filepath.Join(tree, filepath.FromSlash(d.Name))
 }
 
-func (goManager) BuildEnv() []string { return []string{"GOTOOLCHAIN=local", "GOPROXY=off"} }
+// BuildEnv apaga también el workspace: vendor/ corresponde a go.mod, no a un
+// go.work del fuente.
+func (goManager) BuildEnv() []string {
+	return []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off"}
+}
 
 func (goManager) Resolve(ctx context.Context, e *Env, m *manifest.Manifest, src, tc, work string, expected []lock.Dep) (string, []lock.Dep, error) {
 	if err := checkGoVersion(m, src); err != nil {

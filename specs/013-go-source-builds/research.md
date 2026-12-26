@@ -139,9 +139,13 @@ el principio IX. `internal/supply/gomod.go` tiene el resolvedor con el contenedo
 normalizados).
 - `dpkg-source` lo desempaca en `<árbol>/vendor/`, justo donde `go build -mod=vendor` lo busca,
   así que `debian/rules` no tiene que mover nada.
-- Si el tarball de upstream ya trae `vendor/modules.txt`, `lock` falla con un mensaje claro: "el
-  fuente ya trae vendor/; no se admite en esta fase". El caso no aparece en lazysql. Admitirlo
-  exigiría verificar el `vendor/` de upstream contra su `go.sum`; se deja para cuando haga falta.
+- Si el tarball de upstream ya trae `vendor/` (lazydocker, k3d), no se usa ni se confía en él:
+  `go mod vendor -mod=mod` regenera el árbol desde `go.mod` y `go.sum`, cada módulo se verifica
+  como en D3, y el componente sustituye al `vendor/` del `.orig` (lo borra la herramienta al armar
+  el fuente y `dpkg-source -x` al extraerlo). `GOWORK=off` en la descarga y en la compilación,
+  porque un `go.work` impide `go mod vendor` y describe otro conjunto de módulos (2026-12-26;
+  antes `lock` fallaba). Los módulos de ese `vendor/`, y los de cualquier otro del árbol, pasan
+  también el gate de licencias, porque se redistribuyen dentro del `.orig`.
 - Si el conjunto vendorizado no tiene ningún módulo que bajar, `lock` falla con `<p> <v>: no hay
   módulos externos que vendorizar; quita deps del manifiesto`. Sin `deps` no hay componente, y
   `debian/rules` no usa `-mod=vendor` (contrato §2).

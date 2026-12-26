@@ -160,10 +160,19 @@ func RunSuite(ctx context.Context, s config.Suite, d Deb) Result {
 var volatile = []string{"/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp", "/var/log", "/var/cache",
 	"/var/lib/apt", "/var/lib/dpkg", "/var/lib/systemd", "/etc/ld.so.cache"}
 
-// satisfyScript instala las Pre-Depends y Depends del .deb (sin el paquete).
+// satisfyScript instala las Pre-Depends y Depends del .deb (sin el paquete) y
+// sus Recommends, que apt también instala por defecto: sus archivos no son del
+// paquete y no deben contar como restos. Un Recommends que la suite no tiene no
+// es un fallo: apt instala el paquete sin él.
 var satisfyScript = `set -eu
 deps=$(printf '%s, %s' "$(dpkg-deb -f "$1" Pre-Depends)" "$(dpkg-deb -f "$1" Depends)" | sed 's/^, //; s/, $//')
-[ -z "$deps" ] || ` + container.AptRetry(`apt-get satisfy -y "$deps"`)
+if [ -n "$deps" ]; then
+` + container.AptRetry(`apt-get satisfy -y "$deps"`) + `
+fi
+rec=$(dpkg-deb -f "$1" Recommends)
+if [ -n "$rec" ]; then
+( ` + container.AptRetry(`apt-get satisfy -y "$rec"`) + ` ) || echo "Recommends no disponibles en la suite: $rec"
+fi`
 
 // installScript instala el .deb; las dependencias salen de la réplica, con
 // reintento (container.AptRetry).
