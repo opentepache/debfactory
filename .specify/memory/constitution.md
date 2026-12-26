@@ -94,6 +94,13 @@ cada eslabón previo es verificable.
   redistribuye (todas las que se descargan, se compilen o no en el binario).
 - Licencia desconocida, propietaria o no identificable, y no cubierta por la allowlist ni por una
   excepción del paquete, MUST hacer fallar el build.
+- **Dependencias sin licencia**: una dependencia que no trae archivo de licencia MUST NOT hacer
+  fallar el paquete; declararla corresponde al desarrollador del software que la usa. La
+  herramienta MUST avisar de cuáles son en `lock` y en el PR del detector. La regla solo vale para
+  las dependencias: el propio software sigue necesitando una licencia libre, y una dependencia que
+  sí trae una licencia no admitida o no reconocida sigue haciendo fallar el build. (Enmienda del
+  2026-12-26, decisión del mantenedor: bloquear por esto deja fuera, o con versiones vulnerables,
+  software libre cuyo autor no puede corregir a sus dependencias.)
 - Cada paquete MUST incluir su licencia en `debian/copyright`.
 
 *Rationale*: ante la duda no se publica; un error de licencia es más caro que un paquete ausente.
@@ -338,4 +345,4 @@ se notifica según el principio VIII:
   de los principios I–X en su sección "Constitution Check". Toda desviación MUST justificarse en
   la tabla de seguimiento de complejidad del plan o el plan no se aprueba.
 
-**Version**: 1.17.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-10
+**Version**: 1.18.0 | **Ratified**: 2026-11-11 | **Last Amended**: 2026-12-26

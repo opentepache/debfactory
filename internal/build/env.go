@@ -40,6 +40,9 @@ type Env struct {
 	// license.Gate). El detector de versiones (fase 005) lo sustituye para
 	// clasificar un cambio de licencia en lugar de solo rechazarlo.
 	LicenseCheck func(text []byte, declared string, cfg *config.Config) error
+	// OnNoLicense recibe las dependencias sin archivo de licencia que
+	// encontró Lock (nil: solo se avisa por la salida).
+	OnNoLicense func(deps []string)
 	// SourceGen y BinaryBuild generan el paquete fuente y compilan un
 	// paquete de nivel 2 (por defecto en contenedores de la suite,
 	// internal/srcbuild); las pruebas sin Docker los sustituyen.

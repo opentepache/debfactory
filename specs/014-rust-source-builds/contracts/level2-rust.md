@@ -149,7 +149,7 @@ Fallos: el comando sale con error y el mensaje nombra el dato.
 | Ruta que no existe | `deps.remove[<i>]: <ruta> no está en el cierre` / `regenerated[<i>]: <ruta> no está en el fuente` |
 | Configuración de cargo del fuente | `el fuente de zellij <versión> trae <archivo> con <clave>; no se admite (cambia orígenes o herramientas de cargo)` |
 | Fuente sin `Cargo.lock` | `el fuente de zellij <versión> no trae Cargo.lock` |
-| Upstream ya trae `vendor/` | `el fuente de zellij <versión> ya trae vendor/; no se admite en esta fase` |
+| Upstream ya trae `vendor/` y `cargo-vendor/` (con solo `vendor/`, los crates van en `cargo-vendor/`; specs/017) | `el fuente de zellij <versión> ya trae vendor/ y cargo-vendor/; no queda directorio para los crates` |
 | Sin crates externos | `<p> <v>: no hay crates externos que vendorizar; quita deps del manifiesto` |
 | Licencia | Los mensajes del gate de la fase 009, con el nombre del crate como dependencia |
 

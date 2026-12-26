@@ -492,10 +492,10 @@ func (e *Env) level2Extras(ctx context.Context, m *manifest.Manifest, entry *loc
 		return nil, fail(report.Deps, fmt.Errorf("las dependencias resueltas no son las del lockfile (%d frente a %d o hashes distintos); ejecuta `debfactory lock %s`",
 			len(list), len(entry.Deps), m.Name))
 	}
-	if want := componentSHA(entry, mgr.Component()); sha != want {
-		return nil, fail(report.Deps, fmt.Errorf("el componente %s da %s y el lockfile dice %s", mgr.Component(), sha, want))
+	if want := componentSHA(entry, mgr.Dir()); sha != want {
+		return nil, fail(report.Deps, fmt.Errorf("el componente %s da %s y el lockfile dice %s", mgr.Dir(), sha, want))
 	}
-	x.components = map[string]string{mgr.Component(): comp}
+	x.components = map[string]string{mgr.Dir(): comp}
 	x.buildEnv = mgr.BuildEnv()
 	x.deps = &supply.DepsReport{Manager: m.Deps.Manager, Count: len(list), Skipped: slices.Sorted(maps.Keys(m.Deps.Skip)), OK: true}
 	if cm, ok := mgr.(*cargoManager); ok {

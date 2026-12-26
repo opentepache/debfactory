@@ -379,5 +379,5 @@ detiene antes de agotarlo, lo registra y el ciclo siguiente revisa los paquetes 
 - La forma en que un PR abierto por automatización obtiene su check obligatorio y puede
   integrarse solo (la fase 004 mostró que la forja trata de forma especial los PR que abre su
   propio token) es una decisión del plan, no de esta especificación.
-- Compilar desde fuente (nivel 2) sigue fuera de alcance; el detector cubre los paquetes de
-  nivel 1.
+- Compilar desde fuente (nivel 2) quedó fuera de alcance de esta fase; lo añade
+  specs/017-watch-level2.

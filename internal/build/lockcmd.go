@@ -256,6 +256,7 @@ func diff(old, new *lock.Entry) []string {
 	add("tag_archive_sha256", old.TagArchiveSHA256, new.TagArchiveSHA256)
 	add("zigdeps_sha256", old.ZigdepsSHA256, new.ZigdepsSHA256)
 	add("vendor_sha256", old.VendorSHA256, new.VendorSHA256)
+	add("vendor_dir", old.VendorDir, new.VendorDir)
 	for _, k := range unionKeys(old.Toolchain, new.Toolchain) {
 		add("toolchain."+k, old.Toolchain[k], new.Toolchain[k])
 	}

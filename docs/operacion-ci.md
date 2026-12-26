@@ -304,6 +304,8 @@ y las consultas de releases y de avisos (`consultas de avisos A (B × 304)`).
 | `… en watch-assets` | El release no tiene los assets que espera el manifiesto (cambió el nombre o el formato) | Ajusta `artifact.url`/`arch_map` en un PR; el ciclo siguiente propone la versión y cierra el issue. |
 | `… en watch-checksums` | Los artefactos no coinciden con los checksums que publica upstream | No integres nada; revisa el release upstream. Se cierra solo cuando aparece una versión que sí cuadra. |
 | `… en watch-tampered` | Upstream resubió un asset con la misma etiqueta (otros sha256) | Posible manipulación: el PR no se toca. Investiga antes de nada; ciérralo a mano cuando decidas (cerrar el PR del detector hace que proponga desde cero). |
+| `… en watch-toolchain` | Nivel 2: la versión pide un Go o un Rust más nuevo que el del manifiesto | Sube `toolchain.version` en un PR; el ciclo siguiente propone la versión. |
+| `… en watch-source` | Nivel 2: no se puede preparar el fuente (un parche no aplica, el tarball difiere del tag, un binario precompilado nuevo, `go.sum` incompleto) | Corrige el parche o el manifiesto en un PR; el ciclo siguiente vuelve a intentarlo. |
 | `fallo: pipeline - en watch-ratelimit` | Tres ciclos seguidos detenidos por el límite de la API | Sube `watch.rate_reserve` solo si sobra margen, o espera: se cierra solo con un ciclo completo. |
 | `fallo: pipeline - en watch` | El propio ciclo falló (API, git, descarga cortada, consulta de avisos, etiqueta `security`) | Mira el log de la ejecución; el ciclo siguiente reintenta. |
 
@@ -547,9 +549,15 @@ binario oficial incluye telemetría que el código fuente no trae.
   - el tarball contra el tag de git (los archivos extra, en `source.extra_files`);
   - el toolchain de cada arquitectura;
   - cada dependencia de Zig (bajada una por una con `zig fetch` en un contenedor, con el hash
-    que declara upstream) y su licencia (`license_exceptions`, constitución 1.12.0).
+    que declara upstream) y su licencia (`license_exceptions`,
+    constitución IV). Una dependencia sin archivo de licencia solo da un aviso (1.18.0).
 - Las dependencias viajan en el paquete fuente como `.orig-zigdeps.tar.xz`.
-- Las actualizaciones de nivel 2 llegan por PR manual: el detector de versiones las omite.
+- El detector propone las versiones nuevas igual que en nivel 1 (specs/017), con el lockfile ya
+  generado, pero **nunca** con auto-merge: el PR lista las dependencias que entran, salen y
+  cambian, y hay que revisar `debian/copyright` y los parches antes de integrar. No sube
+  `toolchain.version` ni toca `debian/`.
+- Subir solo el toolchain (p. ej. un Go con correcciones de seguridad) sigue siendo manual:
+  `toolchain.version`, `revision` + 1 y `lock`.
 
 **Paquetes de nivel 2 en Go** (specs/013; p. ej. lazysql sin su telemetría):
 
@@ -639,7 +647,10 @@ plugins compilados del fuente):
   - los de git, clonando el commit fijado (`git fetch --depth 1`, con sus submódulos) y comparando archivo por
     archivo; su `sha256` es el del árbol.
 
-  Falla si falta `Cargo.lock`, si el fuente ya trae `vendor/`, si hay un origen que no es
+  Si el fuente ya trae su propio `vendor/` (atuin), se queda como está y los crates verificados
+  van en `cargo-vendor/` (`vendor_dir` en el lockfile, `.orig-cargo-vendor.tar.xz`; specs/017).
+
+  Falla si falta `Cargo.lock`, si hay un origen que no es
   crates.io ni git, o si el fuente trae `.cargo/config(.toml)` con claves que cambian los
   orígenes, la red o el compilador y el enlazador (`source`, `patch`, `net`, `include`, `build.rustc*`,
   `target.*.linker`, `env` de `CC`/`RUSTC`/`CARGO*`, `rustflags` con `linker=`, …): sin

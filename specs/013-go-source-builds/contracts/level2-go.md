@@ -103,7 +103,7 @@ dato):
 | Módulo sin línea en go.sum | `módulo <ruta>@<versión>: no está en go.sum` |
 | Sin módulos externos | `<p> <v>: no hay módulos externos que vendorizar; quita deps del manifiesto` |
 | go.sum incompleto | `go.sum cambió al vendorizar: upstream no lo tiene completo` |
-| Módulo sin licencia en el vendor/ de upstream | `licencias del vendor/ que trae el fuente: <dir>/vendor/<ruta>: sin licencia reconocida` |
+| Módulo con licencia no reconocida en el vendor/ de upstream (sin archivo: solo aviso, specs/017) | `licencias del vendor/ que trae el fuente: <dir>/vendor/<ruta>: sin licencia reconocida` |
 | Licencia | Los mensajes del gate de la fase 009, con la ruta del módulo como dependencia |
 
 ## 4. Compilación

@@ -9,6 +9,7 @@ import (
 	"debfactory/internal/gomod"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
+	"debfactory/internal/report"
 	"debfactory/internal/supply"
 )
 
@@ -19,6 +20,9 @@ import (
 type depsManager interface {
 	// Component es el nombre del componente .orig-<componente>.
 	Component() string
+	// Dir es el directorio del componente en el árbol del fuente, que también
+	// da nombre a su tarball; se conoce tras Resolve.
+	Dir() string
 	// Resolve obtiene las dependencias del fuente src (ya extraído) con el
 	// toolchain del host tc, usando work para lo temporal. Devuelve el árbol
 	// del componente y las dependencias para el lockfile. expected son las
@@ -52,6 +56,8 @@ func setComponentSHA(e *lock.Entry, comp, sha string) {
 	switch comp {
 	case "vendor":
 		e.VendorSHA256 = sha
+	case "cargo-vendor":
+		e.VendorSHA256, e.VendorDir = sha, comp
 	default:
 		e.ZigdepsSHA256 = sha
 	}
@@ -65,7 +71,7 @@ func checkComponents(m *manifest.Manifest, entry *lock.Entry) error {
 		want = mgr.Component()
 	}
 	for comp := range entry.Components() {
-		if comp != want {
+		if comp != want && !(comp == "cargo-vendor" && m.Deps != nil && m.Deps.Manager == "cargo") {
 			manager := "ninguno"
 			if m.Deps != nil {
 				manager = m.Deps.Manager
@@ -107,6 +113,7 @@ func defaultGoFetcher(ctx context.Context, toolchain, modcache string) (supply.G
 type zigManager struct{}
 
 func (zigManager) Component() string                     { return "zigdeps" }
+func (zigManager) Dir() string                           { return "zigdeps" }
 func (zigManager) DepDir(tree string, d lock.Dep) string { return filepath.Join(tree, d.Hash) }
 func (zigManager) BuildEnv() []string                    { return nil }
 
@@ -140,6 +147,8 @@ func (zigManager) Resolve(ctx context.Context, e *Env, m *manifest.Manifest, src
 type goManager struct{}
 
 func (goManager) Component() string { return "vendor" }
+
+func (goManager) Dir() string { return "vendor" }
 
 func (goManager) DepDir(tree string, d lock.Dep) string {
 	return filepath.Join(tree, filepath.FromSlash(d.Name))
@@ -188,8 +197,8 @@ func checkGoVersion(m *manifest.Manifest, src string) error {
 		return err
 	}
 	if gomod.CompareGo(need, m.Toolchain.Version) > 0 {
-		return fmt.Errorf("go.mod de %s %s pide Go %s; el manifiesto declara %s (sube toolchain.version y ejecuta lock)",
-			m.Name, m.Version, need, m.Toolchain.Version)
+		return report.New(report.ToolchainVersion, fmt.Sprintf("go.mod de %s %s pide Go %s; el manifiesto declara %s (sube toolchain.version y ejecuta lock)",
+			m.Name, m.Version, need, m.Toolchain.Version))
 	}
 	return nil
 }
