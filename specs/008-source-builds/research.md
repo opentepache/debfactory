@@ -175,6 +175,10 @@ no quedan archivos nuevos fuera de los directorios volátiles (`/var/log`, `/var
 fallan. Nunca con el socket de Docker dentro del contenedor (FR-005). Solo para nivel 2: el nivel 1 no cambia (FR-014). La prueba de instalación de siempre
 (fase 001) también corre.
 
+Las dependencias se instalan antes de la primera lista; desde el 2026-12-26, también los
+`Recommends` (apt los instala por defecto y sus archivos no son del paquete: con `docker.io`, dive
+daba más de 2000 restos ajenos). Un `Recommends` que la suite no tiene no hace fallar la prueba.
+
 ## D10. Publicación con aptly: fuente y binarios (FR-009, FR-010)
 
 **Decisión**: `aptly repo add` de cada suite recibe sus `.deb` y su `.dsc` (aptly añade solo los

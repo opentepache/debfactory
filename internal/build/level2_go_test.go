@@ -178,7 +178,7 @@ func TestLockAndBuildLevel2Go(t *testing.T) {
 		t.Errorf("componentes = %v", comps)
 	}
 	for _, env := range envs {
-		if !slices.Equal(env, []string{"GOTOOLCHAIN=local", "GOPROXY=off"}) {
+		if !slices.Equal(env, []string{"GOTOOLCHAIN=local", "GOPROXY=off", "GOWORK=off"}) {
 			t.Errorf("entorno de compilación = %v", env)
 		}
 	}

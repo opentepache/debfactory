@@ -31,13 +31,11 @@ const GoProxy = "https://proxy.golang.org"
 // su cuenta: el h1: de su zip (en la caché de módulos modcache, con la
 // disposición de GOMODCACHE) MUST ser el que fija el go.sum de upstream.
 // Devuelve las dependencias para el lockfile, ordenadas por hash y con los
-// reemplazos locales al final. Falla si el fuente ya trae vendor/, si go
-// modifica go.sum (upstream no lo tiene completo) o si no hay ningún módulo
-// que bajar.
+// reemplazos locales al final. El vendor/ que traiga el fuente no se usa: go
+// mod vendor -mod=mod lo ignora y el paquete fuente lo sustituye por out
+// (specs/013, research D4). Falla si go modifica go.sum (upstream no lo tiene
+// completo) o si no hay ningún módulo que bajar.
 func ResolveGoModules(ctx context.Context, src string, f GoFetcher, out, modcache string) ([]lock.Dep, error) {
-	if fileExists(filepath.Join(src, "vendor", "modules.txt")) {
-		return nil, errors.New("el fuente ya trae vendor/; no se admite en esta fase")
-	}
 	sumPath := filepath.Join(src, "go.sum")
 	before, _ := os.ReadFile(sumPath)
 	if err := f.Vendor(ctx, src, out); err != nil {
@@ -125,8 +123,9 @@ func NewContainerGoFetcher(ctx context.Context, toolchain, modcache string) (*Co
 
 // GoFetchEnv es el entorno de go mod vendor (research D3): sin cambio de
 // toolchain, proxy y sumdb oficiales, sin excepciones de verificación.
+// GOWORK=off: con un go.work en el fuente, go mod vendor no corre.
 var GoFetchEnv = []string{
-	"GOTOOLCHAIN=local", "GOFLAGS=-mod=mod", "GOPROXY=" + GoProxy, "GOSUMDB=sum.golang.org",
+	"GOTOOLCHAIN=local", "GOWORK=off", "GOFLAGS=-mod=mod", "GOPROXY=" + GoProxy, "GOSUMDB=sum.golang.org",
 	"GONOSUMDB=", "GOPRIVATE=", "GOINSECURE=", "GOMODCACHE=/cache",
 	"GOCACHE=/tmp/gocache", "HOME=/tmp", "PATH=/opt/toolchain/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 }

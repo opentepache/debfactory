@@ -162,8 +162,9 @@ func Prepare(in Input, dir string) error {
 }
 
 // Script es la orden (sh) que genera el paquete fuente dentro del
-// contenedor, sin red: desempaqueta el .orig en <tree>, añade debian/ y
-// ejecuta dpkg-source -b. Los valores van como argumentos posicionales:
+// contenedor, sin red: desempaqueta el .orig en <tree>, pone cada componente
+// en su directorio (sustituye al que traiga el .orig, como hace dpkg-source
+// -x), añade debian/ y ejecuta dpkg-source -b. Los valores van como argumentos posicionales:
 // $1 = nombre del .orig, $2 = árbol, $3 = salida.
 const Script = `set -eu
 cd /build
@@ -171,6 +172,8 @@ mkdir "$2"
 tar -xf "/in/$1" -C "$2" --strip-components=1
 for c in /in/*.orig-*.tar.*; do
   [ -e "$c" ] || continue
+  comp=${c##*.orig-}
+  rm -rf "$2/${comp%%.tar.*}"
   tar -xf "$c" -C "$2"
   cp "$c" .
 done
