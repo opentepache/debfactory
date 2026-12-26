@@ -14,14 +14,19 @@ import (
 	"debfactory/internal/manifest"
 )
 
+// NoLicense agrupa, en el resumen por licencia, las dependencias que no traen
+// archivo de licencia.
+const NoLicense = "sin archivo de licencia"
+
 // licensePrefixes son los comienzos habituales del nombre del archivo de
 // licencia (sin distinguir mayúsculas).
 var licensePrefixes = []string{"license", "licence", "copying", "copyright", "unlicense", "ofl"}
 
 // depsLicenses aplica el gate de licencias a cada dependencia del lenguaje
-// incluida en el paquete fuente (FR-027, constitución IV 1.12.0): su texto de
-// licencia MUST existir y cada licencia detectada MUST estar en la allowlist o
-// en la excepción del manifiesto para esa dependencia. Con excepción, un texto
+// incluida en el paquete fuente (FR-027, constitución IV): cada licencia
+// detectada MUST estar en la allowlist o en la excepción del manifiesto para
+// esa dependencia. Una dependencia sin archivo de licencia no hace fallar el
+// paquete: queda en NoLicense como aviso (constitución IV 1.18.0). Con excepción, un texto
 // que la detección no reconoce se acepta: la excepción lo declara y se revisa
 // en la PR (y el contenido de la dependencia está fijado por su hash).
 //
@@ -58,8 +63,14 @@ func (e *Env) depsLicenses(m *manifest.Manifest, mgr depsManager, dir string, de
 			}
 		}
 		if len(texts) == 0 {
-			bad = append(bad, name+": sin archivo de licencia (declara license_exceptions con repo_file)")
-			continue
+			byLicense[NoLicense] = append(byLicense[NoLicense], name)
+			// Lo que sí trae licencia dentro (la biblioteca en C) sigue pasando el gate.
+			if _, ok := mgr.(*cargoManager); ok && hasCCode(depDir) {
+				texts = subLicenseTexts(depDir)
+			}
+			if len(texts) == 0 {
+				continue
+			}
 		}
 		var ids []string
 		for _, t := range texts {
@@ -180,15 +191,22 @@ func (c *cargoManager) extraLicenseTexts(d lock.Dep, dir string, texts [][]byte)
 	// Solo si el crate ya tiene texto propio: la licencia de la biblioteca en
 	// C no dice nada de la del código Rust del crate.
 	if len(texts) > 0 && hasCCode(dir) {
-		_ = filepath.WalkDir(dir, func(p string, en os.DirEntry, err error) error {
-			if err != nil || !en.IsDir() || p == dir {
-				return err
-			}
-			texts = append(texts, licenseFiles(p)...)
-			return nil
-		})
+		texts = append(texts, subLicenseTexts(dir)...)
 	}
 	return texts, fromRoot
+}
+
+// subLicenseTexts son los textos de licencia de los subdirectorios de dir.
+func subLicenseTexts(dir string) [][]byte {
+	var out [][]byte
+	_ = filepath.WalkDir(dir, func(p string, en os.DirEntry, err error) error {
+		if err != nil || !en.IsDir() || p == dir {
+			return err
+		}
+		out = append(out, licenseFiles(p)...)
+		return nil
+	})
+	return out
 }
 
 // licenseFiles son los textos de los archivos de licencia de un directorio
@@ -287,6 +305,12 @@ func (e *Env) upstreamVendorLicenses(m *manifest.Manifest, src string, byLicense
 			}
 			if len(texts) > 0 && len(ids) == 0 && hasExc {
 				ids = x.Licenses
+			}
+			if len(texts) == 0 {
+				if !slices.Contains(byLicense[NoLicense], mod.Path) {
+					byLicense[NoLicense] = append(byLicense[NoLicense], mod.Path)
+				}
+				continue
 			}
 			if len(ids) == 0 {
 				bad = append(bad, name+": sin licencia reconocida")

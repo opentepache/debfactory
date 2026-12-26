@@ -39,7 +39,7 @@ func ResolveGoModules(ctx context.Context, src string, f GoFetcher, out, modcach
 	sumPath := filepath.Join(src, "go.sum")
 	before, _ := os.ReadFile(sumPath)
 	if err := f.Vendor(ctx, src, out); err != nil {
-		return nil, fmt.Errorf("go mod vendor: %v", err)
+		return nil, &FetchError{fmt.Errorf("go mod vendor: %v", err)}
 	}
 	after, _ := os.ReadFile(sumPath)
 	if !bytes.Equal(before, after) {

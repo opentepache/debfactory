@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path"
@@ -451,12 +452,6 @@ func (w *watcher) watchPackage(ctx context.Context, name string, pr *forge.PR) (
 		w.say(m.Name, m.Version, "", "omitido (watch.enabled: false)")
 		return false
 	}
-	if m.Level2() {
-		// El detector no maneja todavía el nivel 2 (specs/008-source-builds,
-		// spec: fuera de alcance): sus versiones se suben a mano.
-		w.say(m.Name, m.Version, "", "omitido (nivel 2: el detector no lo maneja todavía)")
-		return false
-	}
 	rels, err := w.upstreamReleases(ctx, m)
 	if forge.IsRateLimit(err) {
 		return true
@@ -843,9 +838,10 @@ func (w *watcher) manifestChangedSince(ctx context.Context, name string, t time.
 
 // proposal es una versión nueva preparada en un worktree de main.
 type proposal struct {
-	dir     string
-	entry   *lock.Entry
-	license watch.LicenseResult
+	noLicense []string // dependencias sin archivo de licencia (nivel 2)
+	dir       string
+	entry     *lock.Entry
+	license   watch.LicenseResult
 }
 
 // propose prepara la versión nueva, la empuja a la rama del detector y abre o
@@ -875,7 +871,7 @@ func (w *watcher) propose(ctx context.Context, m *manifest.Manifest, cand *watch
 	if cand.Security() {
 		title += " (seguridad)" // specs/016, FR-009
 	}
-	body := w.prBody(m, cand, major, p.license, why)
+	body := w.prBody(m, cand, major, p.license, why, p)
 	if err := w.commitAndPush(ctx, p.dir, m.Name, branch, title); err != nil {
 		w.cycleErr(m.Name, err)
 		w.say(m.Name, m.Version, cand.To, "error al empujar la rama")
@@ -956,10 +952,18 @@ func (w *watcher) missingAssets(m *manifest.Manifest, cand *watch.Candidate) (mi
 			expected = append(expected, a)
 		}
 	}
-	for _, arch := range w.Cfg.Arches {
-		want(m.Artifact.URL, arch)
+	if m.Level2() {
+		// El archivo del tag o un sitio propio no son assets del release: si
+		// falta, lo dice la descarga (specs/017, D4).
+		if strings.Contains(m.Source.URL, "/releases/download/") {
+			want(m.Source.URL, "")
+		}
+	} else {
+		for _, arch := range w.Cfg.Arches {
+			want(m.Artifact.URL, arch)
+		}
 	}
-	if m.Checksums != nil {
+	if m.Checksums != nil && (!m.Level2() || strings.Contains(m.Checksums.URL, "/releases/download/")) {
 		want(m.Checksums.URL, "")
 	}
 	for _, a := range expected {
@@ -1002,6 +1006,11 @@ func (w *watcher) prepare(ctx context.Context, m *manifest.Manifest, cand *watch
 	b := w.Build()
 	b.Root = dir
 	b.Workdir = filepath.Join(w.tmp, "work")
+	if err := os.MkdirAll(b.Workdir, 0o755); err != nil { // el nivel 2 extrae allí el fuente y el toolchain
+		w.cycleErr(m.Name, err)
+		w.say(m.Name, m.Version, cand.To, "error al preparar el directorio de trabajo")
+		return fail()
+	}
 	var quiet bytes.Buffer
 	b.Out = &report.Printer{Out: &quiet, Err: &quiet}
 	b.LicenseCheck = func(text []byte, declared string, cfg *config.Config) error {
@@ -1011,6 +1020,7 @@ func (w *watcher) prepare(ctx context.Context, m *manifest.Manifest, cand *watch
 		}
 		return nil
 	}
+	b.OnNoLicense = func(deps []string) { p.noLicense = deps }
 	if err := b.Lock(ctx, m.Name, false); err != nil {
 		w.lockFailed(ctx, m, cand, p.license, err)
 		return fail()
@@ -1057,6 +1067,10 @@ func (w *watcher) lockFailed(ctx context.Context, m *manifest.Manifest, cand *wa
 		w.notify(ctx, m, cand.To, report.WatchLicense, "licencia de "+cand.To+": "+e.Cause, detail...)
 	case e.Stage == report.Verify:
 		w.notify(ctx, m, cand.To, report.WatchChecksums, e.Cause, e.Detail...)
+	case e.Stage == report.ToolchainVersion:
+		w.notify(ctx, m, cand.To, report.WatchToolchain, e.Cause, e.Detail...)
+	case e.Stage == report.TagDiff || e.Stage == report.Source || e.Stage == report.Deps:
+		w.notify(ctx, m, cand.To, report.WatchSource, "no se puede preparar el fuente de "+cand.To+": "+e.Cause, e.Detail...)
 	case e.Stage == report.Lock && strings.Contains(e.Cause, "cambiaron"):
 		w.notify(ctx, m, cand.To, report.WatchTampered,
 			"main ya tiene en el lockfile otros hashes para "+cand.To+" (posible manipulación)", e.Detail...)
@@ -1102,7 +1116,17 @@ func (w *watcher) tamperedByDigest(ctx context.Context, m *manifest.Manifest, ca
 	mm := *m
 	mm.Version = cand.To
 	var diffs []string
+	if m.Level2() {
+		if u, err := mm.RenderURL(m.Source.URL, ""); err == nil && strings.Contains(u, "/releases/download/") {
+			if d := cand.Digests[path.Base(u)]; d != "" && old.SourceSHA256 != "" && d != old.SourceSHA256 {
+				diffs = append(diffs, fmt.Sprintf("source: %s → %s", old.SourceSHA256, d))
+			}
+		}
+	}
 	for _, arch := range w.Cfg.Arches {
+		if m.Level2() {
+			break
+		}
 		u, err := mm.RenderURL(m.Artifact.URL, arch)
 		if err != nil {
 			continue
@@ -1132,13 +1156,22 @@ func lockDiff(old, new *lock.Entry) []string {
 	add("checksums_sha256", old.ChecksumsSHA256, new.ChecksumsSHA256)
 	for _, a := range []string{"amd64", "arm64"} {
 		add("artifacts."+a, old.Artifacts[a], new.Artifacts[a])
+		add("toolchain."+a, old.Toolchain[a], new.Toolchain[a])
 	}
+	add("source_sha256", old.SourceSHA256, new.SourceSHA256)
+	add("tag_archive_sha256", old.TagArchiveSHA256, new.TagArchiveSHA256)
+	add("vendor_sha256", old.VendorSHA256, new.VendorSHA256)
+	add("vendor_dir", old.VendorDir, new.VendorDir)
+	add("zigdeps_sha256", old.ZigdepsSHA256, new.ZigdepsSHA256)
 	return out
 }
 
 // autoMerge decide el auto-merge (FR-013–FR-015a, data-model.md §4).
 func (w *watcher) autoMerge(m *manifest.Manifest, major bool, lic watch.LicenseResult) (bool, string) {
 	switch {
+	case m.Level2():
+		// specs/017, FR-003: debian/copyright y los parches los revisa una persona.
+		return false, "no (se compila desde el fuente: hay que revisar `debian/`)"
 	case !m.Watch.AutoMerge:
 		return false, "no (desactivado en el manifiesto)"
 	case major:
@@ -1163,7 +1196,7 @@ func prMarker(pkg, version string) string {
 	return fmt.Sprintf("<!-- debfactory-watch pkg=%s version=%s -->", pkg, version)
 }
 
-func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool, lic watch.LicenseResult, why string) string {
+func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool, lic watch.LicenseResult, why string, p *proposal) string {
 	var b strings.Builder
 	b.WriteString(prMarker(m.Name, cand.To) + "\n")
 	fmt.Fprintf(&b, "Versión nueva de **%s** propuesta por el detector de versiones.\n\n|  |  |\n|---|---|\n", m.Name)
@@ -1198,12 +1231,109 @@ func (w *watcher) prBody(m *manifest.Manifest, cand *watch.Candidate, major bool
 			fmt.Fprintf(&b, "| [%s](%s) | %s | %s |\n", mdEscape(a.ID), a.URL, mdEscape(sev), mdEscape(clip(a.Summary, 200)))
 		}
 	}
+	if m.Level2() {
+		b.WriteString(w.level2Body(m, cand, p))
+	}
 	b.WriteString("\nSolo cambian `version`, `revision` y el lockfile")
 	if lic.Kind == watch.LicenseChanged {
 		b.WriteString(" (y `license.spdx`)")
 	}
 	b.WriteString("; el check `verify` construye, pasa lintian y prueba la instalación en todas las suites.\n")
 	return b.String()
+}
+
+// maxDepRows recorta las listas de dependencias del PR.
+const maxDepRows = 40
+
+// level2Body es la parte del PR propia de un paquete compilado (specs/017,
+// FR-004): qué cambia en las dependencias y qué tiene que revisar una persona.
+func (w *watcher) level2Body(m *manifest.Manifest, cand *watch.Candidate, p *proposal) string {
+	entry := p.entry
+	var b strings.Builder
+	b.WriteString("\n### Compilado desde el fuente\n\n")
+	if m.Toolchain != nil {
+		fmt.Fprintf(&b, "- Toolchain: %s %s, sin cambios.\n", m.Toolchain.Name, m.Toolchain.Version)
+	}
+	if len(p.noLicense) > 0 {
+		var names []string
+		for _, n := range p.noLicense[:min(len(p.noLicense), maxDepRows)] {
+			names = append(names, mdEscape(n))
+		}
+		if len(p.noLicense) > maxDepRows {
+			names = append(names, "…")
+		}
+		fmt.Fprintf(&b, "- Aviso: %d dependencias sin archivo de licencia (no bloquean): %s.\n", len(p.noLicense), strings.Join(names, ", "))
+	}
+	copyright := "- Revisa que los parches y `debian/copyright` sigan valiendo para esta versión.\n"
+	var old *lock.Entry
+	if lk, err := lock.Read(w.Root, m.Name); err == nil {
+		old = lk.Versions[cand.From]
+	}
+	if m.Deps != nil && old != nil && entry != nil {
+		added, removed, changed := depChanges(old.Deps, entry.Deps)
+		if len(added)+len(removed)+len(changed) == 0 {
+			fmt.Fprintf(&b, "- Dependencias: las mismas %d.\n", len(entry.Deps))
+		} else {
+			fmt.Fprintf(&b, "- Dependencias: %d (entran %d, salen %d, cambian de versión %d).\n",
+				len(entry.Deps), len(added), len(removed), len(changed))
+		}
+		if len(added) > 0 {
+			copyright = "- **Entran dependencias nuevas**: añade sus licencias a `debian/copyright` antes de integrar, y revisa los parches.\n"
+		}
+		b.WriteString(copyright)
+		for _, s := range []struct {
+			title string
+			rows  []string
+		}{{"Entran", added}, {"Salen", removed}, {"Cambian", changed}} {
+			if len(s.rows) == 0 {
+				continue
+			}
+			fmt.Fprintf(&b, "\n<details><summary>%s (%d)</summary>\n\n", s.title, len(s.rows))
+			for i, r := range s.rows {
+				if i == maxDepRows {
+					fmt.Fprintf(&b, "- … y %d más\n", len(s.rows)-i)
+					break
+				}
+				fmt.Fprintf(&b, "- %s\n", mdEscape(clip(r, 200)))
+			}
+			b.WriteString("\n</details>\n")
+		}
+		return b.String()
+	}
+	b.WriteString(copyright)
+	return b.String()
+}
+
+// depChanges compara dos listas de dependencias por nombre. Un nombre puede
+// tener varias versiones a la vez (crates de Rust).
+func depChanges(old, new []lock.Dep) (added, removed, changed []string) {
+	group := func(deps []lock.Dep) map[string][]string {
+		out := map[string][]string{}
+		for _, d := range deps {
+			if !slices.Contains(out[d.Name], d.Version) {
+				out[d.Name] = append(out[d.Name], d.Version)
+			}
+		}
+		for _, v := range out {
+			slices.Sort(v)
+		}
+		return out
+	}
+	a, b := group(old), group(new)
+	for _, n := range slices.Sorted(maps.Keys(b)) {
+		switch v := strings.Join(b[n], ", "); {
+		case a[n] == nil:
+			added = append(added, n+" "+v)
+		case !slices.Equal(a[n], b[n]):
+			changed = append(changed, n+" "+strings.Join(a[n], ", ")+" → "+v)
+		}
+	}
+	for _, n := range slices.Sorted(maps.Keys(a)) {
+		if b[n] == nil {
+			removed = append(removed, n+" "+strings.Join(a[n], ", "))
+		}
+	}
+	return added, removed, changed
 }
 
 // commitAndPush deja en la rama del detector (nunca en main) un commit con el

@@ -49,6 +49,7 @@ type watchFixture struct {
 	cache string
 	vars  map[string]string
 	rels  map[string][]citest.Release
+	env   func(*build.Env) // ajustes del entorno de lock (nivel 2)
 }
 
 // newWatchFixture crea main con la configuración de prueba y los paquetes
@@ -132,8 +133,12 @@ func (f *watchFixture) runner() *Runner {
 	return &Runner{Root: f.g.Work, Cfg: f.cfg, Env: newEnv(f.cfg, f.vars), Out: &report.Printer{Out: &f.out, Err: &f.out},
 		Repo: &repo.Env{Root: f.g.Work, Cfg: f.cfg, Now: func() time.Time { return f.now }},
 		Build: func() *build.Env {
-			return &build.Env{Cfg: f.cfg, Fetcher: fetch.New(f.cache, time.Minute, f.up.Transport()),
+			e := &build.Env{Cfg: f.cfg, Fetcher: fetch.New(f.cache, time.Minute, f.up.Transport()),
 				GitHub: &fetch.GitHub{API: f.gh.URL, Token: jobToken}}
+			if f.env != nil {
+				f.env(e)
+			}
+			return e
 		}}
 }
 

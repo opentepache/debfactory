@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -122,9 +123,15 @@ func (e *Env) lockLevel2(ctx context.Context, m *manifest.Manifest, entry *lock.
 	if err != nil {
 		return err
 	}
+	if none := licenses[NoLicense]; len(none) > 0 {
+		e.Out.Line("aviso: %d dependencias sin archivo de licencia (no bloquean el paquete): %s", len(none), strings.Join(none, ", "))
+		if e.OnNoLicense != nil {
+			e.OnNoLicense(none)
+		}
+	}
 	entry.Deps = deps
 	entry.ZigdepsSHA256, entry.VendorSHA256 = "", ""
-	setComponentSHA(entry, managerFor(m).Component(), sha)
+	setComponentSHA(entry, mgr.Dir(), sha)
 	switch m.Deps.Manager {
 	case "go":
 		e.goLockSummary(m, entry, licenses)
@@ -200,6 +207,16 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, mgr depsMan
 	}
 	tree, list, err := mgr.Resolve(ctx, e, m, src, tc, work, expected)
 	if err != nil {
+		var hm *supply.HashMismatchError
+		if errors.As(err, &hm) {
+			return nil, "", "", nil, fail(report.Verify, err)
+		}
+		// Un fallo de descarga puede ser pasajero; el resto no se arregla
+		// reintentando (specs/017, D3).
+		var fe *supply.FetchError
+		if errors.As(err, &fe) {
+			return nil, "", "", nil, fail(report.Fetch, err)
+		}
 		return nil, "", "", nil, fail(report.Deps, err)
 	}
 	licenses, err := e.depsLicenses(m, mgr, tree, list)
@@ -211,8 +228,8 @@ func (e *Env) resolveDeps(ctx context.Context, m *manifest.Manifest, mgr depsMan
 			return nil, "", "", nil, fail(report.License, err)
 		}
 	}
-	comp := filepath.Join(work, mgr.Component()+".tar.xz")
-	if err := srcpkg.BuildComponent(ctx, tree, mgr.Component(), mtime, comp); err != nil {
+	comp := filepath.Join(work, mgr.Dir()+".tar.xz")
+	if err := srcpkg.BuildComponent(ctx, tree, mgr.Dir(), mtime, comp); err != nil {
 		return nil, "", "", nil, fail(report.Source, err)
 	}
 	sha, err := fetchSHA(comp)

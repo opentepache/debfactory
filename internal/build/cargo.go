@@ -12,6 +12,7 @@ import (
 	"debfactory/internal/cargolock"
 	"debfactory/internal/lock"
 	"debfactory/internal/manifest"
+	"debfactory/internal/report"
 	"debfactory/internal/supply"
 )
 
@@ -36,6 +37,9 @@ type cargoManager struct {
 }
 
 func (*cargoManager) Component() string { return "vendor" }
+
+// Dir es cargo-vendor si el fuente ya usa vendor/ (specs/017, D1).
+func (c *cargoManager) Dir() string { return c.res.Dir }
 
 func (c *cargoManager) DepDir(tree string, d lock.Dep) string {
 	return filepath.Join(tree, c.res.Dirs[d.Name+" "+d.Version])
@@ -83,8 +87,8 @@ func checkRustVersion(m *manifest.Manifest, src string) error {
 		return err
 	}
 	if need != "" && cargolock.CompareRust(need, m.Toolchain.Version) > 0 {
-		return fmt.Errorf("Cargo.toml de %s %s pide Rust %s; el manifiesto declara %s (sube toolchain.version y ejecuta lock)",
-			m.Name, m.Version, need, m.Toolchain.Version)
+		return report.New(report.ToolchainVersion, fmt.Sprintf("Cargo.toml de %s %s pide Rust %s; el manifiesto declara %s (sube toolchain.version y ejecuta lock)",
+			m.Name, m.Version, need, m.Toolchain.Version))
 	}
 	return nil
 }
@@ -96,7 +100,7 @@ func checkRustVersion(m *manifest.Manifest, src string) error {
 func (c *cargoManager) upstreamFiles(m *manifest.Manifest) map[string][]byte {
 	return map[string][]byte{
 		"cargo.mk":          []byte(cargoMk(m)),
-		"cargo-config.toml": []byte("# Generado por debfactory (specs/014): los crates salen del componente vendor.\n" + c.res.Replacement),
+		"cargo-config.toml": []byte("# Generado por debfactory (specs/014): los crates salen del componente " + c.res.Dir + ".\n" + c.res.Replacement),
 	}
 }
 

@@ -32,6 +32,13 @@ type HashMismatchError struct {
 	Crate bool
 }
 
+// FetchError es un fallo al bajar dependencias (red, registro, contenedor):
+// puede arreglarse reintentando.
+type FetchError struct{ Err error }
+
+func (e *FetchError) Error() string { return e.Err.Error() }
+func (e *FetchError) Unwrap() error { return e.Err }
+
 func (e *HashMismatchError) Error() string {
 	if e.Crate {
 		return fmt.Sprintf("crate %s: Cargo.lock dice %s, el .crate da %s", e.Name, e.Declared, e.Got)
@@ -157,7 +164,7 @@ func ResolveZigDeps(ctx context.Context, src string, exclude []string, skip map[
 				if !reused {
 					got, cached, err := f.Fetch(ctx, d.URL)
 					if err != nil {
-						return nil, fmt.Errorf("dependencia %s (%s): %v", d.Name, d.URL, err)
+						return nil, &FetchError{fmt.Errorf("dependencia %s (%s): %v", d.Name, d.URL, err)}
 					}
 					if got != d.Hash {
 						return nil, &HashMismatchError{Name: d.Name, URL: d.URL, Declared: d.Hash, Got: got}
@@ -252,7 +259,7 @@ func ensureFetchImage(ctx context.Context) error {
 	if err := container.EnsureImage(ctx, fetchImage,
 		"FROM debian:trixie\nRUN "+container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates")+" && rm -rf /var/lib/apt/lists/*\n",
 		"", imageMaxAge); err != nil {
-		return fmt.Errorf("imagen para bajar dependencias: %v", err)
+		return &FetchError{fmt.Errorf("imagen para bajar dependencias: %v", err)}
 	}
 	return nil
 }

@@ -278,6 +278,54 @@ func TestLockAndBuildLevel2Rust(t *testing.T) {
 	}
 }
 
+// TestLevel2RustUpstreamVendor (specs/017, FR-006): un fuente con su propio
+// vendor/ lo conserva; los crates van en el componente cargo-vendor, que queda
+// en el lockfile y en la configuración de cargo.
+func TestLevel2RustUpstreamVendor(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.loadLevel2Rust("1.95", map[string]string{"vendor/axoasset/README.md": "copia de upstream\n"})
+	if err := h.env.Lock(ctx, "tepache-hello-rust", true); err != nil {
+		t.Fatalf("%v\n%s", err, h.errb.String())
+	}
+	lk, err := lock.Read(h.root, "tepache-hello-rust")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := lk.Versions["1.0.0"]
+	if e.VendorDir != "cargo-vendor" || e.Components()["cargo-vendor"] != e.VendorSHA256 || len(e.Components()) != 1 {
+		t.Fatalf("lockfile: %+v", e)
+	}
+	var mu sync.Mutex
+	var comps []string
+	var cfg string
+	source := h.env.SourceGen
+	h.env.SourceGen = func(ctx context.Context, s config.Suite, in srcpkg.Input, work string) (*srcbuild.Source, error) {
+		mu.Lock()
+		for c := range in.Components {
+			comps = append(comps, c)
+		}
+		cfg = string(in.UpstreamFiles["cargo-config.toml"])
+		mu.Unlock()
+		return source(ctx, s, in, work)
+	}
+	if err := h.env.Build(ctx, "tepache-hello-rust", Options{}); err != nil {
+		t.Fatalf("%v\n%s", err, h.errb.String())
+	}
+	if !slices.Equal(comps, []string{"cargo-vendor"}) || !strings.Contains(cfg, "directory = \"../cargo-vendor\"\n") {
+		t.Errorf("componentes = %v\n%s", comps, cfg)
+	}
+
+	// Un lockfile que diga otro directorio no vale.
+	e.VendorDir = ""
+	if err := lk.Write(h.root, "tepache-hello-rust"); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.env.Build(ctx, "tepache-hello-rust", Options{}); err == nil || !strings.Contains(err.Error(), "el componente cargo-vendor da") {
+		t.Errorf("directorio distinto: %v", err)
+	}
+}
+
 // TestLevel2RustFailures: Rust más nuevo que el declarado, un lockfile con el
 // componente de otro gestor y un debian/rules sin la variable de la
 // compilación (research D5, D7).

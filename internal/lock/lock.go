@@ -47,6 +47,9 @@ type Entry struct {
 	// VendorSHA256 es el componente .orig-vendor de un paquete con
 	// deps.manager: go (specs/013, research D5); excluyente con zigdeps.
 	VendorSHA256 string `yaml:"vendor_sha256,omitempty"`
+	// VendorDir es el directorio y el nombre de ese componente cuando no es
+	// vendor: cargo-vendor si el fuente de Rust ya usa vendor/ (specs/017, D1).
+	VendorDir string `yaml:"vendor_dir,omitempty"`
 	// Provenance: URL -> "verified" para los archivos con procedencia de
 	// upstream verificada, SLSA o release de GitHub (specs/009, FR-016); un
 	// build no la puede perder.
@@ -73,14 +76,18 @@ type Dep struct {
 func (d Dep) Local() bool { return d.URL == "" && d.Hash == "" && d.SHA256 == "" }
 
 // Components devuelve los componentes del paquete fuente con su sha256:
-// zigdeps (Zig) o vendor (Go), o ninguno.
+// zigdeps (Zig), vendor (Go y Rust) o cargo-vendor (Rust), o ninguno.
 func (e *Entry) Components() map[string]string {
 	out := map[string]string{}
 	if e.ZigdepsSHA256 != "" {
 		out["zigdeps"] = e.ZigdepsSHA256
 	}
 	if e.VendorSHA256 != "" {
-		out["vendor"] = e.VendorSHA256
+		dir := "vendor"
+		if e.VendorDir != "" {
+			dir = e.VendorDir
+		}
+		out[dir] = e.VendorSHA256
 	}
 	return out
 }
@@ -202,6 +209,9 @@ func (e *Entry) wellFormed() error {
 	}
 	if e.ZigdepsSHA256 != "" && e.VendorSHA256 != "" {
 		return errors.New("vendor_sha256: excluyente con zigdeps_sha256")
+	}
+	if e.VendorDir != "" && (e.VendorDir != "cargo-vendor" || e.VendorSHA256 == "") {
+		return fmt.Errorf("vendor_dir: valor %q (solo \"cargo-vendor\", junto a vendor_sha256)", e.VendorDir)
 	}
 	for k, v := range e.ExtraFiles {
 		if !hex64.MatchString(v) {

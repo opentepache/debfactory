@@ -52,8 +52,11 @@ const (
 	TagDiff    Stage = "tagdiff"    // tarball de release contra el tag de git
 	Provenance Stage = "provenance" // procedencia SLSA de upstream
 	Toolchain  Stage = "toolchain"  // toolchain de upstream verificado
-	Deps       Stage = "deps"       // dependencias del lenguaje verificadas
-	Attest     Stage = "attest"     // atestación de un artefacto de GitHub Actions (accept)
+	// ToolchainVersion: la versión de upstream pide un toolchain más nuevo
+	// que el del manifiesto (specs/017); reintentar no lo arregla.
+	ToolchainVersion Stage = "toolchain-version"
+	Deps             Stage = "deps"   // dependencias del lenguaje verificadas
+	Attest           Stage = "attest" // atestación de un artefacto de GitHub Actions (accept)
 	// Tool: la herramienta en ejecución no es la que fija debfactory.version
 	// (specs/004-split-repos, contracts/herramienta.md).
 	Tool Stage = "tool"
@@ -66,6 +69,10 @@ const (
 	WatchChecksums Stage = "watch-checksums"
 	WatchTampered  Stage = "watch-tampered"
 	WatchRateLimit Stage = "watch-ratelimit"
+	// Nivel 2 (specs/017): el toolchain declarado se queda corto, y el fuente
+	// no se puede preparar (parche que no aplica, tarball distinto del tag).
+	WatchToolchain Stage = "watch-toolchain"
+	WatchSource    Stage = "watch-source"
 
 	// Site: generar o subir el sitio web (specs/006-repo-website, research D5).
 	Site Stage = "site"

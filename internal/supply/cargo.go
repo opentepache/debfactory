@@ -62,7 +62,8 @@ type CargoResult struct {
 	Deps        []lock.Dep        // crates del cierre, por (nombre, versión)
 	Dirs        map[string]string // "<n> <v>" -> directorio dentro de vendor
 	GitRoots    map[string]string // commit -> clon del repositorio (licencias, D10)
-	Replacement string            // cargo-config.toml del paquete fuente (directory = "../vendor")
+	Dir         string            // directorio del componente en el fuente: vendor o cargo-vendor
+	Replacement string            // cargo-config.toml del paquete fuente (directory = "../<Dir>")
 	Stubs       int               // crates fuera del cierre
 	Git         int               // crates del cierre que vienen de git
 	Removed     int               // archivos quitados por deps.remove
@@ -77,8 +78,15 @@ type CargoResult struct {
 // rechaza binarios precompilados en el cierre y en el fuente (D9). gitDir
 // guarda los clones.
 func ResolveCargoCrates(ctx context.Context, src string, f CargoFetcher, out, gitDir string, o CargoOptions) (*CargoResult, error) {
-	if dirExists(filepath.Join(src, "vendor")) {
-		return nil, fmt.Errorf("el fuente de %s ya trae vendor/; no se admite en esta fase", o.Label)
+	dir := "vendor"
+	if _, err := os.Lstat(filepath.Join(src, dir)); err == nil {
+		// Es código de upstream (atuin: un crate modificado que el workspace
+		// usa por ruta): se queda y los crates verificados van aparte
+		// (specs/017, FR-006).
+		dir = "cargo-vendor"
+		if _, err := os.Lstat(filepath.Join(src, dir)); err == nil {
+			return nil, fmt.Errorf("el fuente de %s ya trae vendor/ y cargo-vendor/; no queda directorio para los crates", o.Label)
+		}
 	}
 	data, err := os.ReadFile(filepath.Join(src, "Cargo.lock"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -90,7 +98,7 @@ func ResolveCargoCrates(ctx context.Context, src string, f CargoFetcher, out, gi
 	if err := checkCargoConfig(src, o.Label); err != nil {
 		return nil, err
 	}
-	res := &CargoResult{Dirs: map[string]string{}, GitRoots: map[string]string{}}
+	res := &CargoResult{Dir: dir, Dirs: map[string]string{}, GitRoots: map[string]string{}}
 	if res.Regenerated, err = checkSourcePrebuilt(src, o); err != nil {
 		return nil, err
 	}
@@ -115,9 +123,9 @@ func ResolveCargoCrates(ctx context.Context, src string, f CargoFetcher, out, gi
 	if len(ext) == 0 {
 		return nil, fmt.Errorf("%s: no hay crates externos que vendorizar; quita deps del manifiesto", o.Label)
 	}
-	res.Replacement = cargolock.SourceReplacement(pkgs, "../vendor")
+	res.Replacement = cargolock.SourceReplacement(pkgs, "../"+dir)
 	if err := f.Vendor(ctx, src, out); err != nil {
-		return nil, fmt.Errorf("cargo vendor: %v", err)
+		return nil, &FetchError{fmt.Errorf("cargo vendor: %v", err)}
 	}
 	if err := vendorDirs(out, ext, res.Dirs); err != nil {
 		return nil, err
@@ -154,7 +162,7 @@ func ResolveCargoCrates(ctx context.Context, src string, f CargoFetcher, out, gi
 			root = filepath.Join(gitDir, commit)
 			got, err := f.Clone(ctx, url, commit, root)
 			if err != nil {
-				return nil, fmt.Errorf("crate %s: clonar %s: %v", p.ID(), url, err)
+				return nil, &FetchError{fmt.Errorf("crate %s: clonar %s: %v", p.ID(), url, err)}
 			}
 			if got != commit {
 				return nil, fmt.Errorf("crate %s: el clon de %s está en %s, no en %s", p.ID(), url, got, commit)
@@ -622,7 +630,7 @@ func NewContainerCargoFetcher(ctx context.Context, toolchain, cache string) (*Co
 	if err := container.EnsureImage(ctx, cargoFetchImage,
 		"FROM debian:trixie\nRUN "+container.AptRetry("apt-get update && apt-get install -y --no-install-recommends ca-certificates git")+" && rm -rf /var/lib/apt/lists/*\n",
 		"", imageMaxAge); err != nil {
-		return nil, fmt.Errorf("imagen para bajar crates: %v", err)
+		return nil, &FetchError{fmt.Errorf("imagen para bajar crates: %v", err)}
 	}
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return nil, err

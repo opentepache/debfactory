@@ -355,8 +355,10 @@ func TestResolveCargoFailures(t *testing.T) {
 			b, _ := os.ReadFile(filepath.Join(src, "Cargo.lock"))
 			os.WriteFile(filepath.Join(src, "Cargo.lock"), bytes.Replace(b, []byte("#"+testCommit), []byte("#0123456"), 1), 0o644)
 		}, want: "crate gitdep 0.1.0: el origen git git+https://example.com/r?rev=abc#0123456 no fija un commit completo"},
-		"fuente con vendor": {edit: func(src string, _ *fakeCargo) { os.MkdirAll(filepath.Join(src, "vendor"), 0o755) },
-			want: "el fuente de hello 1.0.0 ya trae vendor/; no se admite en esta fase"},
+		"fuente con vendor y cargo-vendor": {edit: func(src string, _ *fakeCargo) {
+			os.MkdirAll(filepath.Join(src, "vendor"), 0o755)
+			os.MkdirAll(filepath.Join(src, "cargo-vendor"), 0o755)
+		}, want: "el fuente de hello 1.0.0 ya trae vendor/ y cargo-vendor/; no queda directorio para los crates"},
 		"sin Cargo.lock": {edit: func(src string, _ *fakeCargo) { os.Remove(filepath.Join(src, "Cargo.lock")) },
 			want: "el fuente de hello 1.0.0 no trae Cargo.lock"},
 		"sin crates externos": {edit: func(src string, _ *fakeCargo) {

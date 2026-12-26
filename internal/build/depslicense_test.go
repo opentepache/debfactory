@@ -60,7 +60,7 @@ func TestDepsLicenses(t *testing.T) {
 	m := &manifest.Manifest{Name: "p"}
 	_, err = e.depsLicenses(m, zigManager{}, dir, deps)
 	if err == nil || !strings.Contains(err.Error(), "c: licencia no reconocida") ||
-		!strings.Contains(err.Error(), "d: sin archivo de licencia") || strings.Contains(err.Error(), "a:") ||
+		strings.Contains(err.Error(), "d:") || strings.Contains(err.Error(), "a:") ||
 		strings.Contains(err.Error(), "b:") {
 		t.Fatalf("sin excepciones: %v", err)
 	}
@@ -104,9 +104,9 @@ func TestDepsLicensesGo(t *testing.T) {
 	if err != nil || len(byLic["MIT"]) != 1 || byLic["MIT"][0] != "example.com/a" {
 		t.Fatalf("módulo con licencia: %v, %v", byLic, err)
 	}
-	_, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a"), dep("example.com/a/sub")})
-	if err == nil || !strings.Contains(err.Error(), "example.com/a/sub: sin archivo de licencia") {
-		t.Errorf("módulo anidado sin licencia: %v", err)
+	byLic, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/a"), dep("example.com/a/sub")})
+	if err != nil || strings.Join(byLic[NoLicense], " ") != "example.com/a/sub" || len(byLic["MIT"]) != 1 {
+		t.Errorf("módulo anidado sin licencia: %v, %v", byLic, err)
 	}
 	m.LicenseExceptions = []manifest.LicenseException{{Dependency: "example.com/b", Licenses: []string{"MPL-2.0"}, File: "NOTICE", Reason: "x"}}
 	byLic, err = e.depsLicenses(m, goManager{}, tree, []lock.Dep{dep("example.com/b")})
@@ -168,10 +168,19 @@ func TestDepsLicensesCargo(t *testing.T) {
 	m := &manifest.Manifest{Name: "p"}
 	_, err = e.depsLicenses(m, mgr, vendor, deps)
 	if err == nil || !strings.Contains(err.Error(), "foo: licencia no reconocida") ||
-		!strings.Contains(err.Error(), "nolic: sin archivo de licencia (declara license_exceptions con repo_file)") ||
-		!strings.Contains(err.Error(), "csys: sin archivo de licencia") ||
+		strings.Contains(err.Error(), "nolic") || strings.Contains(err.Error(), "csys") ||
 		strings.Contains(err.Error(), "gitdep") || strings.Contains(err.Error(), "zstd") {
 		t.Fatalf("sin excepciones: %v", err)
+	}
+	// Sin archivo de licencia: aviso, no error; pero una licencia no admitida
+	// dentro de su código C sí bloquea.
+	some := []lock.Dep{crate("nolic", "1.0.0"), crate("csys", "0.1.0")}
+	if lic, err := e.depsLicenses(m, mgr, vendor, some); err != nil || strings.Join(lic[NoLicense], " ") != "nolic csys" {
+		t.Errorf("sin archivo de licencia: %v, %v", lic, err)
+	}
+	put(filepath.Join(vendor, "csys", "libc", "COPYING"), "All rights reserved; no redistribution.")
+	if _, err := e.depsLicenses(m, mgr, vendor, some); err == nil || !strings.Contains(err.Error(), "csys: licencia no reconocida") {
+		t.Errorf("código C con licencia no admitida: %v", err)
 	}
 	put(filepath.Join(e.Root, "packages", "p", "licenses", "nolic.txt"), mitText)
 	put(filepath.Join(e.Root, "packages", "p", "licenses", "csys.txt"), mitText)
@@ -220,9 +229,14 @@ func TestUpstreamVendorLicenses(t *testing.T) {
 	put("vendor/example.com/a/LICENSE", mitText)
 	put("tools/vendor/modules.txt", "# example.com/b v1.0.0\nexample.com/b\n")
 	put("tools/vendor/example.com/b/b.go", "package b\n")
+	// Sin archivo de licencia: aviso; con un texto que nadie reconoce: error.
+	if err := e.upstreamVendorLicenses(m, src, lic); err != nil || strings.Join(lic[NoLicense], " ") != "example.com/b" {
+		t.Errorf("módulo sin licencia: %v, %v", lic, err)
+	}
+	put("tools/vendor/example.com/b/LICENSE", "All rights reserved; no redistribution.")
 	err = e.upstreamVendorLicenses(m, src, lic)
 	if err == nil || !strings.Contains(err.Error(), "tools/vendor/example.com/b: sin licencia reconocida") || strings.Contains(err.Error(), "example.com/a") {
-		t.Errorf("módulo sin licencia: %v", err)
+		t.Errorf("módulo con licencia no reconocida: %v", err)
 	}
 	put("tools/vendor/example.com/b/LICENSE", mitText)
 	if err := e.upstreamVendorLicenses(m, src, lic); err != nil {
