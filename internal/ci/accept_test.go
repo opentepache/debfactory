@@ -368,3 +368,34 @@ func setVendor(t *testing.T, root, sha string) {
 		os.WriteFile(p, b, 0o644)
 	}
 }
+
+// El mismo contenido se verifica una vez por run (cada consulta gasta del
+// límite de peticiones); un rechazo no se recuerda como verificado.
+func TestAcceptAttestsEachDigestOnce(t *testing.T) {
+	dir := t.TempDir()
+	for _, a := range []string{"v0", "v1"} {
+		os.MkdirAll(filepath.Join(dir, a), 0o755)
+		os.WriteFile(filepath.Join(dir, a, "x.deb"), []byte("igual"), 0o644)
+		os.WriteFile(filepath.Join(dir, a, "malo"), []byte("malo"), 0o644)
+	}
+	calls := map[string]int{}
+	x := &accepter{m: &manifest.Manifest{}, a: &Accept{Dir: dir, Run: testRun,
+		Attest: func(_ context.Context, _ supply.Run, file, _ string) error {
+			calls[filepath.Base(file)]++
+			if filepath.Base(file) == "malo" {
+				return &supply.AttestError{File: file, Reason: "otro workflow"}
+			}
+			return nil
+		}}}
+	for _, a := range []string{"v0", "v1"} {
+		if p, sha := x.file(context.Background(), "", a, "x.deb"); p == "" || sha == "" {
+			t.Errorf("%s: %v", a, x.errs)
+		}
+		if p, _ := x.file(context.Background(), "", a, "malo"); p != "" {
+			t.Errorf("%s: aceptó un archivo rechazado", a)
+		}
+	}
+	if calls["x.deb"] != 1 || calls["malo"] != 2 || len(x.errs) != 2 {
+		t.Errorf("consultas = %v, errores = %v", calls, x.errs)
+	}
+}

@@ -12,6 +12,7 @@ const ciUsage = `uso: debfactory ci <orden> [opciones]
 Órdenes (specs/003-ci-pipeline/contracts/cli.md):
   plan [--mode main|pr|rebuild] [--base REF] [--package P --version V]
   pr --base REF [--jobs N]                     check de un pull request (nivel ci)
+  artifacts --artifacts DIR                    baja los artefactos de esta ejecución (nivel pub; specs/009)
   main [--jobs N]                              ejecución de main (nivel pub)
   rebuild --package P --version V [--jobs N]   reconstruye una versión (nivel pub)
   retire --package P --version V --reason TEXTO [--last]
@@ -55,7 +56,7 @@ func (a *app) ci(ctx context.Context, pos []string) error {
 		return err
 	}
 	switch sub {
-	case "plan", "matrix", "review", "compare", "pr", "main", "rebuild", "retire", "refresh", "site", "restore-state-pr", "notify", "audit check", "doctor", "watch":
+	case "plan", "matrix", "review", "compare", "pr", "artifacts", "main", "rebuild", "retire", "refresh", "site", "restore-state-pr", "notify", "audit check", "doctor", "watch":
 		return r.Dispatch(ctx, sub, a.ciOptions())
 	}
 	return usageError{fmt.Sprintf("orden de ci desconocida %q", sub)}
