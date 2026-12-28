@@ -7,6 +7,7 @@ import (
 	"debfactory/internal/config"
 	"debfactory/internal/container"
 	"debfactory/internal/fetch"
+	"debfactory/internal/forge"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
 )
@@ -56,6 +57,9 @@ type Runner struct {
 	// AcceptHooks permite a las pruebas sustituir la atestación y la prueba
 	// de humo de accept.
 	AcceptHooks *Accept
+	// Retry sustituye la política de reintentos del job publish en las
+	// pruebas (nil = forge.DefaultRetry).
+	Retry *forge.Retry
 
 	// ToolRepoDir, si no está vacío, es el repositorio de la herramienta para
 	// la decisión de reconstrucción en main en lugar del clon parcial de

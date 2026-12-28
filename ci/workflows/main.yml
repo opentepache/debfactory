@@ -288,6 +288,7 @@ jobs:
     runs-on: [self-hosted, debfactory-main]
     timeout-minutes: 120
     permissions:
+      actions: read          # listar y bajar los artefactos de esta ejecución
       contents: write        # solo la rama de estado; el ruleset de main lo impide allí
       pull-requests: write
       issues: write
@@ -301,10 +302,14 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - if: github.event_name == 'push'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          path: ${{ runner.temp }}/artifacts
+      # No usa actions/download-artifact: empieza todas las descargas a la vez,
+      # sin reintentos, y con muchos artefactos una conexión perdida tumba el
+      # job. debfactory baja unos pocos a la vez y reintenta cada uno.
+      - name: debfactory ci artifacts (descarga los artefactos)
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: debfactory ci artifacts --artifacts "$RUNNER_TEMP/artifacts"
       - name: debfactory ci main (acepta los artefactos)
         if: github.event_name == 'push'
         env:

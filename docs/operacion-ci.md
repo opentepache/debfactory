@@ -522,7 +522,12 @@ binario oficial incluye telemetría que el código fuente no trae.
   (`actions/attest-build-provenance`). Las plantillas están en `ci/workflows/`; `just ci-lint`
   las revisa.
 - **La PC verifica, firma y publica.** El job `publish` (runner `debfactory-main`) descarga los
-  artefactos y ejecuta `debfactory ci main --artifacts DIR` (`accept`, research D17):
+  artefactos con `debfactory ci artifacts --artifacts DIR` y ejecuta
+  `debfactory ci main --artifacts DIR` (`accept`, research D17). La descarga va de 4 en 4;
+  `actions/download-artifact` empieza todas a la vez y con 172 artefactos fallaba. Las descargas y
+  las consultas de atestaciones se reintentan (4 intentos) y, si se agota el límite de peticiones
+  del repositorio (1000 por hora para `GITHUB_TOKEN`), esperan a que se renueve: el log lo dice con
+  «límite de peticiones de la API alcanzado». `accept` comprueba:
   - atestación de cada archivo, del repositorio, del workflow y del commit exactos;
   - nivel 2: las dos variantes tienen que ser idénticas;
   - nivel 1: la PC reconstruye y exige el mismo sha256;

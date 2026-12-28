@@ -829,7 +829,7 @@ func (r *Runner) Dispatch(ctx context.Context, cmd string, o Options) error {
 		}
 	}
 	switch cmd {
-	case "main", "pr", "refresh", "site", "rebuild", "retire", "restore-state-pr", "watch":
+	case "artifacts", "main", "pr", "refresh", "site", "rebuild", "retire", "restore-state-pr", "watch":
 		// notify, plan, audit check y doctor no: notify tiene que poder avisar
 		// justo de este fallo, y los demás no construyen ni publican.
 		if err := CheckTool(r.Root, r.Env); err != nil {
@@ -846,6 +846,8 @@ func (r *Runner) Dispatch(ctx context.Context, cmd string, o Options) error {
 		return r.Review(ctx, o)
 	case "compare":
 		return r.CompareArtifacts(ctx, o)
+	case "artifacts":
+		return r.DownloadArtifacts(ctx, o)
 	case "main":
 		return r.Main(ctx, o)
 	case "pr":

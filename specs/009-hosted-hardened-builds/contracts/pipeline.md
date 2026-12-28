@@ -29,7 +29,7 @@ main.yml (push a main)
   l2-source   runs-on: ubuntu-24.04              needs: plan       mismos permisos
   l2-build    runs-on: ubuntu-24.04 | ubuntu-24.04-arm (matriz)  needs: l2-source
   test        runs-on: ubuntu-24.04 | ubuntu-24.04-arm (matriz)  needs: l1-build, l2-build
-  publish     runs-on: [self-hosted, debfactory-main]  needs: test   descarga artefactos → debfactory accept → ci main
+  publish     runs-on: [self-hosted, debfactory-main]  needs: test   ci artifacts (descarga) → ci main --artifacts (accept)
 pr.yml (pull_request)
   plan, l1-build, l2-source, l2-build, test   igual que main.yml, sin publicar
   review      runs-on: ubuntu-24.04              permissions: contents read, models read

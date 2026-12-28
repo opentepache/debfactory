@@ -78,6 +78,11 @@ func LintWorkflow(name string, data []byte) []string {
 			if j != "publish" || !slices.Equal(labels, []string{"self-hosted", "debfactory-main"}) {
 				add(j, "runner propio %v: solo el job publish en [self-hosted, debfactory-main]", labels)
 			}
+			for _, st := range job.Steps {
+				if u, _ := st["uses"].(string); strings.HasPrefix(u, "actions/download-artifact@") {
+					add(j, "actions/download-artifact baja todo a la vez y sin reintentos: usa debfactory ci artifacts")
+				}
+			}
 			continue
 		}
 		if len(labels) != 1 || !slices.Contains(hostedRunners, labels[0]) {

@@ -38,6 +38,10 @@ type Accept struct {
 	Attest func(ctx context.Context, run supply.Run, file, sha256 string) error
 	// Smoke prueba un .deb en la PC (por defecto installtest.RunSuite).
 	Smoke func(ctx context.Context, s config.Suite, d installtest.Deb) installtest.Result
+	// attested son los sha256 ya verificados para Run: el mismo contenido
+	// llega en varios artefactos (las dos variantes, el fuente de cada suite)
+	// y cada consulta gasta del límite de peticiones del repositorio.
+	attested map[string]bool
 }
 
 // Nombres de los artefactos del run (contracts/pipeline.md, data-model §6).
@@ -129,9 +133,15 @@ func (x *accepter) file(ctx context.Context, where, artifact, name string) (stri
 		x.fail(report.Inputs, where, "falta %s/%s", artifact, name)
 		return "", ""
 	}
-	if err := x.a.Attest(ctx, x.a.Run, p, sha); err != nil {
-		x.fail(report.Attest, where, "%s/%s: %v", artifact, name, err)
-		return "", ""
+	if !x.a.attested[sha] {
+		if err := x.a.Attest(ctx, x.a.Run, p, sha); err != nil {
+			x.fail(report.Attest, where, "%s/%s: %v", artifact, name, err)
+			return "", ""
+		}
+		if x.a.attested == nil {
+			x.a.attested = map[string]bool{}
+		}
+		x.a.attested[sha] = true
 	}
 	return p, sha
 }
@@ -165,8 +175,18 @@ func (r *Runner) AcceptPackage(ctx context.Context, root, name string, a *Accept
 		return nil, err
 	}
 	if a.Attest == nil {
-		gh := &fetch.GitHub{Token: os.Getenv("GITHUB_TOKEN")}
-		at := &supply.Attestor{List: gh.Attestations}
+		gh, err := r.forge()
+		if err != nil {
+			return nil, err
+		}
+		retry := r.retry()
+		at := &supply.Attestor{List: func(ctx context.Context, repo, sha256 string) (out []json.RawMessage, err error) {
+			err = retry.Do(ctx, "atestación de "+short(sha256), func(ctx context.Context) (err error) {
+				out, err = gh.Attestations(ctx, repo, sha256)
+				return err
+			})
+			return out, err
+		}}
 		a.Attest = at.VerifyRun
 	}
 	if a.Smoke == nil {
