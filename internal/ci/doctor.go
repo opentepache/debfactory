@@ -46,6 +46,9 @@ type Host struct {
 	Output  func(name string, args ...string) ([]byte, error)
 	ReadDir func(path string) ([]fs.DirEntry, error)
 	Home    string
+	// StatsConfig es la configuración de los totales de descargas; vacía en
+	// las pruebas, que no deben leer la de la PC donde corren.
+	StatsConfig string
 }
 
 // ToolsDir es donde `just tool-install` deja cada versión de la herramienta
@@ -56,9 +59,10 @@ const ToolsDir = "/srv/debfactory/tools"
 func RealHost() Host {
 	home, _ := os.UserHomeDir()
 	return Host{
-		Stat:       os.Stat,
-		ReadDir:    os.ReadDir,
-		LookupUser: user.Lookup,
+		StatsConfig: stats.ConfigPath,
+		Stat:        os.Stat,
+		ReadDir:     os.ReadDir,
+		LookupUser:  user.Lookup,
 		GroupNames: func(u *user.User) ([]string, error) {
 			ids, err := u.GroupIds()
 			if err != nil {
@@ -520,7 +524,7 @@ func (r *Runner) HostChecks(h Host) []Check {
 			Info: "no se puede comprobar sin root (el directorio es root:700); sudo ls -l /etc/credstore"})
 	}
 	cs = append(cs, r.siteAppChecks(h, owner)...)
-	cs = append(cs, r.statsChecks(h, stats.ConfigPath)...)
+	cs = append(cs, r.statsChecks(h, h.StatsConfig)...)
 	units := []string{"debfactory-runner@pub.service", "debfactory-refresh.timer"}
 	if r.Cfg.Site.App != "" {
 		units = append(units, "opentepache-site.timer")
