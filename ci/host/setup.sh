@@ -192,6 +192,10 @@ fi
 install -d -m 755 -o dfpub -g dfpub /srv/debfactory/pub
 install -d -m 700 -o dfpub -g dfpub /srv/debfactory/pub/work
 install -d -m 700 -o dfpub -g dfpub /srv/debfactory/data /srv/debfactory/rclone /srv/debfactory/cache-pub
+# Totales de descargas (specs/018-download-stats): config.yaml lo escribe el
+# mantenedor; sin él la función está apagada.
+install -d -m 755 -o root -g root /srv/debfactory/stats
+install -d -m 755 -o dfpub -g dfpub /srv/debfactory/data/stats
 # opentepache-site (specs/011-site-app, data-model §3): los releases los instala
 # `just site-install` como root; config.yaml es de dfpub y solo él lo lee.
 install -d -m 755 -o root -g root /srv/debfactory/site /srv/debfactory/site/releases
@@ -222,7 +226,8 @@ for f in jitconfig.sh run-runner.sh cleanup.sh dispatch.sh; do
 done
 rm -f "$libdir/dispatch-refresh.sh"   # sustituido por dispatch.sh (fase 005)
 for f in debfactory-runner@.service debfactory-refresh.service debfactory-refresh.timer \
-    debfactory-watch.service debfactory-watch.timer opentepache-site.service opentepache-site.timer; do
+    debfactory-watch.service debfactory-watch.timer opentepache-site.service opentepache-site.timer \
+    debfactory-stats.service debfactory-stats.timer; do
     install -m 644 "$here/$f" "/etc/systemd/system/$f"
 done
 
@@ -322,6 +327,11 @@ if systemctl is-enabled --quiet debfactory-watch.timer 2>/dev/null; then
     say "temporizador del detector de versiones activo"
 else
     say "detector de versiones: cuando watch.yml esté en main, sudo systemctl enable --now debfactory-watch.timer"
+fi
+if systemctl is-enabled --quiet debfactory-stats.timer 2>/dev/null; then
+    say "temporizador de los totales de descargas activo"
+else
+    say "totales de descargas (opcional): docs/operacion-ci.md § 14, y sudo systemctl enable --now debfactory-stats.timer"
 fi
 
 say "listo."

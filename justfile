@@ -132,9 +132,16 @@ tool-install mode="":
     go build -trimpath -ldflags "-X debfactory/internal/version.Commit=$commit" -o "$out/debfactory" ./cmd/debfactory
     [ "$("$out/debfactory" version)" = "$commit" ] || { echo "tool-install: el binario no conoce su commit" >&2; exit 1; }
     dst=/srv/debfactory/tools/$commit/debfactory
+    # current es la versión que usan los servicios de la PC que no son jobs
+    # (debfactory-stats); los jobs siguen exigiendo la de debfactory.version.
+    set_current() {
+        sudo ln -sfn "$commit" /srv/debfactory/tools/current.tmp
+        sudo mv -T /srv/debfactory/tools/current.tmp /srv/debfactory/tools/current
+    }
     if [ -f "$dst" ]; then
         if cmp -s "$out/debfactory" "$dst"; then
             echo "tool-install: $dst ya está instalada"
+            set_current
             exit 0
         fi
         echo "tool-install: $dst existe con otro contenido; se reemplaza" >&2
@@ -157,6 +164,7 @@ tool-install mode="":
         echo "tool-install: aviso: aún no hay release tool-$commit; lo publica el workflow tool.yml" >&2
         echo "  al llegar el commit a main, y sin él los jobs de packages fallan. Repite tool-install después." >&2
     fi
+    set_current
     echo "para usarla, en packages: echo $commit > debfactory.version  (y abre un PR)"
 
 # Instala opentepache-site, el generador del sitio (specs/011-site-app,
@@ -193,6 +201,10 @@ site-install version="":
     sudo mv -T "$base/current.tmp" "$base/current"
     echo "site-install: opentepache-site $v instalado en $base/current"
     [ -f "$base/config.yaml" ] || echo "site-install: aviso: falta $base/config.yaml (docs/operacion-ci.md)" >&2
+
+# Informe privado de descargas: just stats [--days N] [--package P] [--json].
+stats *args:
+    sudo -u dfpub env DEBFACTORY_DATA=/srv/debfactory/data /srv/debfactory/tools/current/debfactory stats report {{args}}
 
 # Comprueba la configuración de GitHub y de la PC (GH_TOKEN del mantenedor).
 ci-doctor *args: bin

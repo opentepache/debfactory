@@ -35,6 +35,8 @@ out=$(run "$b"); expect "no instalada" 2 "la versión $b no está instalada" $? 
 out=$(run "$b"); expect "lista de instaladas" 2 "instaladas: $a" $? "$out"
 out=$(run "$b"); expect "orden para instalarla" 2 "git checkout $b && just tool-install" $? "$out"
 out=$(run "$a" ci pr --base "origin/main" "con espacio"); expect "instalada" 0 "args: [ci] [pr] [--base] [origin/main] [con espacio]" $? "$out"
+ln -s "$a" "$tmp/tools/current"
+out=$(run current); expect "el enlace current no es una versión" 2 "no es un commit" $? "$out"
 printf '%s\n%s\n' "$a" "$b" > "$tmp/work/debfactory.version"
 out=$(cd "$tmp/work" && DEBFACTORY_TOOLS="$tmp/tools" sh "$launcher" 2>&1); expect "dos líneas" 2 "no es un commit" $? "$out"
 

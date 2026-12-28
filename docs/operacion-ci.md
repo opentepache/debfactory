@@ -37,6 +37,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | PR de estado | rama `debfactory/state` de `packages` | `repo/state.yaml` y `repo/audit.jsonl` tras cada publicación; lo integras tú |
 | paso `site` | `ci main`, `retire`, `refresh` y `site` | Exporta `site.json` de la generación vigente y ejecuta opentepache-site, que genera el sitio web y lo sube (§ 7) |
 | `opentepache-site.timer` | PC, systemd | Vuelve a generar y subir el sitio cada 6 horas, sin CI (§ 7) |
+| `debfactory-stats.timer` | PC, systemd | Guarda cada día los totales de descargas por paquete (§ 14) |
 | regla de reescritura | zona de Cloudflare `opentepache.org` | Hace que `…/` sirva `…/index.html`; sin ella la raíz del sitio da 404 (§ 7) |
 | Issues `pipeline-failure` | `packages` (públicos) | Un issue por paquete, versión y etapa que falla; se cierran solos |
 
@@ -1042,3 +1043,64 @@ la prioridad en "Why you can trust these packages". `repo verify` exige los cuat
 Al instalar la versión de la herramienta que lo introduce, los `Release` servidos no cambian hasta
 la siguiente generación: tras integrar el PR de `packages` que la fija, lanza `refresh` (Actions →
 main → Run workflow) para regenerar, firmar, sincronizar y subir el sitio.
+
+## 14. Estadísticas de descargas (fase 018)
+
+Una vez al día, `debfactory stats collect` pide a Cloudflare cuántas veces se bajó cada `.deb` y
+guarda en la PC solo totales por día, paquete, versión y arquitectura (`<data>/stats/days/`). Los
+paquetes y los equipos de los usuarios no envían nada, y nunca se pide ni se guarda una IP, un país
+ni otro dato por persona.
+
+**Qué mide**: descargas completas. No son usuarios ni instalaciones: cada equipo, cada actualización
+y cada contenedor nuevo suman. «Con APT» son los clientes `Debian APT-HTTP` y `Apt-Cacher-NG`;
+«otros» son navegadores, bots y pruebas propias. Las pruebas propias que usan `apt` contra el
+repositorio público cuentan como APT.
+
+### Activarla (una vez)
+
+1. En Cloudflare, crea un token con un solo permiso, Zone · Analytics · Read, limitado a la zona
+   `opentepache.org`. Guárdalo sin que quede en el historial del shell:
+
+   ```sh
+   sudo sh -c 'umask 077; printf "Token: "; stty -echo; read -r t; stty echo; echo; printf %s "$t" > /etc/credstore/debfactory-stats'
+   ```
+
+2. Instala la versión de la herramienta y las unidades: `just tool-install` y `sudo ci/host/setup.sh`
+   con sus opciones de siempre. `tool-install` mueve también `/srv/debfactory/tools/current`, la
+   versión que usa este servicio.
+3. Escribe `/srv/debfactory/stats/config.yaml` (no lleva secretos). Sin este archivo la función está
+   apagada:
+
+   ```yaml
+   schema: 1
+   provider: cloudflare
+   zone: <id de la zona>
+   host: apt.opentepache.org
+   # backup: "r2:<bucket-privado>/stats"   # opcional
+   ```
+
+4. `sudo systemctl enable --now debfactory-stats.timer` y, para no esperar al día siguiente,
+   `sudo systemctl start debfactory-stats.service`. La primera corrida recoge los 31 días que
+   Cloudflare conserva; los más antiguos son estimados, porque llegan de un muestreo.
+
+`backup` tiene que ser un bucket **privado** al que llegue el `rclone.conf` de `dfpub`; uno que sirva
+el sitio se rechaza. Sin él, el historial solo existe en la PC y cada corrida lo avisa. Para
+restaurar: `rclone copy <backup> /srv/debfactory/data/stats` como `dfpub`, con el temporizador
+parado.
+
+### Uso
+
+`just stats` da el informe de los últimos 30 días; `just stats --days 7`,
+`just stats --package uv` y `just stats --json` lo cambian. No usa la red. Avisa de los días sin
+datos, sin recoger, estimados o sin separar.
+
+### Si falla
+
+Un día que falla queda pendiente y se recoge en la siguiente corrida; un día guardado no se vuelve a
+pedir. Nada de esto afecta a la publicación. Si el día pendiente más antiguo terminó hace más de 3
+días, `ci main` o `ci refresh` abre un issue (sin cifras) y lo cierra al ponerse al día. Un hueco de
+más de 31 días no se recupera: se guarda como «sin datos», nunca como cero. Los detalles están en
+`journalctl -u debfactory-stats.service`, y `just ci-doctor` revisa la instalación.
+
+Para apagarla: `sudo systemctl disable --now debfactory-stats.timer`, quita `config.yaml` y mueve
+`<data>/stats/meta.json` a otro sitio, para que no se avise del atraso.

@@ -267,6 +267,7 @@ func (x *run) syncVerify(ctx context.Context) error {
 	x.notify.StagePassed(ctx, report.Sync)
 	x.notify.StagePassed(ctx, report.VerifyRepo)
 	x.checkExpiry(ctx)
+	x.checkStats(ctx)
 	return nil
 }
 
@@ -556,6 +557,7 @@ func (r *Runner) Main(ctx context.Context, o Options) error {
 	}
 	x.checkStatePRAge(ctx, ref)
 	x.checkExpiry(ctx)
+	x.checkStats(ctx)
 	// 3. Plan.
 	x.setStage(report.Plan)
 	p, err := PlanMain(r.Root, r.Cfg, st, Reference{Source: ref.Source, SHA256: ref.SHA256()}, head)
