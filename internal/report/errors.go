@@ -43,6 +43,7 @@ const (
 	Audit      Stage = "audit"
 	Notify     Stage = "notify"
 	Expiry     Stage = "expiry"
+	Stats      Stage = "stats" // recogida de descargas atrasada (specs/018)
 	StatePRAge Stage = "state-pr-age"
 	Config     Stage = "config"
 	Compare    Stage = "compare"

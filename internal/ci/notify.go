@@ -14,6 +14,7 @@ import (
 	"debfactory/internal/redact"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
+	"debfactory/internal/stats"
 )
 
 // Key identifica un issue de fallo (contracts/notificaciones.md).
@@ -231,7 +232,7 @@ var globalStages = []report.Stage{report.State, report.Audit, report.Plan, repor
 	report.Test, "pipeline"}
 
 // selfClosingStages se cierran con su propia comprobación, no al final.
-var selfClosingStages = []report.Stage{report.Expiry, report.StatePRAge, report.Site}
+var selfClosingStages = []report.Stage{report.Expiry, report.StatePRAge, report.Site, report.Stats}
 
 // notifier es el de GitHub para las ejecuciones pub.
 func (x *run) githubNotifier() Notifier {
@@ -278,6 +279,29 @@ func (x *run) checkExpiry(ctx context.Context) {
 	x.notify.Fail(ctx, &report.Error{Package: "pipeline", Version: "-", Stage: report.Expiry,
 		Cause: fmt.Sprintf("la generación servida caduca el %s (Valid-Until; quedan %d días); ejecuta refresh",
 			vu.UTC().Format(time.DateOnly), days)})
+}
+
+// statsLateDays es el atraso de la recogida de descargas que se avisa. Con
+// refresh cada semana, se ve como mucho a los 10 días de los 31 que conserva el
+// hosting (specs/018, research D7).
+const statsLateDays = 3
+
+// checkStats avisa si la recogida de descargas se atrasa: corre en su propio
+// temporizador, sin token de GitHub. El issue es público y no lleva cifras. Un
+// error al comprobarlo solo se escribe: nunca afecta a la publicación (FR-007).
+func (x *run) checkStats(ctx context.Context) {
+	since, n, err := stats.NewStore(x.dataDir()).Behind(x.now())
+	if err != nil {
+		x.Out.Line("aviso: estadísticas de descargas: %v", err)
+		return
+	}
+	if n == 0 || x.now().Sub(since) <= (statsLateDays+1)*24*time.Hour {
+		x.notify.StagePassed(ctx, report.Stats)
+		return
+	}
+	x.notify.Fail(ctx, &report.Error{Package: "pipeline", Version: "-", Stage: report.Stats,
+		Cause: fmt.Sprintf("la recogida de descargas está atrasada: faltan %d días desde el %s; journalctl -u debfactory-stats.service",
+			n, since.Format(time.DateOnly))})
 }
 
 // NotifyCmd es `ci notify`: lo usa el paso if: failure() cuando la

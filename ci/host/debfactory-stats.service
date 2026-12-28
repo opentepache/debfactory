@@ -1,0 +1,25 @@
+# Totales de descargas (specs/018-download-stats, research D7): recoge del
+# hosting los días terminados y los guarda en <data>/stats. No toca el
+# repositorio ni usa GitHub: si falla o se atrasa, avisa `ci main` o
+# `ci refresh` con un issue sin cifras. Sin config.yaml no corre.
+[Unit]
+Description=debfactory: totales de descargas de los paquetes
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/srv/debfactory/stats/config.yaml
+ConditionPathExists=/srv/debfactory/tools/current/debfactory
+
+[Service]
+Type=oneshot
+User=dfpub
+Group=dfpub
+LoadCredential=token:/etc/credstore/debfactory-stats
+Environment=LANG=C.UTF-8 TZ=UTC DEBFACTORY_DATA=/srv/debfactory/data RCLONE_CONFIG=/srv/debfactory/rclone/rclone.conf
+ExecStart=/srv/debfactory/tools/current/debfactory stats collect
+TimeoutStartSec=30min
+NoNewPrivileges=yes
+ProtectSystem=strict
+# rclone escribe su caché en el home de dfpub.
+ReadWritePaths=/srv/debfactory/data/stats -/var/lib/dfpub
+ProtectHome=yes
+PrivateTmp=yes

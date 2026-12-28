@@ -28,6 +28,7 @@ import (
 	"debfactory/internal/manifest"
 	"debfactory/internal/repo"
 	"debfactory/internal/report"
+	"debfactory/internal/stats"
 	"debfactory/internal/supply"
 	"debfactory/internal/verify"
 	"debfactory/internal/version"
@@ -60,6 +61,8 @@ const usage = `uso: debfactory <orden> [opciones]
   repo status                                  muestra lo publicado y lo sincronizado
   repo serve [--port 8080]                     sirve el destino local por HTTP
   site export [--state FILE] [--out FILE|-]   exporta site.json para opentepache-site (<data>/site/site.json)
+  stats collect|report|check [--days N] [--package P] [--config F] [--token-file F]
+                                               descargas por paquete, según el hosting (specs/018)
   ci <orden> [opciones]                        pipeline de GitHub Actions (debfactory ci help)
   supply review <pkg> --from V1 --to V2      resumen de aviso del cambio entre versiones (markdown)
   verify <pkg> <version> [--suite S] [--arch A] [--site URL] [--keyring F] [--no-rebuild]
@@ -116,6 +119,10 @@ type options struct {
 
 	// site export (specs/011-site-app/contracts/cli.md)
 	state, out string
+
+	// stats (specs/018-download-stats/contracts/cli.md)
+	statsConfig, siteConfig, tokenFile string
+	days                               int
 }
 
 type app struct {
@@ -193,6 +200,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "site":
 		fs.StringVar(&o.state, "state", "", "")
 		fs.StringVar(&o.out, "out", "", "")
+	case "stats":
+		fs.StringVar(&o.statsConfig, "config", stats.ConfigPath, "")
+		fs.StringVar(&o.siteConfig, "site-config", stats.SiteConfigPath, "")
+		fs.StringVar(&o.tokenFile, "token-file", "", "")
+		fs.StringVar(&o.pkg, "package", "", "")
+		fs.IntVar(&o.days, "days", 30, "")
 	case "migrate":
 	case "supply":
 		fs.StringVar(&o.from, "from", "", "")
@@ -263,6 +276,9 @@ func (a *app) dispatch(ctx context.Context, cmd string, pos []string) error {
 	}
 	if cmd == "verify" {
 		return a.verify(ctx, pos)
+	}
+	if cmd == "stats" {
+		return a.stats(ctx, pos)
 	}
 	names := pos
 	switch cmd {

@@ -3,6 +3,7 @@ package ci
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -23,6 +24,7 @@ import (
 	"debfactory/internal/forge"
 	"debfactory/internal/manifest"
 	"debfactory/internal/report"
+	"debfactory/internal/stats"
 )
 
 // Check es una comprobación de ci doctor.
@@ -518,6 +520,7 @@ func (r *Runner) HostChecks(h Host) []Check {
 			Info: "no se puede comprobar sin root (el directorio es root:700); sudo ls -l /etc/credstore"})
 	}
 	cs = append(cs, r.siteAppChecks(h, owner)...)
+	cs = append(cs, r.statsChecks(h, stats.ConfigPath)...)
 	units := []string{"debfactory-runner@pub.service", "debfactory-refresh.timer"}
 	if r.Cfg.Site.App != "" {
 		units = append(units, "opentepache-site.timer")
@@ -553,10 +556,53 @@ func (r *Runner) siteAppChecks(h Host, owner func(fs.FileInfo) string) []Check {
 	if h.Output == nil {
 		return cs
 	}
-	name = "último disparo de opentepache-site.service"
-	out, err := h.Output("systemctl", "show", "opentepache-site.service", "-p", "Result", "-p", "ExecMainStatus", "-p", "ExecMainStartTimestamp")
+	return append(cs, lastRun(h, "opentepache-site.service"))
+}
+
+// statsChecks comprueba la recogida de descargas (specs/018) si está
+// configurada. Todo son avisos: es una función aparte de la publicación.
+func (r *Runner) statsChecks(h Host, configPath string) []Check {
+	cfg, err := stats.LoadConfig(configPath)
+	if errors.Is(err, stats.ErrNotConfigured) {
+		return nil
+	}
+	name := "configuración de los totales de descargas"
 	if err != nil {
-		return append(cs, Check{Name: name, Warn: true, Info: "systemctl show: " + err.Error()})
+		return []Check{{Name: name, Warn: true, Info: err.Error()}}
+	}
+	cs := []Check{{Name: name, OK: true}}
+	if cfg.Backup == "" {
+		cs = append(cs, Check{Name: "copia de los totales de descargas", Warn: true, Info: "sin backup en " + configPath + ": el historial solo está en esta PC"})
+	}
+	timer := Check{Name: "debfactory-stats.timer habilitado", OK: true}
+	if h.Run("systemctl", "is-enabled", "--quiet", "debfactory-stats.timer") != nil {
+		timer = Check{Name: timer.Name, Warn: true, Info: "sudo systemctl enable --now debfactory-stats.timer"}
+	}
+	cs = append(cs, timer)
+	if h.Output != nil {
+		c := lastRun(h, "debfactory-stats.service")
+		c.Warn = !c.OK
+		cs = append(cs, c)
+	}
+	name = "días de descargas recogidos"
+	since, n, err := stats.NewStore(r.dataDir()).Behind(r.Repo.NowTime())
+	switch {
+	case err != nil:
+		cs = append(cs, Check{Name: name, Warn: true, Info: "no se puede comprobar: " + err.Error()})
+	case n > 0:
+		cs = append(cs, Check{Name: name, Warn: true, Info: fmt.Sprintf("faltan %d desde el %s", n, since.Format(time.DateOnly))})
+	default:
+		cs = append(cs, Check{Name: name, OK: true})
+	}
+	return cs
+}
+
+// lastRun dice cómo terminó la última ejecución de un servicio de systemd.
+func lastRun(h Host, unit string) Check {
+	name := "último disparo de " + unit
+	out, err := h.Output("systemctl", "show", unit, "-p", "Result", "-p", "ExecMainStatus", "-p", "ExecMainStartTimestamp")
+	if err != nil {
+		return Check{Name: name, Warn: true, Info: "systemctl show: " + err.Error()}
 	}
 	props := map[string]string{}
 	for _, l := range strings.Split(string(out), "\n") {
@@ -566,14 +612,12 @@ func (r *Runner) siteAppChecks(h Host, owner func(fs.FileInfo) string) []Check {
 	}
 	switch {
 	case props["ExecMainStartTimestamp"] == "":
-		cs = append(cs, Check{Name: name, Warn: true, Info: "todavía no corrió"})
+		return Check{Name: name, Warn: true, Info: "todavía no corrió"}
 	case props["Result"] == "success":
-		cs = append(cs, Check{Name: name, OK: true, Info: props["ExecMainStartTimestamp"]})
-	default:
-		cs = append(cs, Check{Name: name, Info: fmt.Sprintf("%s (código %s, %s); journalctl -u opentepache-site.service",
-			props["Result"], props["ExecMainStatus"], props["ExecMainStartTimestamp"])})
+		return Check{Name: name, OK: true, Info: props["ExecMainStartTimestamp"]}
 	}
-	return cs
+	return Check{Name: name, Info: fmt.Sprintf("%s (código %s, %s); journalctl -u %s",
+		props["Result"], props["ExecMainStatus"], props["ExecMainStartTimestamp"], unit)}
 }
 
 // toolChecks comprueba que la versión que fija <root>/debfactory.version está

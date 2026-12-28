@@ -18,7 +18,7 @@ reciente (ver `README.md`). Los paquetes y el estado publicado viven en otro rep
 
 ## Mapa del código
 
-- `cmd/debfactory/`: la CLI (órdenes `ci`, `repo`, `site` y las del flujo de paquetes).
+- `cmd/debfactory/`: la CLI (órdenes `ci`, `repo`, `site`, `stats` y las del flujo de paquetes).
 - `internal/`, en el orden del flujo:
   - `manifest`, `config`, `lock`: manifiestos (`schema/manifest.v1.schema.json`), configuración
     compartida y lockfiles con los hashes verificados.
@@ -35,6 +35,7 @@ reciente (ver `README.md`). Los paquetes y el estado publicado viven en otro rep
     versiones upstream.
   - `site`, `verify`: modelo y exportación del sitio web (`site.json`; las páginas las genera
     [opentepache/site](https://github.com/opentepache/site)) y verificación pública de un `.deb`.
+  - `stats`: totales de descargas por paquete según el hosting, sin datos de personas (specs/018).
   - `report`, `redact`, `version`, `zon`, `gomod`, `cargolock`, `testutil`, `repotest`: errores
     tipados, filtrado de secretos, commit compilado, parsers de `build.zig.zon`, de `go.mod`/
     `go.sum`/`vendor/modules.txt` y de `Cargo.lock`/`Cargo.toml`, y apoyo de pruebas.

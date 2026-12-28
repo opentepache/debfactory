@@ -336,7 +336,7 @@ su equivalente en el otro idioma y que los datos y comandos son idénticos en am
 - **Comandos**: son los mismos que documenta la guía de usuario del repositorio de paquetes
   (deb822 `.sources` con `Signed-By`). El sitio y la guía no deben contradecirse; el sitio pasa a
   ser la referencia pública.
-- **Fuera de alcance**: búsqueda, estadísticas de descargas, analítica, comentarios, registro de
+- **Fuera de alcance**: búsqueda, estadísticas de descargas (ver specs/018-download-stats), analítica, comentarios, registro de
   cambios de upstream, noticias o blog, dominio propio para el sitio, y páginas, pruebas y anuncio
   de distribuciones derivadas (Linux Mint, Pop!_OS…), que llegan en una fase posterior.
 - **Dependencias**: el pipeline de publicación de la fase 003 y el estado publicado del
