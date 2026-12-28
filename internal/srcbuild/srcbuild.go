@@ -58,6 +58,18 @@ func EnsureImage(ctx context.Context, s config.Suite, arch string) error {
 	return container.EnsureImage(ctx, ImageTag(s.Name, arch), dockerfile(s.Image), container.Platform(arch), imageMaxAge)
 }
 
+// SourceImageTag es la imagen donde se genera el paquete fuente de una suite.
+func SourceImageTag(suite, arch string) string { return "debfactory-source/" + suite + ":" + arch }
+
+// sourceDockerfile solo lleva lo que usa srcpkg.Script (dpkg-source, tar y
+// xz): generar el .dsc no compila nada, y con las herramientas de compilación
+// cada suite tardaba el doble en una máquina recién creada.
+func sourceDockerfile(base string) string {
+	return "FROM " + base + "\n" +
+		"RUN " + container.AptRetry("apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "+
+		"dpkg-dev xz-utils") + " && rm -rf /var/lib/apt/lists/*\n"
+}
+
 // HostArch es la arquitectura Debian del host.
 func HostArch() string {
 	if runtime.GOARCH == "arm64" {
@@ -86,11 +98,12 @@ func GenerateSource(ctx context.Context, s config.Suite, in srcpkg.Input, work s
 		return nil, err
 	}
 	arch := HostArch()
-	if err := EnsureImage(ctx, s, arch); err != nil {
-		return nil, fmt.Errorf("imagen de construcción: %v", err)
+	tag := SourceImageTag(s.Name, arch)
+	if err := container.EnsureImage(ctx, tag, sourceDockerfile(s.Image), container.Platform(arch), imageMaxAge); err != nil {
+		return nil, fmt.Errorf("imagen del paquete fuente: %v", err)
 	}
 	id, err := container.Start(ctx, container.Opts{
-		Image:    ImageTag(s.Name, arch),
+		Image:    tag,
 		Platform: container.Platform(arch),
 		Network:  "none",
 		Tmpfs:    []string{"/build:exec"},

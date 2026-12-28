@@ -3,10 +3,18 @@ package build
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
+
+	"debfactory/internal/config"
+	"debfactory/internal/lint"
+	"debfactory/internal/report"
 )
 
 // TestHostedLevel2 (specs/009, T025/T026): level2 source deja el fuente de
@@ -75,6 +83,53 @@ func TestHostedLevel2(t *testing.T) {
 	// Suite excluida por el manifiesto.
 	if err := h.env.Level2BuildOne(ctx, "tepache-hello", "forky", "amd64", 0, out, t.TempDir(), Options{}); err == nil {
 		t.Error("compiló una suite excluida")
+	}
+}
+
+// TestHostedSourceLint: aunque las suites van a la vez, lintian revisa el
+// .dsc de cada una, y si uno falla el error es el suyo, no el de las suites
+// canceladas.
+func TestHostedSourceLint(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	f := h.loadLevel2()
+	var mu sync.Mutex
+	var linted []string
+	h.env.Lint = func(_ context.Context, _ *config.Config, p string) (*lint.Result, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		linted = append(linted, filepath.Base(p))
+		return &lint.Result{}, nil
+	}
+	if err := h.env.Level2Source(ctx, "tepache-hello", t.TempDir(), nil); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(linted)
+	want := []string{"tepache-hello_1.0.0-0~tepache1+deb12.dsc", "tepache-hello_1.0.0-0~tepache1+deb13.dsc",
+		"tepache-hello_1.0.0-0~tepache1+u2404.dsc"}
+	if !slices.Equal(linted, want) || len(f.sources) != len(want) {
+		t.Errorf("lintian revisó %v, want %v", linted, want)
+	}
+
+	// noble (la última) falla; las demás solo terminan al cancelarse.
+	h.env.Lint = func(ctx context.Context, _ *config.Config, p string) (*lint.Result, error) {
+		if strings.HasSuffix(p, "+u2404.dsc") {
+			return nil, &report.Error{Stage: report.Lintian, Cause: "E: fuente roto"}
+		}
+		if runtime.NumCPU() >= 3 { // con menos, noble espera a que terminen
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return &lint.Result{}, nil
+	}
+	out := t.TempDir()
+	err := h.env.Level2Source(ctx, "tepache-hello", out, nil)
+	var re *report.Error
+	if !errors.As(err, &re) || re.Stage != report.Lintian || re.Arch != "noble" || re.Cause != "E: fuente roto" {
+		t.Errorf("error = %v; debe ser el de noble", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "source.json")); err == nil {
+		t.Error("escribió source.json con una suite rechazada")
 	}
 }
 

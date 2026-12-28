@@ -468,7 +468,8 @@ binario oficial incluye telemetría que el código fuente no trae.
    (`1.2.3-0~tepache1+deb12`, `+deb13`, `+u2404`…), para que nunca haya dos archivos distintos con
    el mismo nombre en el pool.
 3. **Cómo se compila**: por suite, `dpkg-source -b` genera una sola vez el paquete fuente (el
-   `.orig` es el tarball de upstream byte a byte). Por suite y arquitectura, un contenedor nuevo de
+   `.orig` es el tarball de upstream byte a byte), en `debfactory-source/<suite>:<arch>`, que solo
+   lleva `dpkg-dev` y `xz-utils`; en CI, hasta cuatro suites a la vez. Por suite y arquitectura, un contenedor nuevo de
    `debfactory-build/<suite>:<arch>` instala las `Build-Depends` desde los repos oficiales de la
    imagen, **se desconecta de la red** y compila con `dpkg-buildpackage` como usuario sin
    privilegios en `/build/reproducible-path`, en un tmpfs. No monta `<data>` ni credenciales
