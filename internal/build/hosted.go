@@ -9,7 +9,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"sync"
 
 	"debfactory/internal/config"
 	"debfactory/internal/fetch"
@@ -25,6 +27,11 @@ import (
 // archivos en un directorio para upload-artifact; la PC los acepta después
 // (debfactory accept) sin confiar en ellos más que en su atestación y en sus
 // propias comprobaciones.
+
+// sourceJobs limita las suites cuyo paquete fuente se prepara a la vez: los
+// runners de GitHub tienen 4 núcleos y 16 GB, y cada suite desempaqueta en
+// memoria el código con sus dependencias.
+const sourceJobs = 4
 
 // SourceResult es source.json: lo que generó `level2 source`.
 type SourceResult struct {
@@ -144,7 +151,13 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 		}
 		res.Components[srcpkg.ComponentName(m.Name, m.Version, c)] = sha
 	}
-	for _, s := range targets {
+	// Cada suite genera su .dsc y le pasa lintian. Van varias a la vez: en una
+	// máquina de GitHub recién creada, una tras otra era lo más lento de una
+	// actualización. Si una falla, las demás se cancelan.
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make([]SourceSuite, len(targets))
+	one := func(ctx context.Context, i int, s config.Suite) error {
 		in := srcpkg.Input{Name: m.Name, Upstream: m.Version, Version: m.SuiteVersion(s.Level2Suffix), Suite: s.Name,
 			Maintainer: e.Cfg.Maintainer, Epoch: entry.SourceDateEpoch, Orig: tarball, OrigName: m.OrigName(),
 			DebianDir: filepath.Join(e.Root, m.DebianDir()), Components: extra.components, Toolchain: extra.toolchainFile,
@@ -169,7 +182,35 @@ func (e *Env) Level2Source(ctx context.Context, name, out string, suites []strin
 		if err != nil {
 			return fail(report.Source, err)
 		}
-		res.Suites[s.Name] = SourceSuite{DSC: src.DSC, DSCSHA256: sha}
+		done[i] = SourceSuite{DSC: src.DSC, DSCSHA256: sha}
+		return nil
+	}
+	// Solo cuenta el primer fallo: los siguientes pueden ser la cancelación.
+	var once sync.Once
+	var failed error
+	sem := make(chan struct{}, min(sourceJobs, runtime.NumCPU()))
+	var wg sync.WaitGroup
+	for i, s := range targets {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			err := sctx.Err()
+			if err == nil {
+				err = one(sctx, i, s)
+			}
+			if err != nil {
+				once.Do(func() { failed = err; cancel() })
+			}
+		}()
+	}
+	wg.Wait()
+	if failed != nil {
+		return failed
+	}
+	for i, s := range targets {
+		res.Suites[s.Name] = done[i]
 	}
 	if err := rep.Write(filepath.Join(out, "supply.json")); err != nil {
 		return fail(report.Package, err)
