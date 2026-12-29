@@ -61,6 +61,7 @@ const usage = `uso: debfactory <orden> [opciones]
   repo status                                  muestra lo publicado y lo sincronizado
   repo serve [--port 8080]                     sirve el destino local por HTTP
   site export [--state FILE] [--out FILE|-]   exporta site.json para opentepache-site (<data>/site/site.json)
+  site distro                                  consulta qué versiones traen Debian y Ubuntu (specs/021)
   stats collect|report|check [--days N] [--package P] [--config F] [--token-file F]
                                                descargas por paquete, según el hosting (specs/018)
   ci <orden> [opciones]                        pipeline de GitHub Actions (debfactory ci help)
@@ -279,6 +280,9 @@ func (a *app) dispatch(ctx context.Context, cmd string, pos []string) error {
 	}
 	if cmd == "stats" {
 		return a.stats(ctx, pos)
+	}
+	if cmd == "site" && len(pos) > 0 && pos[0] == "distro" {
+		return a.site(ctx, pos) // sin configuración ni checkout
 	}
 	names := pos
 	switch cmd {

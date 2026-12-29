@@ -227,7 +227,8 @@ done
 rm -f "$libdir/dispatch-refresh.sh"   # sustituido por dispatch.sh (fase 005)
 for f in debfactory-runner@.service debfactory-refresh.service debfactory-refresh.timer \
     debfactory-watch.service debfactory-watch.timer opentepache-site.service opentepache-site.timer \
-    debfactory-stats.service debfactory-stats.timer; do
+    debfactory-stats.service debfactory-stats.timer \
+    debfactory-distro.service debfactory-distro.timer; do
     install -m 644 "$here/$f" "/etc/systemd/system/$f"
 done
 
@@ -321,6 +322,10 @@ if [ -x /srv/debfactory/site/current/opentepache-site ]; then
 else
     say "sitio: instala opentepache-site (just site-install) y vuelve a ejecutar setup.sh para activar su temporizador"
 fi
+# Versiones que traen Debian y Ubuntu (specs/021-package-pages): sin
+# credenciales ni configuración, así que se activa siempre.
+systemctl enable --now debfactory-distro.timer >/dev/null
+say "temporizador de las versiones de las distribuciones activo"
 # El detector de versiones (fase 005) se activa a mano cuando watch.yml ya está
 # en main de packages; antes, cada disparo daría HTTP 404.
 if systemctl is-enabled --quiet debfactory-watch.timer 2>/dev/null; then

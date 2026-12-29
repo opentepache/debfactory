@@ -1,0 +1,12 @@
+[Unit]
+Description=debfactory: versiones de los paquetes en Debian y Ubuntu (cada semana)
+
+[Timer]
+# El domingo, antes del refirmado semanal del lunes, que vuelve a exportar
+# site.json y publica estos datos.
+OnCalendar=Sun *-*-* 18:00:00 UTC
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

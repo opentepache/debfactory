@@ -1,0 +1,23 @@
+# Versiones que traen Debian y Ubuntu (specs/021-package-pages, D2), para la
+# tabla de cada página de paquete. Son dos consultas públicas sin credenciales
+# y solo escribe distro.json: si falla, el sitio conserva los datos anteriores
+# con su fecha y la publicación no se entera.
+[Unit]
+Description=debfactory: versiones de los paquetes en Debian y Ubuntu
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/srv/debfactory/tools/current/debfactory
+ConditionPathExists=/srv/debfactory/data/site/site.json
+
+[Service]
+Type=oneshot
+User=dfpub
+Group=dfpub
+Environment=LANG=C.UTF-8 TZ=UTC
+ExecStart=/srv/debfactory/tools/current/debfactory site distro --data /srv/debfactory/data
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/debfactory/data/site
+ProtectHome=yes
+PrivateTmp=yes

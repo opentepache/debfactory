@@ -38,6 +38,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | paso `site` | `ci main`, `retire`, `refresh` y `site` | Exporta `site.json` de la generación vigente y ejecuta opentepache-site, que genera el sitio web y lo sube (§ 7) |
 | `opentepache-site.timer` | PC, systemd | Vuelve a generar y subir el sitio cada 6 horas, sin CI (§ 7) |
 | `debfactory-stats.timer` | PC, systemd | Guarda cada día los totales de descargas por paquete (§ 14) |
+| `debfactory-distro.timer` | PC, systemd | Consulta cada domingo qué versiones traen Debian y Ubuntu (§ 15) |
 | regla de reescritura | zona de Cloudflare `opentepache.org` | Hace que `…/` sirva `…/index.html`; sin ella la raíz del sitio da 404 (§ 7) |
 | regla de redirección | zona de Cloudflare `opentepache.org` | Lleva `opentepache.org` y `www.opentepache.org` a `apt.opentepache.org`; sin ella el sitio queda duplicado (§ 7) |
 | Issues `pipeline-failure` | `packages` (públicos) | Un issue por paquete, versión y etapa que falla; se cierran solos |
@@ -1120,3 +1121,17 @@ más de 31 días no se recupera: se guarda como «sin datos», nunca como cero. 
 
 Para apagarla: `sudo systemctl disable --now debfactory-stats.timer`, quita `config.yaml` y mueve
 `<data>/stats/meta.json` a otro sitio, para que no se avise del atraso.
+
+## 15. Versiones que traen las distribuciones (fase 021)
+
+La tabla de cada página de paquete compara la versión de aquí con la de Debian y Ubuntu. Cada domingo,
+`debfactory site distro` las consulta en `qa.debian.org` y `people.canonical.com` (públicos, sin
+credenciales) y guarda `<data>/site/distro.json`; el siguiente `site export` lo incluye en
+`site.json`. Solo envía los nombres de los paquetes. `setup.sh` activa el temporizador.
+
+- **Para no esperar al domingo**: `sudo systemctl start debfactory-distro.service`. Se publica con la
+  siguiente ejecución del flujo o con un `refresh`.
+- **Si falla** una distribución, conserva sus datos con su fecha, que la página muestra. Se ve en
+  `journalctl -u debfactory-distro.service`. Nunca detiene una publicación.
+- **Un paquete con el mismo nombre que otro programa** de la distribución se agrega a `distroNames`,
+  en `internal/site/distro.go` (hoy, `yq` → `yq-go`).

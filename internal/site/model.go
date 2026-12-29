@@ -32,6 +32,9 @@ type Model struct {
 	// Derivatives son las distribuciones derivadas de site.derivatives, en
 	// el orden de la configuración (specs/015-site-catalog, data-model §3).
 	Derivatives []Derivative `json:"derivatives,omitempty"`
+	// DistroChecked es la fecha de la última consulta correcta de las
+	// versiones de cada distribución (specs/021-package-pages).
+	DistroChecked map[string]string `json:"distro_checked,omitempty"`
 }
 
 // Derivative es una distribución derivada y la suite en la que se basa.
@@ -118,6 +121,10 @@ type Package struct {
 	// Categories son las categorías del catálogo del sitio, en el orden de
 	// manifest.Categories (specs/015-site-catalog, contracts/site-data.md).
 	Categories []string `json:"categories,omitempty"`
+	// Contents es lo que instala la versión actual y Distro, lo que trae cada
+	// distribución por suite (specs/021-package-pages, contracts/site-data.md).
+	Contents *Contents                `json:"contents,omitempty"`
+	Distro   map[string]DistroVersion `json:"distro,omitempty"`
 }
 
 // Embedded es una copia embebida de una biblioteca en el binario oficial: la
@@ -506,6 +513,13 @@ func FromData(cfg *config.Config, root string, st *repo.State, dataDir string, w
 	}
 	if err := Verify(m, gen.Dir(dataDir)); err != nil {
 		return nil, err
+	}
+	fillContents(m, gen.Dir(dataDir), warn)
+	// Informativo: si falta o está dañado, el sitio sale sin ese dato (FR-008).
+	if d, err := ReadDistro(DistroPath(dataDir)); err == nil {
+		fillDistro(m, d)
+	} else if warn != nil {
+		warn("site: sin las versiones de las distribuciones: " + err.Error())
 	}
 	for i := range m.Packages {
 		p := &m.Packages[i]
