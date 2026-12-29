@@ -1,5 +1,9 @@
 # Quickstart: validar la separación en dos repositorios
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 Escenarios que demuestran la fase de punta a punta. Detalles en
 [contracts/herramienta.md](contracts/herramienta.md) y [contracts/migracion.md](contracts/migracion.md).
 

@@ -1,5 +1,9 @@
 # Research: Separar la herramienta y los paquetes en dos repositorios
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 Decisiones de diseño de la fase 004. Parte de la fase 003 implementada (commit `bf077e1`) y de lo
 que sus spikes enseñaron (research 003 §3). Las referencias "003 Dn" apuntan a
 [specs/003-ci-pipeline/research.md](../003-ci-pipeline/research.md).

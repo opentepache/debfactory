@@ -1,5 +1,9 @@
 # Quickstart: validar el pipeline
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 Escenarios que demuestran la fase de punta a punta. Las órdenes están en
 [contracts/cli.md](contracts/cli.md), los workflows en [contracts/workflows.md](contracts/workflows.md)
 y la PC en [contracts/runner-host.md](contracts/runner-host.md).

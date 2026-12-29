@@ -1,5 +1,9 @@
 # Research: Pipeline de construcción y publicación
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 Decisiones de diseño de la fase 003. Cada una indica qué se eligió, por qué y qué se descartó.
 Los hechos sobre GitHub se verificaron el 2026-11-13 contra docs.github.com y el repositorio
 `actions/runner` (fuentes en cada decisión).

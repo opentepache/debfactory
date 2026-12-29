@@ -71,6 +71,10 @@ func TestCopyrightHolder(t *testing.T) {
 	if got := copyrightHolder(m, read("fnm-v1.39.0-LICENSE")); got != "2019 Gal Schlezinger" {
 		t.Errorf("license.copyright no se usa como respaldo: %q", got)
 	}
+	// Las plantillas {year} sin rellenar tampoco nombran a nadie.
+	if got := copyrightHolder(m, read("air-v1.68.0-LICENSE")); strings.ContainsAny(got, "{}") {
+		t.Errorf("air: %q es una plantilla", got)
+	}
 }
 
 func TestChangelogReproducible(t *testing.T) {

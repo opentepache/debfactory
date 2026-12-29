@@ -108,13 +108,13 @@ func Copyright(m *manifest.Manifest, text []byte) []byte {
 }
 
 // copyrightHolder toma la primera línea "Copyright …" del texto que no sea
-// de la propia licencia (FSF) ni una plantilla ("<year>", "[yyyy]"); si no
+// de la propia licencia (FSF) ni una plantilla ("<year>", "[yyyy]", "{year}"); si no
 // hay, license.copyright; si tampoco, el dueño del repositorio upstream.
 func copyrightHolder(m *manifest.Manifest, text string) string {
 	for _, l := range strings.Split(text, "\n") {
 		l = strings.TrimSpace(l)
 		if !strings.HasPrefix(l, "Copyright") || strings.Contains(l, "Free Software Foundation") ||
-			strings.ContainsAny(l, "<>[]") {
+			strings.ContainsAny(l, "<>[]{}") {
 			continue
 		}
 		if rest := strings.TrimSpace(strings.TrimPrefix(l, "Copyright")); rest != "" && !strings.HasPrefix(rest, "License") {

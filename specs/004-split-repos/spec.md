@@ -1,5 +1,9 @@
 # Feature Specification: Separar la herramienta y los paquetes en dos repositorios
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 **Feature Branch**: `004-split-repos`
 
 **Created**: 2026-11-16
