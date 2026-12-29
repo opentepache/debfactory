@@ -33,4 +33,4 @@ Las rutas son del repositorio `site`.
 - [X] T008 Tanda piloto (yq, direnv, find-files): redacción y revisión por agentes distintos
 - [X] T009 Resto del catálogo, con el mismo reparto (FR-010 a FR-015)
 - [X] T010 `just check`, tamaño de las páginas y vista previa con el `site.json` publicado (SC-005)
-- [ ] T011 PR en `site`, integrado por el mantenedor, y release del sitio
+- [X] T011 PR en `site`, integrado por el mantenedor, y release del sitio

@@ -20,8 +20,13 @@ func DataPath(dataDir string) string {
 // temporal en el mismo directorio, fsync y rename (specs/011, data-model §1).
 // Nunca deja un archivo a medias. Quien escribe DataPath MUST tener tomado
 // <data>/lock.
-func Export(m *Model, path string) (err error) {
-	data, err := json.MarshalIndent(m, "", "  ")
+func Export(m *Model, path string) error { return writeJSON(m, path) }
+
+// WriteDistro escribe distro.json en path, de forma atómica.
+func WriteDistro(d *DistroData, path string) error { return writeJSON(d, path) }
+
+func writeJSON(v any, path string) (err error) {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return siteErr("%v", err)
 	}
