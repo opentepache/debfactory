@@ -1,5 +1,9 @@
 # Feature Specification: Pipeline de construcción y publicación
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 **Feature Branch**: `003-ci-pipeline`
 
 **Created**: 2026-11-13

@@ -39,6 +39,7 @@ Las pruebas de la herramienta usan siempre su copia congelada `testdata/project/
 | `opentepache-site.timer` | PC, systemd | Vuelve a generar y subir el sitio cada 6 horas, sin CI (§ 7) |
 | `debfactory-stats.timer` | PC, systemd | Guarda cada día los totales de descargas por paquete (§ 14) |
 | regla de reescritura | zona de Cloudflare `opentepache.org` | Hace que `…/` sirva `…/index.html`; sin ella la raíz del sitio da 404 (§ 7) |
+| regla de redirección | zona de Cloudflare `opentepache.org` | Lleva `opentepache.org` y `www.opentepache.org` a `apt.opentepache.org`; sin ella el sitio queda duplicado (§ 7) |
 | Issues `pipeline-failure` | `packages` (públicos) | Un issue por paquete, versión y etapa que falla; se cierran solos |
 
 ## 1. Instalación (una vez)
@@ -338,6 +339,20 @@ los archivos de la generación ni `debfactory.gpg`.
 
    La regla no toca las rutas del repositorio APT (`dists/…`, `pool/…`, `debfactory.gpg`), que
    no terminan en `/`.
+
+   **Regla de redirección.** El sitio y el repositorio viven solo en `apt.opentepache.org`:
+   `opentepache.org` y `www` redirigen ahí. Sin la regla, los buscadores ven dos copias del sitio y
+   las descargas por el otro nombre no se cuentan (§ 14). En la misma zona, *Rules → Redirect Rules*:
+   - *Custom filter expression*:
+     `(lower(http.host) in {"opentepache.org" "www.opentepache.org"})`
+   - *Dynamic*: `concat("https://apt.opentepache.org", http.request.uri.path)`
+   - *Status code*: 301, con *Preserve query string*.
+
+   Los dos nombres necesitan un registro DNS con el proxy de Cloudflare activado; sin él, la regla
+   no se ejecuta. Comprobación: `curl -sI https://opentepache.org/sitemap.xml` da 301 a la misma
+   ruta en `apt.opentepache.org`. APT sigue la redirección, así que un equipo configurado con
+   `opentepache.org` funciona igual. En los buscadores se envía solo
+   `https://apt.opentepache.org/sitemap.xml`.
 2. **Instalar la aplicación.** Con `gh` 2.49 o posterior (necesita `gh attestation`):
    `just site-install` (el último release) o `just site-install X.Y.Z`. Baja el binario, comprueba
    su atestación contra `release.yml` de opentepache/site y su versión, lo deja como root en

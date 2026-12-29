@@ -4,6 +4,10 @@ description: "Task list for 004-split-repos"
 
 # Tasks: Separar la herramienta y los paquetes en dos repositorios
 
+> **Nota (2026-12-28).** `opentepache/debfactory` es público desde diciembre de 2026. Este documento
+> se conserva como se escribió, en noviembre de 2026, cuando el repositorio era privado: donde dice
+> que lo es, describe la situación de entonces.
+
 **Input**: Design documents from `/specs/004-split-repos/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
