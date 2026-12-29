@@ -3,6 +3,7 @@ package license
 import (
 	_ "embed"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/google/licensecheck"
@@ -45,12 +46,13 @@ type Detection struct {
 }
 
 // Detect identifica el texto con google/licensecheck, localmente, con sus
-// licencias más las de extra.
+// licencias más las de extra. No cuenta el aviso de ejemplo sin rellenar que
+// las licencias GNU traen al final (ver isSampleNotice).
 func Detect(text []byte) Detection {
 	cov := scanner().Scan(text)
 	d := Detection{Coverage: cov.Percent}
-	for _, m := range cov.Match {
-		if m.IsURL {
+	for i, m := range cov.Match {
+		if m.IsURL || isSampleNotice(text, cov.Match[:i], m) {
 			continue
 		}
 		if !slices.Contains(d.IDs, m.ID) {
@@ -58,6 +60,30 @@ func Detect(text []byte) Detection {
 		}
 	}
 	return d
+}
+
+// isSampleNotice indica si m es el aviso de ejemplo del apéndice "How to Apply
+// These Terms" de una licencia GNU cuyo texto completo ya está en prev. Ese
+// aviso dice "or (at your option) any later version", pero no es una
+// declaración del autor: el texto ya se identificó como GPL-3.0, y si es -only u
+// -or-later lo decide el manifiesto. licensecheck lo da por parte de la licencia
+// solo con los marcadores <…> de la FSF; con los {…} de la plantilla que usó
+// GitHub, lo cuenta aparte como GPL-3.0-or-later. Si el autor rellenó el aviso,
+// el marcador no está y la coincidencia cuenta.
+func isSampleNotice(text []byte, prev []licensecheck.Match, m licensecheck.Match) bool {
+	base, ok := strings.CutSuffix(m.ID, "-or-later")
+	if !ok || !versioned[base] {
+		return false
+	}
+	for _, p := range prev {
+		if p.IsURL || p.ID != base || p.End > m.Start {
+			continue
+		}
+		if strings.Contains(string(text[p.End:m.End]), "{one line to give the ") {
+			return true
+		}
+	}
+	return false
 }
 
 // Span es una licencia identificada y su posición (bytes) en el texto.

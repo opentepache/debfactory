@@ -17,6 +17,8 @@ func TestGateRealTexts(t *testing.T) {
 	cases := []struct{ file, declared, err string }{
 		{"fnm-v1.39.0-LICENSE", "GPL-3.0-only", ""},
 		{"fnm-v1.39.0-LICENSE", "GPL-3.0-or-later", ""},
+		{"air-v1.68.0-LICENSE", "GPL-3.0-only", ""},
+		{"air-v1.68.0-LICENSE", "GPL-3.0-or-later", ""},
 		{"bob-v4.3.0-LICENSE", "MIT", ""},
 		{"buf-v1.75.0-LICENSE", "Apache-2.0", ""},
 		{"aqua-v2.66.1-LICENSE", "MIT", ""},
