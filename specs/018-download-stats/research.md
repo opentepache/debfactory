@@ -60,9 +60,11 @@ bajar, contra FR-020).
 
 ## D4. De la ruta al paquete, versión y arquitectura
 
-**Decisión**: la ruta es `pool/main/<letra>/<paquete>/<sha256>.deb`. El sha256 se busca en
+**Decisión**: la ruta es `pool/main/<letra>/<paquete>/<sha256>.deb` en nivel 1 y
+`…/<paquete>_<versión>_<arch>.deb` en nivel 2, donde APT pide «~» y «+» codificados (`%7e`, `%2b`). El
+sha256, o el nombre, se busca en
 `<data>/ci/audit.jsonl`, que registra cada publicación desde la primera y no pierde las versiones
-purgadas ni los paquetes retirados (FR-002). Si un sha256 no está, la descarga es «desconocida».
+purgadas ni los paquetes retirados (FR-002). Si no está, la descarga es «desconocida».
 
 **Motivo**: `state.yaml` solo tiene las versiones conservadas. La auditoría es de solo agregar y ya
 está en la PC, legible para `dfpub`.
@@ -121,3 +123,17 @@ raíz del sitio. Un archivo aparte se actualiza cada día sin tocarlo y deja a l
 Aplicar el mínimo de 100 en debfactory evita que un número menor llegue al sitio.
 
 **Alternativas**: campos nuevos en `site.json` (totales viejos entre publicaciones).
+
+## D9. Corregir los días guardados sin los nombres de nivel 2
+
+**Contexto (2026-12-31)**: hasta esta fecha solo se reconocían las rutas con sha256, así que todas las
+descargas de paquetes de nivel 2 quedaron como «desconocidas». De ellas solo se guardó la cantidad.
+
+**Decisión**: `collect` vuelve a pedir, una sola vez, los días guardados con las reglas anteriores que
+tengan desconocidas y que el hosting conserve. Agrega los `.deb` que faltaban y no cambia lo ya
+contado, aunque el muestreo dé otra cifra: ningún total baja (FR-020) ni se suma dos veces (FR-003).
+La corrección va en `days/AAAA-MM-DD.fix.json`, que se lee en lugar del original; el original y su
+copia no se tocan. Los días que el hosting ya no tiene se quedan como estaban.
+
+**Alternativas**: borrar los días y recogerlos de nuevo (cambia cifras ya contadas y pierde los que
+salieron de la retención); una orden manual (cada día de espera se pierde el más antiguo).

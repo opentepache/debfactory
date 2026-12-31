@@ -25,6 +25,10 @@ func (s *Store) daysDir() string           { return filepath.Join(s.Dir, "days")
 func (s *Store) metaPath() string          { return filepath.Join(s.Dir, "meta.json") }
 func (s *Store) dayPath(day string) string { return filepath.Join(s.daysDir(), day+".json") }
 
+// fixPath es la corrección de un día: lo reemplaza al leer, sin tocar el
+// archivo original ni su copia.
+func (s *Store) fixPath(day string) string { return filepath.Join(s.daysDir(), day+".fix.json") }
+
 type meta struct {
 	Schema int    `json:"schema"`
 	Start  string `json:"start"`
@@ -66,8 +70,11 @@ func (s *Store) Has(day time.Time) (bool, error) {
 
 // Read lee un día; ok es false si no está recogido.
 func (s *Store) Read(day time.Time) (d Day, ok bool, err error) {
-	path := s.dayPath(dayString(day))
-	err = readJSON(path, &d)
+	path := s.fixPath(dayString(day))
+	if err = readJSON(path, &d); errors.Is(err, os.ErrNotExist) {
+		path = s.dayPath(dayString(day))
+		err = readJSON(path, &d)
+	}
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return Day{}, false, nil
@@ -95,6 +102,13 @@ func (s *Store) Write(d Day) error {
 	} else if has {
 		return fmt.Errorf("stats: el día %s ya está recogido", d.Day)
 	}
+	return write(s.dayPath(d.Day), d)
+}
+
+// WriteFix guarda la corrección de un día ya recogido.
+func (s *Store) WriteFix(d Day) error { return write(s.fixPath(d.Day), d) }
+
+func write(path string, d Day) error {
 	d.Schema = Schema
 	d.Downloads = slices.DeleteFunc(slices.Clone(d.Downloads), func(r Row) bool { return r.Apt == 0 && r.Other == 0 })
 	slices.SortFunc(d.Downloads, func(a, b Row) int {
@@ -103,7 +117,7 @@ func (s *Store) Write(d Day) error {
 	if d.Downloads == nil {
 		d.Downloads = []Row{}
 	}
-	return writeJSON(s.dayPath(d.Day), d)
+	return writeJSON(path, d)
 }
 
 // Lock impide dos recogidas a la vez.

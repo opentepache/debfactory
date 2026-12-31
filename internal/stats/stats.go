@@ -16,8 +16,13 @@ import (
 // Schema es la versión de los archivos de <data>/stats.
 const Schema = 1
 
-// Status es el resultado de un día. Los dos son finales: un día guardado no se
-// vuelve a pedir ni a escribir.
+// Attribution es la versión de las reglas que reparten las rutas entre los
+// paquetes. La 2 reconoce los nombres de nivel 2; los días anteriores no la
+// llevan y se corrigen una vez (research D9).
+const Attribution = 2
+
+// Status es el resultado de un día. Los dos son finales: el archivo de un día
+// no se vuelve a escribir.
 type Status string
 
 const (
@@ -48,7 +53,8 @@ type Day struct {
 	Downloads   []Row     `json:"downloads"`
 	// Unknown son descargas de rutas que no corresponden a ningún .deb
 	// publicado.
-	Unknown int `json:"unknown"`
+	Unknown     int `json:"unknown"`
+	Attribution int `json:"attribution,omitempty"`
 }
 
 // Totals suma las descargas del día.

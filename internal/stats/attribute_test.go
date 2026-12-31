@@ -46,7 +46,21 @@ func TestLookup(t *testing.T) {
 			t.Errorf("%s: %+v %v", path, a, ok)
 		}
 	}
+	// Nivel 2: el nombre del .deb, tal como lo pide APT y sin codificar.
+	for path, want := range map[string]Artifact{
+		"/pool/main/d/dive/dive_0.1-0%7etepache1%2bdeb13_amd64.deb":       {"dive", "0.1-0~tepache1+deb13", "amd64"},
+		"/pool/main/d/dive/dive_0.1-0~tepache1+deb13_amd64.deb":           {"dive", "0.1-0~tepache1+deb13", "amd64"},
+		"/pool/main/d/dive/dive_0.1-0%7Etepache1%2Bubuntu24.04_amd64.deb": {"dive", "0.1-0~tepache1+ubuntu24.04", "amd64"},
+	} {
+		if a, ok := ix.Lookup(path); !ok || a != want {
+			t.Errorf("%s: %+v %v", path, a, ok)
+		}
+	}
 	for _, path := range []string{
+		"/pool/main/d/dive/dive_0.2-0%7etepache1%2bdeb13_amd64.deb", // versión nunca publicada
+		"/pool/main/f/fd/dive_0.1-0%7etepache1%2bdeb13_amd64.deb",   // el paquete de la ruta es otro
+		"/pool/main/f/fd/fd_1.0-0%7etepache1_amd64.deb",             // nivel 1: nunca se sirve con nombre
+		"/pool/main/d/dive/dive_0.1-0%zz.deb",
 		poolURL("fd", "f"),  // sha desconocido
 		poolURL("bat", "1"), // el sha es de fd
 		"/pool/main/f/../fd/" + sha("1") + ".deb",

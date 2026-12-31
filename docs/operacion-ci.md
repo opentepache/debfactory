@@ -1114,7 +1114,7 @@ datos, sin recoger, estimados o sin separar.
 ### Si falla
 
 Un día que falla queda pendiente y se recoge en la siguiente corrida; un día guardado no se vuelve a
-pedir. Nada de esto afecta a la publicación. Si el día pendiente más antiguo terminó hace más de 3
+pedir, salvo una vez si se guardó antes de reconocer los paquetes de nivel 2 (`days/*.fix.json`). Nada de esto afecta a la publicación. Si el día pendiente más antiguo terminó hace más de 3
 días, `ci main` o `ci refresh` abre un issue (sin cifras) y lo cierra al ponerse al día. Un hueco de
 más de 31 días no se recupera: se guarda como «sin datos», nunca como cero. Los detalles están en
 `journalctl -u debfactory-stats.service`, y `just ci-doctor` revisa la instalación.

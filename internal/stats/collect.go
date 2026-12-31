@@ -19,6 +19,7 @@ const (
 // Result resume una recogida.
 type Result struct {
 	Collected, NoData, Pending int
+	Fixed                      int // días ya guardados que se corrigieron
 }
 
 // Collector recoge los días pendientes.
@@ -65,6 +66,15 @@ func (c *Collector) Collect(ctx context.Context) (Result, error) {
 			return res, err
 		}
 		if has {
+			if day.Before(oldest) {
+				continue
+			}
+			fixed, err := c.fix(ctx, lim, day)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("%s: corrección: %w", dayString(day), err))
+			} else if fixed {
+				res.Fixed++
+			}
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -101,8 +111,48 @@ func (c *Collector) Collect(ctx context.Context) (Result, error) {
 	return res, errors.Join(errs...)
 }
 
+// fix corrige un día guardado con las reglas de atribución anteriores, si tiene
+// descargas desconocidas y el hosting todavía lo conserva. Solo agrega los .deb
+// que faltaban: lo ya contado no cambia, aunque el muestreo dé ahora otra
+// cifra, así que un total nunca baja ni suma dos veces.
+func (c *Collector) fix(ctx context.Context, lim Limits, day time.Time) (bool, error) {
+	old, _, err := c.Store.Read(day)
+	if err != nil || old.Status != Complete || old.Unknown == 0 || old.Attribution >= Attribution {
+		return false, err
+	}
+	// Se pide como entonces, con lo de APT aparte o sin separar.
+	if old.Filtered && !lim.CanFilter {
+		return false, nil
+	}
+	lim.CanFilter = old.Filtered
+	d, err := c.collectDay(ctx, lim, day)
+	if err != nil {
+		return false, err
+	}
+	known := map[Artifact]bool{}
+	for _, r := range old.Downloads {
+		known[Artifact{r.Package, r.Version, r.Arch}] = true
+	}
+	apt, other := 0, 0
+	for _, r := range d.Downloads {
+		if !known[Artifact{r.Package, r.Version, r.Arch}] {
+			old.Downloads = append(old.Downloads, r)
+			apt += r.Apt
+			other += r.Other
+		}
+	}
+	old.Unknown = max(old.Unknown-apt-other, 0)
+	old.Estimated = old.Estimated || d.Estimated
+	old.CollectedAt, old.Attribution = d.CollectedAt, Attribution
+	if err := c.Store.WriteFix(old); err != nil {
+		return false, err
+	}
+	c.Log(fmt.Sprintf("stats: %s: corregido: %d descargas con APT y %d de otros eran desconocidas; quedan %d", old.Day, apt, other, old.Unknown))
+	return true, nil
+}
+
 func (c *Collector) collectDay(ctx context.Context, lim Limits, day time.Time) (Day, error) {
-	d := Day{Day: dayString(day), Status: Complete, Filtered: lim.CanFilter, CollectedAt: c.Now.UTC().Truncate(time.Second)}
+	d := Day{Day: dayString(day), Status: Complete, Filtered: lim.CanFilter, Attribution: Attribution, CollectedAt: c.Now.UTC().Truncate(time.Second)}
 	end := day.AddDate(0, 0, 1)
 	all, err := c.paths(ctx, lim, day, end, false)
 	if err != nil {

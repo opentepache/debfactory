@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -225,5 +226,65 @@ func TestCollectUnfilteredAndSampled(t *testing.T) {
 	d = readDay(t, c.Store, "2026-12-19")
 	if apt, other := d.Totals(); !d.Estimated || apt != 9 || other != 0 || !strings.HasSuffix((*log)[3], "(estimado)") {
 		t.Errorf("muestreo: %+v %q", d, (*log)[3])
+	}
+}
+
+// Un día guardado antes de reconocer los nombres de nivel 2 se corrige una vez.
+func TestCollectFix(t *testing.T) {
+	const l2 = "/pool/main/d/dive/dive_0.1-0%7etepache1%2bdeb13_amd64.deb"
+	ctx := context.Background()
+	c, src, log := newCollector(t, day("2026-12-20").Add(8*time.Hour))
+	old := []Row{{"fd", "1.1-0~tepache1", "amd64", 12, 3}}
+	if err := c.Store.SetStart(day("2026-12-14")); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []Day{
+		{Day: "2026-12-14", Status: Complete, Filtered: true, Unknown: 5}, // el hosting ya no lo tiene
+		{Day: "2026-12-15", Status: NoData},
+		{Day: "2026-12-16", Status: Complete, Filtered: true, Downloads: old}, // sin desconocidas
+		{Day: "2026-12-17", Status: Complete, Filtered: true, Downloads: old, Unknown: 8},
+		{Day: "2026-12-18", Status: Complete, Filtered: true, Downloads: old, Unknown: 4},
+	} {
+		if err := c.Store.Write(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d17, original := day("2026-12-17"), c.Store.dayPath("2026-12-17")
+	before, err := os.ReadFile(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src.add(6, d17, l2, true)
+	src.add(1, d17, l2, false)
+	src.add(1, d17, poolURL("fd", "f"), true)
+	src.add(9, d17, poolURL("fd", "5"), true) // con muestreo, otra cifra que la guardada
+	src.fail["2026-12-18"] = true
+
+	res, err := c.Collect(ctx)
+	if err == nil || !strings.Contains(err.Error(), "2026-12-18: corrección") || res != (Result{Collected: 1, Fixed: 1}) {
+		t.Fatalf("%+v %v", res, err)
+	}
+	d := readDay(t, c.Store, "2026-12-17")
+	want := []Row{{"dive", "0.1-0~tepache1+deb13", "amd64", 6, 1}, old[0]}
+	if !slices.Equal(d.Downloads, want) || d.Unknown != 1 || d.Attribution != Attribution {
+		t.Errorf("día corregido = %+v", d)
+	}
+	if after, _ := os.ReadFile(original); string(after) != string(before) {
+		t.Error("cambió el archivo original del día")
+	}
+	if got := (*log)[0]; got != "stats: 2026-12-17: corregido: 6 descargas con APT y 1 de otros eran desconocidas; quedan 1" {
+		t.Errorf("log = %q", got)
+	}
+	if d := readDay(t, c.Store, "2026-12-14"); d.Unknown != 5 || d.Attribution != 0 {
+		t.Errorf("día fuera de la retención: %+v", d)
+	}
+	// El que falló se corrige en la siguiente; después no se repite nada.
+	delete(src.fail, "2026-12-18")
+	if res, err := c.Collect(ctx); err != nil || res != (Result{Fixed: 1}) {
+		t.Fatalf("segunda corrida: %+v %v", res, err)
+	}
+	snap, calls := snapshot(t, c.Store.Dir), src.calls
+	if res, err := c.Collect(ctx); err != nil || res != (Result{}) || src.calls != calls || snapshot(t, c.Store.Dir) != snap {
+		t.Errorf("repetir: %+v %v", res, err)
 	}
 }

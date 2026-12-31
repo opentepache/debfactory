@@ -43,12 +43,15 @@ no empiece por `%`; `backup` distinto de todos los `destinations` públicos. El 
 | `downloads` | una fila por paquete, versión y arquitectura; ordenada; sin filas en cero |
 | `other` | total menos `apt`; nunca negativo (con muestreo se recorta a 0) |
 | `unknown` | descargas de rutas sin atribuir, con y sin APT |
+| `attribution` | versión de las reglas de atribución; falta en los días anteriores a la 2 |
 
 En nivel 2, `version` incluye el sufijo de la suite (`…+deb13`). En nivel 1, el mismo `.deb` sirve
 para todas las suites: cuenta una vez y no se sabe en cuál se instaló.
 
-**Transiciones**: pendiente → `complete` | `no_data`. Ambos son finales: no se vuelven a pedir ni a
-escribir.
+**Transiciones**: pendiente → `complete` | `no_data`. Ambos son finales: su archivo no se vuelve a
+escribir. La única excepción a no volver a pedirlos es la corrección de research D9: un día sin
+`attribution` y con desconocidas se pide una vez más y el resultado se guarda en
+`AAAA-MM-DD.fix.json`, que lo reemplaza al leer.
 
 **Días pendientes**: desde `start` hasta el último día terminado hace 6 horas o más, sin archivo.
 `start` es el día más antiguo que el hosting conservaba en la primera recogida y se guarda en
@@ -56,7 +59,7 @@ escribir.
 
 ## 3. Índice de atribución (en memoria)
 
-sha256 → paquete, versión, arquitectura; se construye de `<data>/ci/audit.jsonl`. El nombre de la
+sha256, y en nivel 2 también el nombre del `.deb` → paquete, versión, arquitectura; se construye de `<data>/ci/audit.jsonl`. El nombre de la
 ruta MUST coincidir con el de la auditoría; si no, es «desconocida».
 
 ## 4. Totales públicos: `<data>/stats/public.json` (segunda entrega)

@@ -36,6 +36,13 @@ stats: 2026-12-26: 198 descargas con APT, 25 de otros, 0 desconocidas (estimado)
 stats: 2 días recogidos, 0 sin datos, 0 pendientes; copia al día
 ```
 
+Si corrige días guardados antes de reconocer los nombres de nivel 2:
+
+```text
+stats: 2026-12-17: corregido: 6 descargas con APT y 1 de otros eran desconocidas; quedan 1
+stats: 12 días corregidos
+```
+
 ## Reintentos
 
 Red, 408, 429 y 5xx: 4 intentos por consulta. Una respuesta 200 con `errors` es un fallo y no se
