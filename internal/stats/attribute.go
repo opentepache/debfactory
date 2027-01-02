@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
 	"debfactory/internal/repo"
@@ -24,7 +26,8 @@ type Publication struct {
 // Index atribuye las rutas del pool con la auditoría, que registra todo lo que
 // se publicó alguna vez: también lo purgado y lo retirado (FR-002).
 type Index struct {
-	bySHA        map[string]Artifact
+	bySHA        map[string]Artifact // nivel 1: <sha256>.deb
+	byFile       map[string]Artifact // nivel 2: <paquete>_<versión>_<arch>.deb
 	Publications []Publication
 }
 
@@ -42,7 +45,7 @@ func LoadIndex(path string) (*Index, error) {
 		return nil, fmt.Errorf("stats: auditoría: %w", err)
 	}
 	defer f.Close()
-	ix := &Index{bySHA: map[string]Artifact{}}
+	ix := &Index{bySHA: map[string]Artifact{}, byFile: map[string]Artifact{}}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(nil, 16<<20)
 	for n := 1; sc.Scan(); n++ {
@@ -65,7 +68,9 @@ func LoadIndex(path string) (*Index, error) {
 		}
 		for _, b := range e.Builds {
 			for arch, sha := range b.Debs {
-				ix.bySHA[sha] = Artifact{e.Package, b.Version, arch}
+				a := Artifact{e.Package, b.Version, arch}
+				ix.bySHA[sha] = a
+				ix.byFile[repo.DebFile(e.Package, b.Version, arch)] = a
 			}
 		}
 		if e.Op == "publish" || e.Op == "import" {
@@ -78,16 +83,24 @@ func LoadIndex(path string) (*Index, error) {
 	return ix, nil
 }
 
-var poolPath = regexp.MustCompile(`^/pool/[a-z0-9-]+/[a-z0-9]+/([a-z0-9][a-z0-9.+-]+)/([0-9a-f]{64})\.deb$`)
+var poolPath = regexp.MustCompile(`^/pool/[a-z0-9-]+/[a-z0-9]+/([a-z0-9][a-z0-9.+-]+)/([^/]+\.deb)$`)
 
-// Lookup dice a qué .deb corresponde una ruta. El nombre de la ruta tiene que
-// ser el de la auditoría.
+// Lookup dice a qué .deb corresponde una ruta. El paquete de la ruta tiene que
+// ser el de la auditoría. APT pide los nombres de nivel 2 con «~» y «+»
+// codificados (%7e, %2b).
 func (ix *Index) Lookup(path string) (Artifact, bool) {
+	path, err := url.PathUnescape(path)
+	if err != nil {
+		return Artifact{}, false
+	}
 	m := poolPath.FindStringSubmatch(path)
 	if m == nil {
 		return Artifact{}, false
 	}
-	a, ok := ix.bySHA[m[2]]
+	a, ok := ix.byFile[m[2]]
+	if !ok {
+		a, ok = ix.bySHA[strings.TrimSuffix(m[2], ".deb")]
+	}
 	return a, ok && a.Package == m[1]
 }
 

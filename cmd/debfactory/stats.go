@@ -91,6 +91,9 @@ func (a *app) statsCollect(ctx context.Context) error {
 	st := stats.NewStore(a.opts.data)
 	c := &stats.Collector{Source: src, Store: st, Index: ix, Now: time.Now(), Log: func(s string) { fmt.Fprintln(a.p.Out, s) }}
 	res, err := c.Collect(ctx)
+	if res.Fixed > 0 {
+		fmt.Fprintf(a.p.Out, "stats: %d días corregidos\n", res.Fixed)
+	}
 	backup := "sin copia: configura backup"
 	if cfg.Backup != "" {
 		backup = "copia al día"
